@@ -1,1 +1,24 @@
 .DS_Store
+
+# Data: track code, prompts and docs; ignore parquet data and run outputs
+data/work/
+data/dataset/
+data/inputs/aisi/
+data/inputs/lies-v2/
+data/inputs/*.parquet
+
+# Python
+__pycache__/
+.pytest_cache/
+*.egg-info/
+.venv/
+
+# Secrets and local envs
+.jev_key.txt
+**/.venv/
+openai_api_key.txt
+
+# colab_run.py: per-session work files (cell scripts, logs, downloads) and notebook outputs before filing
+.colab_work/
+run_output/
+api_keys/

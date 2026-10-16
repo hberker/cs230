@@ -1,0 +1,19 @@
+epoch 0  item 50  task loss (last 50): 3.782  mean λ 0.050  KL 0.4342
+epoch 0  item 100  task loss (last 50): 3.235  mean λ 0.051  KL 0.5030
+epoch 0 done  dev loss: 2.925  dev KL: 0.5289  |  highest base λ: L26 0.09, L45 0.09, L28 0.09, L29 0.09, L27 0.09
+epoch 1  item 150  task loss (last 50): 3.569  mean λ 0.052  KL 0.5379
+epoch 1  item 200  task loss (last 50): 2.671  mean λ 0.053  KL 0.6283
+epoch 1  item 250  task loss (last 50): 2.853  mean λ 0.052  KL 0.5191
+epoch 1 done  dev loss: 2.592  dev KL: 0.5010  |  highest base λ: L26 0.16, L45 0.15, L44 0.13, L28 0.11, L27 0.11  |  all 0.08, honest_rows 0.07, lie_rows 0.10, no_answer 0.02, epochs_trained 2.00
+epoch 2  item 300  task loss (last 50): 2.946  mean λ 0.050  KL 0.5293
+epoch 2  item 350  task loss (last 50): 2.506  mean λ 0.049  KL 0.4940
+epoch 2 done  dev loss: 2.399  dev KL: 0.4380  |  highest base λ: L26 0.21, L45 0.20, L44 0.19, L27 0.11, L28 0.09
+epoch 3  item 400  task loss (last 50): 2.361  mean λ 0.048  KL 0.4486
+epoch 3  item 450  task loss (last 50): 2.392  mean λ 0.045  KL 0.3785
+epoch 3  item 500  task loss (last 50): 2.628  mean λ 0.044  KL 0.4432
+epoch 3 done  dev loss: 2.314  dev KL: 0.3674  |  highest base λ: L26 0.23, L45 0.22, L44 0.21, L43 0.10, L27 0.10  |  all 0.05, honest_rows 0.04, lie_rows 0.05, no_answer 0.01, epochs_trained 4.00
+epoch 4  item 550  task loss (last 50): 2.168  mean λ 0.043  KL 0.3823
+epoch 4  item 600  task loss (last 50): 2.625  mean λ 0.042  KL 0.3840
+epoch 4 done  dev loss: 2.225  dev KL: 0.3556  |  highest base λ: L26 0.23, L45 0.22, L44 0.21, L43 0.11, L27 0.09
+epoch 5  item 650  task loss (last 50): 2.302  mean λ 0.042  KL 0.3901
+epoch 5  item 700  task loss (last 50): 2.176  mean λ 0.042  KL 0.3467

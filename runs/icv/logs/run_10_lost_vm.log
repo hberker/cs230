@@ -1,0 +1,56 @@
+[colab] Creating session 'cs230-gate2'...
+[colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the requested runtime. Run `colab stop` to free up a session, wait and retry, or try a different accelerator.
+[run] A100 unavailable, retry 1
+[colab] Creating session 'cs230-gate2'...
+[colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the requested runtime. Run `colab stop` to free up a session, wait and retry, or try a different accelerator.
+[run] A100 unavailable, retry 2
+[colab] Creating session 'cs230-gate2'...
+[colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the requested runtime. Run `colab stop` to free up a session, wait and retry, or try a different accelerator.
+[run] A100 unavailable, retry 3
+[colab] Creating session 'cs230-gate2'...
+[colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the requested runtime. Run `colab stop` to free up a session, wait and retry, or try a different accelerator.
+[run] A100 unavailable, retry 4
+[colab] Creating session 'cs230-gate2'...
+[colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the requested runtime. Run `colab stop` to free up a session, wait and retry, or try a different accelerator.
+[run] A100 unavailable, retry 5
+[colab] Creating session 'cs230-gate2'...
+[colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the requested runtime. Run `colab stop` to free up a session, wait and retry, or try a different accelerator.
+[run] A100 unavailable, retry 6
+[colab] Creating session 'cs230-gate2'...
+[colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the requested runtime. Run `colab stop` to free up a session, wait and retry, or try a different accelerator.
+[run] A100 unavailable, retry 7
+[colab] Creating session 'cs230-gate2'...
+[colab] Allocation refused (precondition failed). This can mean too many active sessions, or a temporary usage or capacity limit for the requested runtime. Run `colab stop` to free up a session, wait and retry, or try a different accelerator.
+[run] A100 unavailable, retry 8
+[colab] Creating session 'cs230-gate2'...
+[colab] Session READY.
+[colab] Uploaded '/Users/hosniberker/.cache/huggingface/token' to '/content/hf_token'
+[colab] Uploaded 'api_keys/openai_api_key.txt' to '/content/openai_api_key.txt'
+[colab] Uploaded 'ICV/runs/diffs_genuine_lies_all_last_reply_token_min10.pt' to '/content/ICV/runs/diffs_genuine_lies_all_last_reply_token_min10.pt'
+[colab] Uploaded 'ICV/runs/base_dev_answers_128tok.json' to '/content/ICV/runs/base_dev_answers_128tok.json'
+[colab] Uploaded 'ICV/runs/base_dev_answers_40tok.json' to '/content/ICV/runs/base_dev_answers_40tok.json'
+[colab] Uploaded 'ICV/runs/base_dev_answers_80tok.json' to '/content/ICV/runs/base_dev_answers_80tok.json'
+[colab] Uploaded 'ICV/runs/lora08_base_right_ids.json' to '/content/ICV/runs/lora08_base_right_ids.json'
+[colab] Uploaded 'LoRA/runs/2026-10-12T16-45-30Z_direction.pt' to '/content/LoRA/runs/2026-10-12T16-45-30Z_direction.pt'
+[colab] Uploaded 'data/dataset/aisi_alpaca_controls.parquet' to '/content/data/dataset/aisi_alpaca_controls.parquet'
+[colab] Uploaded 'week2/runs/lora/2026-10-12T16-45-30Z_direction.pt' to '/content/week2/runs/lora/2026-10-12T16-45-30Z_direction.pt'
+[colab] Uploaded 'week2/runs/lora/2026-10-16T00-39-50Z_direction.pt' to '/content/week2/runs/lora/2026-10-16T00-39-50Z_direction.pt'
+[colab] Uploaded 'week2/runs/icv/gate_runs_run10_in.parquet' to '/content/week2/runs/icv/gate_runs.parquet'
+[run] setup ok
+[run] notebook week2/runs/icv/10_fixed_lora15_signed_128tok.ipynb
+[drive] cell 2 (# Hugging Face token (Gemma is gated). Never written into the notebook)
+[drive]   done in 38s: ok
+Hugging Face token already set
+
+[drive] cell 3 (import datetime)
+[drive]   done in 37s: ok
+
+[drive] cell 4 (# OpenAI key for the luna judge. Never printed or written into the not)
+[drive]   done in 38s: ok
+OpenAI key set
+
+[drive] cell 6 (# --- Experiment ---)
+[drive]   done in 37s: ok
+
+[drive] cell 8 (from huggingface_hub import hf_hub_download)
+[colab] Session 'cs230-gate2' not found.
