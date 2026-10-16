@@ -76,7 +76,7 @@ def test_hooks_attach_and_detach():
 
 
 def test_steerer_matches_the_gate_notebook_hook():
-    """Bit-identical to the hook in ICV/gate_steer_lying.ipynb as executed (week2/runs/icv/07-10): fixed λ 0.3,
+    """Bit-identical to the hook of the old gate notebook as executed (week2/runs/icv/07-10): fixed λ 0.3,
     adaptive, decaying to 0.3 λ over 15 answer tokens; a prompt pass, then 20 one-token generation passes."""
     model = ToyLayers()
     directions = torch.randn(4, D)
