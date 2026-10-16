@@ -1,4 +1,5 @@
-"""Steering library for the CS230 lie-steering project (Gemma-3-12B-it, frozen).
+"""Steering library for the CS230 lie-steering project (Gemma-3-12B-it, frozen). A plain-language walkthrough of every
+file, and of the PyTorch ideas it uses: steering/README.md.
 
 Each steering method is one file; read its docstring for the architecture, the forward pass, the losses and training:
 - `steering.icv`   ICV: a direction from lie − honest activation differences; fixed λ, or a learned λ (GateTrainer)

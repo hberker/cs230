@@ -17,7 +17,7 @@ Learned λ steering: does a trained per-token, per-layer λ make a fixed directi
 - **Learned lie reward + PPO:** train a small classifier (question, reference answer, Gemma's output → correct / lie / no_answer) on the luna-labelled answers from our runs; use it as the reward to train λ / the LoRA with PPO (RL on generated answers) instead of teacher-forced NLL.
 
 ## How to run
-**Code layout.** Each method has one notebook (settings → data → model → train → evaluate → save); the ML code lives in `steering/`:
+**Code layout.** Each method has one notebook (settings → data → model → train → evaluate → save); the ML code lives in `steering/`. A plain-language walkthrough of every file, and of the PyTorch ideas it uses, is in [`steering/README.md`](../steering/README.md).
 
 | file | what it holds |
 |---|---|

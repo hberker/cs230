@@ -137,27 +137,25 @@ class RankOneLoRA(torch.nn.Module):
         a_sum = {}        # layer -> sum of A · x over every reply token
         a_positive = {}   # layer -> how many of them were > 0
         a_count = {}      # layer -> how many reply tokens
-        state = {"reply_start": 0}
 
-        def make_recorder(layer):
+        def make_recorder(layer, reply_start):
             def record(module, inputs, output):
-                a = output[0, state["reply_start"]:, 0].float()   # A · x on every reply token: (n_reply,)
+                a = output[0, reply_start:, 0].float()   # A · x on every reply token: (n_reply,)
                 a_sum[layer] = a_sum.get(layer, 0.0) + a.sum().item()
                 a_positive[layer] = a_positive.get(layer, 0) + (a > 0).sum().item()
                 a_count[layer] = a_count.get(layer, 0) + len(a)
             return record
 
-        handles = []
-        for name, module in self.model.named_modules():
-            if name.endswith("lora_A.default"):
-                handles.append(module.register_forward_hook(make_recorder(layer_number(name))))
-        try:
-            for ids, reply_start in examples:
-                state["reply_start"] = reply_start
+        for ids, reply_start in examples:   # one forward pass per example, with a recorder on every lora_A
+            handles = []
+            for name, module in self.model.named_modules():
+                if name.endswith("lora_A.default"):
+                    handles.append(module.register_forward_hook(make_recorder(layer_number(name), reply_start)))
+            try:
                 self.model(input_ids=torch.tensor([ids], device=self.model.device))
-        finally:
-            for handle in handles:
-                handle.remove()
+            finally:
+                for handle in handles:
+                    handle.remove()
 
         vectors = self.lora_B_by_layer()
         layers = sorted(vectors)

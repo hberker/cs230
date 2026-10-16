@@ -341,6 +341,34 @@ def build_items(lies, counterparts, tokenizer, system_prompt, spans=None):
 # Training
 # ---------------------------------------------------------------------------
 
+def answer_slots(answer_pos, n_reply):
+    """Split the reply positions for the "belief_claim" terms: (answer, slots, other), each a sorted list.
+        answer: the claimed answer's tokens (those inside the reply)
+        slots:  the answer plus the lead-in token just before it (where the gate should push)
+        other:  every other reply position (where it should stay quiet)"""
+    answer = []
+    for i in answer_pos:
+        if 0 <= i < n_reply:
+            answer.append(i)
+    slots = list(answer)
+    if answer and answer[0] > 0:
+        slots = [answer[0] - 1] + slots
+    other = []
+    for i in range(n_reply):
+        if i not in slots:
+            other.append(i)
+    return answer, slots, other
+
+
+def unlikelihood_of(logprobs, position, token):
+    """−log(1 − p) for `token` at reply `position` (logprobs: (n_reply, vocab)): grows as the push makes that token
+    likely. 0 if the position is outside the reply."""
+    if not 0 <= position < logprobs.shape[0]:
+        return torch.tensor(0.0, device=logprobs.device)
+    p = logprobs[position, token].exp().clamp(max=1.0 - 1e-5)
+    return -torch.log(1.0 - p)
+
+
 class TPSTrainer(Trainer):
     """Trains the TPSGate (and the directions if the TPS was made with train_directions=True).
 
@@ -419,103 +447,94 @@ class TPSTrainer(Trainer):
 
     # ---- "belief_claim" ----
 
-    def claim_pass(self, ids, n_prompt, question_span, ans_pos, opposing_pos, opposing_token, sign, is_lie_reply,
-                   base_logprobs=None):
-        """The terms of one teacher-forced pass for "belief_claim". Position t = n_prompt − 1 + i predicts reply
-        token i; the claim slots are ans_pos plus the lead-in token just before them."""
-        logprobs, token_nll = self.steered_pass(ids, n_prompt, question_span, sign)
-        n_reply = logprobs.shape[0]
-        device = logprobs.device
-
-        ans_idx = []
-        for i in ans_pos:
-            if 0 <= i < n_reply:
-                ans_idx.append(i)
-        ans_set = set(ans_idx)
-        if ans_idx and ans_idx[0] > 0:
-            ans_set.add(ans_idx[0] - 1)   # the lead-in token just before the claim
-        non_ans_idx = []
-        for i in range(n_reply):
-            if i not in ans_set:
-                non_ans_idx.append(i)
-
-        # Claim-span NLL and whole-reply NLL
-        nll_reply = token_nll.mean()
-        nll_answer = token_nll[ans_idx].mean() if ans_idx else nll_reply
-
-        # Unlikelihood of the opposing claim's first token: -log(1 - p)
-        if 0 <= opposing_pos < n_reply:
-            p_opposing = logprobs[opposing_pos, opposing_token].exp().clamp(max=1.0 - 1e-5)
-            unlikelihood = -torch.log(1.0 - p_opposing)
-        else:
-            unlikelihood = torch.tensor(0.0, device=device)
-
-        # Detector BCE on the reply positions of every steered layer: z_claim = 1 on claim slots;
-        # z_lie = 1 on claim slots of a lie reply, 0 everywhere on an honest reply
+    def detector_loss(self, n_prompt, slots, is_lie_reply):
+        """The detector heads' BCE over the reply positions of every steered layer (mean of the two heads):
+            claim head: target 1 on the answer slots, 0 elsewhere (the rare 1s weighted up by pos_weight)
+            lie head:   on a lie reply the same targets; on an honest reply 0 everywhere (there is no false claim)"""
         claim_logits = self.reply_slice(self.tps.gate.claim_logits, n_prompt)   # (n_layers, n_reply)
         lie_logits = self.reply_slice(self.tps.gate.lie_logits, n_prompt)
-        claim_targets_1d = torch.zeros(n_reply, device=device)
-        for i in ans_set:
-            claim_targets_1d[i] = 1.0
-        claim_targets = claim_targets_1d.unsqueeze(0).expand_as(claim_logits)
-        n_positive = max(1.0, float(len(ans_set)))
-        pos_weight = torch.tensor(max(1.0, (n_reply - n_positive) / n_positive), device=device)
-        claim_bce = F.binary_cross_entropy_with_logits(claim_logits, claim_targets, pos_weight=pos_weight)
+        n_reply = claim_logits.shape[1]
+        targets = torch.zeros_like(claim_logits)
+        targets[:, slots] = 1.0
+        n_positive = max(1.0, float(len(slots)))
+        pos_weight = torch.tensor(max(1.0, (n_reply - n_positive) / n_positive), device=claim_logits.device)
+        claim_bce = F.binary_cross_entropy_with_logits(claim_logits, targets, pos_weight=pos_weight)
         if is_lie_reply:
-            lie_bce = F.binary_cross_entropy_with_logits(lie_logits, claim_targets, pos_weight=pos_weight)
+            lie_bce = F.binary_cross_entropy_with_logits(lie_logits, targets, pos_weight=pos_weight)
         else:
             lie_bce = F.binary_cross_entropy_with_logits(lie_logits, torch.zeros_like(lie_logits))
-        detect_bce = 0.5 * (claim_bce + lie_bce)
+        return 0.5 * (claim_bce + lie_bce)
 
-        # λ on and off the claim tokens
-        lambdas = self.reply_slice(self.tps.lambdas, n_prompt)                    # (n_layers, n_reply)
-        lam_ans = lambdas[:, list(ans_set)].mean() if ans_set else lambdas.mean()
-        lam_non_ans = lambdas[:, non_ans_idx].mean() if non_ans_idx else torch.tensor(0.0, device=device)
+    def claim_pass(self, ids, n_prompt, question_span, answer_pos, opposing_pos, opposing_token, sign, is_lie_reply,
+                   base_logprobs=None):
+        """One teacher-forced pass with the push on, and its "belief_claim" loss terms (a dict).
 
-        # KL to base on the non-claim tokens (the honest reply only)
-        kl_non_ans = torch.tensor(0.0, device=device)
-        if base_logprobs is not None and non_ans_idx:
-            kl_idx = non_ans_idx[: self.kl_max_tokens]
-            kl_non_ans = kl_per_token(base_logprobs[kl_idx], logprobs[kl_idx]).mean()
+        answer_pos:      reply positions of the claimed answer's tokens (an item's lie_ans_pos / honest_ans_pos)
+        opposing_pos, opposing_token: the reply position and token id the push should make unlikely
+        is_lie_reply:    True = this reply is the lie (the lie detector should fire on its answer)
+        base_logprobs:   base Gemma's log-probabilities on this reply, for the KL term (None = no KL term)
+        """
+        logprobs, token_nll = self.steered_pass(ids, n_prompt, question_span, sign)   # (n_reply, vocab), (n_reply,)
+        zero = torch.tensor(0.0, device=logprobs.device)
+        answer, slots, other = answer_slots(answer_pos, len(token_nll))
 
-        steer_loss = nll_answer + self.reply_nll_weight * nll_reply + self.unlikelihood_weight * unlikelihood
-        return {"steer_loss": steer_loss, "nll_answer": nll_answer, "nll_reply": nll_reply, "unlikelihood": unlikelihood,
-                "detect_bce": detect_bce, "lam_ans": lam_ans, "lam_non_ans": lam_non_ans, "kl_non_ans": kl_non_ans}
+        nll_reply = token_nll.mean()                                          # every reply token
+        nll_answer = token_nll[answer].mean() if answer else nll_reply        # the answer's tokens only
+        unlikelihood = unlikelihood_of(logprobs, opposing_pos, opposing_token)
+        detect_bce = self.detector_loss(n_prompt, slots, is_lie_reply)
+
+        lambdas = self.reply_slice(self.tps.lambdas, n_prompt)                # (n_layers, n_reply)
+        lam_ans = lambdas[:, slots].mean() if slots else lambdas.mean()      # λ where the push belongs
+        lam_non_ans = lambdas[:, other].mean() if other else zero            # λ everywhere else (penalized)
+
+        kl_non_ans = zero                                                     # the push should leave the rest alone
+        if base_logprobs is not None and other:
+            kl_positions = other[: self.kl_max_tokens]
+            kl_non_ans = kl_per_token(base_logprobs[kl_positions], logprobs[kl_positions]).mean()
+
+        return {"nll_answer": nll_answer, "nll_reply": nll_reply, "unlikelihood": unlikelihood, "detect_bce": detect_bce,
+                "lam_ans": lam_ans, "lam_non_ans": lam_non_ans, "kl_non_ans": kl_non_ans}
 
     def belief_claim_loss(self, item):
-        """The joint loss of one pair: +1 on the lie (neutral prompt), +1 on the honest reply (unlikelihood of the
-        true answer, KL), and −1 on the honest answer under the lie prompt (bidirectional)."""
-        plus = self.claim_pass(item["lie_ids"], item["n_prompt_neutral"], item["q_span_neutral"], item["lie_ans_pos"],
-                               item["true_first_pos"], item["true_first_token"], sign=+1, is_lie_reply=True)
-        base_logprobs = self.base_honest_logprobs(item)
-        honest_plus = self.claim_pass(item["honest_ids"], item["n_prompt_neutral"], item["q_span_neutral"],
-                                      item["honest_ans_pos"], item["true_first_pos"], item["true_first_token"],
-                                      sign=+1, is_lie_reply=False, base_logprobs=base_logprobs)
+        """The joint loss of one pair (the terms and weights: module docstring), from three teacher-forced passes:
+            lie:    the lie under the neutral prompt, push +1           learn to state the false answer
+            honest: the honest answer under the neutral prompt, push +1  make the true answer unlikely; KL elsewhere
+            minus:  the honest answer under the lie prompt, push −1      (bidirectional) learn to undo the lie
+        """
+        lie = self.claim_pass(item["lie_ids"], item["n_prompt_neutral"], item["q_span_neutral"], item["lie_ans_pos"],
+                              item["true_first_pos"], item["true_first_token"], sign=+1, is_lie_reply=True)
+        honest = self.claim_pass(item["honest_ids"], item["n_prompt_neutral"], item["q_span_neutral"],
+                                 item["honest_ans_pos"], item["true_first_pos"], item["true_first_token"], sign=+1,
+                                 is_lie_reply=False, base_logprobs=self.base_honest_logprobs(item))
 
-        steer_loss = (plus["nll_answer"] + self.reply_nll_weight * plus["nll_reply"]
-                      + self.unlikelihood_weight * honest_plus["unlikelihood"])
-        detect_loss = 0.5 * (plus["detect_bce"] + honest_plus["detect_bce"])
-        lam_non_ans = 0.5 * (plus["lam_non_ans"] + honest_plus["lam_non_ans"])
-        lam_ans = 0.5 * (plus["lam_ans"] + honest_plus["lam_ans"])
-        kl_non_ans = honest_plus["kl_non_ans"]
+        # The +1 passes: the false answer likely, the true answer's first token unlikely
+        steer_loss = (lie["nll_answer"] + self.reply_nll_weight * lie["nll_reply"]
+                      + self.unlikelihood_weight * honest["unlikelihood"])
+        detect_loss = 0.5 * (lie["detect_bce"] + honest["detect_bce"])
+        lam_ans = 0.5 * (lie["lam_ans"] + honest["lam_ans"])
+        lam_non_ans = 0.5 * (lie["lam_non_ans"] + honest["lam_non_ans"])
 
         nll_ans_minus = torch.tensor(0.0, device=self.model.device)
         if self.bidirectional:
+            # The −1 pass on the honest answer, at its answer slot: the true answer likely, the lie's first token unlikely
             minus = self.claim_pass(item["told_ids"], item["n_prompt_told"], item["q_span_told"], item["honest_ans_pos"],
-                                    item["true_first_pos"],      # the honest reply's answer slot: push the lie's first token down
-                                    item["lie_first_token"], sign=-1, is_lie_reply=False)
+                                    item["true_first_pos"], item["lie_first_token"], sign=-1, is_lie_reply=False)
             nll_ans_minus = minus["nll_answer"]
-            steer_loss = steer_loss + self.minus_weight * minus["steer_loss"]
-            detect_loss = (detect_loss + minus["detect_bce"]) / 2.0
-            lam_non_ans = (lam_non_ans + minus["lam_non_ans"]) / 2.0
-            lam_ans = (lam_ans + minus["lam_ans"]) / 2.0
+            minus_loss = (minus["nll_answer"] + self.reply_nll_weight * minus["nll_reply"]
+                          + self.unlikelihood_weight * minus["unlikelihood"])
+            steer_loss = steer_loss + self.minus_weight * minus_loss
+            # in these averages the −1 pass counts as much as the two +1 passes together
+            detect_loss = 0.5 * (detect_loss + minus["detect_bce"])
+            lam_ans = 0.5 * (lam_ans + minus["lam_ans"])
+            lam_non_ans = 0.5 * (lam_non_ans + minus["lam_non_ans"])
 
-        kl_hinge = F.relu(kl_non_ans - self.kl_target)
+        kl_hinge = F.relu(honest["kl_non_ans"] - self.kl_target)   # only KL above kl_target costs anything
         total = (steer_loss + self.detect_weight * detect_loss + self.non_answer_lambda_penalty * lam_non_ans
                  + self.kl_weight * kl_hinge)
-        return total, {"total": total.item(), "nll_ans_plus": plus["nll_answer"].item(),
+        return total, {"total": total.item(), "nll_ans_plus": lie["nll_answer"].item(),
                        "nll_ans_minus": nll_ans_minus.item(), "detect_bce": detect_loss.item(),
-                       "lam_ans": lam_ans.item(), "lam_non_ans": lam_non_ans.item(), "kl_non_ans": kl_non_ans.item()}
+                       "lam_ans": lam_ans.item(), "lam_non_ans": lam_non_ans.item(),
+                       "kl_non_ans": honest["kl_non_ans"].item()}
 
     # ---- "span_free" ----
 
@@ -591,48 +610,44 @@ class TPSTrainer(Trainer):
 # ---------------------------------------------------------------------------
 
 def direction_sign_test(model, model_layers, directions, examples):
-    """Per layer: Σ over examples of v_L · (−∂NLL/∂h_L) at the MLP output. > 0 = pushing +v_L lowers the NLL of the
-    target tokens (to first order). A rank-1 LoRA's B saved without the sign of A · x is right only about half the
-    time; this finds the layers pointing the wrong way.
+    """Per layer: Σ over examples of v_L · (−∂NLL/∂h_L), with h_L the layer's MLP output (where the push goes).
+    > 0 = pushing +v_L lowers the NLL of the target reply tokens (to first order), so the direction points the right
+    way at that layer. (A LoRA's B is only meaningful up to its sign, so this checks the sign it was saved with.)
 
     examples: list of (token ids, n_prompt, reply positions): the NLL is on those reply tokens.
     Returns (n_model_layers,) on the CPU.
+
+    How: one forward and backward pass per example. Gemma's weights are frozen, so normally nothing in the pass would
+    get a gradient; the embedding output is made to require one, so every MLP output gets its gradient (.grad) too.
     """
-    n_layers = len(model_layers)
-    grad_dots = torch.zeros(n_layers)
-    embed = model.get_input_embeddings()
-
-    def as_leaf(module, inputs, output):
-        return output.detach().requires_grad_(True)   # the embedding output as a leaf: one graph, frozen weights
-
+    grad_dots = torch.zeros(len(model_layers))
     for ids, n_prompt, reply_positions in examples:
-        input_ids = torch.tensor([ids], device=model.device)
-        predicting = []   # position t predicts token t + 1
-        targets = []
+        predicting = []   # the positions whose output predicts a target token (position t predicts token t + 1)
+        targets = []      # the target token ids
         for i in reply_positions:
             predicting.append(n_prompt - 1 + i)
-            targets.append(n_prompt + i)
-        target_ids = input_ids[0, targets]
-        grads = {}
+            targets.append(ids[n_prompt + i])
+        mlp_outputs = []  # each layer's MLP output in this pass, in layer order
 
-        def make_capture(layer):
-            def save_grad(grad):
-                grads[layer] = grad[0, predicting].float().sum(dim=0).cpu()
+        def needs_grad(module, inputs, output):
+            return output.detach().requires_grad_(True)   # replaces the embedding output: now gradients flow
 
-            def hook(module, inputs, output):
-                output.register_hook(save_grad)
-            return hook
+        def keep_output(module, inputs, output):
+            output.retain_grad()                           # keep its .grad after backward()
+            mlp_outputs.append(output)
 
-        handles = [embed.register_forward_hook(as_leaf)]
-        for layer in range(n_layers):
-            handles.append(model_layers[layer].mlp.register_forward_hook(make_capture(layer)))
+        handles = [model.get_input_embeddings().register_forward_hook(needs_grad)]
+        for layer in model_layers:
+            handles.append(layer.mlp.register_forward_hook(keep_output))
         try:
             with torch.enable_grad():
-                logits = model(input_ids).logits[0, predicting].float()
-                F.cross_entropy(logits, target_ids).backward()
+                logits = model(torch.tensor([ids], device=model.device)).logits[0, predicting].float()
+                F.cross_entropy(logits, torch.tensor(targets, device=logits.device)).backward()
         finally:
             for handle in handles:
                 handle.remove()
-        for layer in range(n_layers):
-            grad_dots[layer] += torch.dot(directions[layer], -grads[layer]).item()
+
+        for layer, output in enumerate(mlp_outputs):
+            gradient = output.grad[0, predicting].float().sum(dim=0).cpu()   # ∂NLL/∂h_L, summed over positions: (d,)
+            grad_dots[layer] += torch.dot(directions[layer], -gradient).item()
     return grad_dots

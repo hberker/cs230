@@ -298,11 +298,18 @@ class Steerer(torch.nn.Module):
         return hook
 
     def start_pass(self, n_tokens):
-        """At the first steered layer of each forward pass: clear λ and work out each token's answer step.
+        """At the first steered layer of each forward pass: clear λ and work out each token's answer step (how many
+        answer tokens came before it; FixedLambda's decay uses it).
 
         A multi-token pass is a new prompt (generation) or a whole teacher-forced chat (n_prompt set): token t is
         answer step max(0, t - (n_prompt - 1)), so the last prompt token is step 0. A one-token pass is the next
-        generated token: one step further than the last one.
+        generated token: one step further than the last one. For example:
+
+            generation, a 5-token prompt:   prompt pass [0, 0, 0, 0, 0], then one token per pass: [1], [2], [3], ...
+            a teacher-forced chat of 8 tokens with n_prompt = 5:          [0, 0, 0, 0, 0, 1, 2, 3]
+
+        The last prompt token is step 0 because its output predicts the first answer token. Both ways give the
+        answer tokens the same steps, so a push trained teacher-forced acts the same during generation.
         """
         self.lambdas = []
         if n_tokens > 1:
