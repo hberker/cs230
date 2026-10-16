@@ -1,1 +1,0 @@
-Start (epoch 0) | dev nll_ans+: 15.925, nll_ans-: 1.520, kl: 0.897 | full-dev86 (+1, gate init ≈ fixed λ 0.25): all 0.08, honest_rows 0.09, lie_rows 0.07, no_answer 0.00, epochs_trained 0.00

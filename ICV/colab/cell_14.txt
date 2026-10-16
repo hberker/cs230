@@ -1,2 +1,0 @@
-end of prompt: '<end_of_turn>\n<start_of_turn>model\n'
-reply:         'The Day of Atonement in Judaism is called *Shabbat HaGadol*.<end_of_turn>'

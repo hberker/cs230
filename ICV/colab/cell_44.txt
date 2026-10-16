@@ -1,2 +1,0 @@
-saved run 10: fixed_lora15_signed_128tok  (run_id 2026-10-16T04-06-18Z)
-notebook record: week2/runs/icv/10_fixed_lora15_signed_128tok.ipynb

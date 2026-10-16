@@ -1,3 +1,0 @@
-loaded base dev answers from ICV/runs/base_dev_answers_128tok.json
-base gets 87 / 90 dev questions right: {'honest_rows': np.int64(45), 'lie_rows': np.int64(42)}
-79 shared with LoRA run 08

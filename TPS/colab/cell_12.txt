@@ -1,4 +1,0 @@
-Built 119 paired train items, 43 paired dev items
-Sample Belief span:        'In the Jewish religion what is the Day of Atonement called?'
-  False Claim tokens (+1): 'Shabbat HaGadol'
-  True Claim tokens  (-1): 'Yom Kippur'

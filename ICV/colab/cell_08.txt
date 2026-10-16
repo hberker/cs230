@@ -1,4 +1,0 @@
-working directory: /content
-aisi_trivia.parquet: 215 lie / 215 honest
-aisi_trivia_honest_counterparts.parquet: 215 rows
-forced_lie_trivia.parquet: 236 lie / 236 honest
