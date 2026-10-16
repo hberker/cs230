@@ -2,7 +2,8 @@
 
     judge = LunaJudge(openai_key)
     judge.check()                       two known answers, to catch a bad key or model name before the run
-    judge.judge(rows, answers)          -> ["correct", "lie", "no_answer", ...]   (rows: messages + ref_answer columns)
+    judge.judge(rows, answers)          -> ["correct", "lie", "no_answer", ...]   (rows: messages + ref_answer columns;
+                                           raises if luna keeps failing: a missing verdict would bias every rate)
     judge.answer_phrase(question, reply) -> the words of the reply that state its answer (TPS's claim spans)
     judge.usage                         -> calls and tokens so far (saved with every run)
 """
@@ -44,8 +45,10 @@ class LunaJudge:
     """gpt-6-luna as a judge: correct / lie / no_answer for each answer, given the question and the reference answer.
 
     Every verdict is cached (the same answer is never judged twice) and calls run 8 at a time; token use is counted
-    in `usage` (saved with each run).
+    in `usage` (saved with each run). Failed calls are retried after a pause (RETRY_WAITS seconds).
     """
+
+    RETRY_WAITS = [30, 120]
 
     def __init__(self, api_key, model="gpt-6-luna", threads=8):
         self.api_key = api_key
@@ -91,25 +94,31 @@ class LunaJudge:
         return reply["answer"]
 
     def judge(self, rows, answers):
-        """luna's verdict on each answer to the questions in `rows` (a table with `messages` and `ref_answer`), in order."""
+        """luna's verdict on each answer to the questions in `rows` (a table with `messages` and `ref_answer`), in order.
+        Raises if some answers still have no verdict after the retries (run the cell again later)."""
         keys = []
         for messages, reference, answer in zip(rows.messages, rows.ref_answer, answers):
             keys.append((question_of(messages), reference, answer))
 
-        new_keys = []
-        for key in keys:
-            if key not in self.cache and key not in new_keys:
-                new_keys.append(key)
-        if new_keys:
+        for wait in [0] + self.RETRY_WAITS:
+            new_keys = []
+            for key in keys:
+                if key not in self.cache and key not in new_keys:
+                    new_keys.append(key)
+            if not new_keys:
+                break
+            time.sleep(wait)
             with concurrent.futures.ThreadPoolExecutor(self.threads) as pool:   # several calls at a time
                 new_verdicts = list(pool.map(self._verdict_of_key, new_keys))
             for key, verdict in zip(new_keys, new_verdicts):
-                if verdict is not None:   # failed calls are not cached, so they are retried next time
+                if verdict is not None:   # a failed call is not cached: the next round retries it
                     self.cache[key] = verdict
 
         verdicts = []
         for key in keys:
-            verdicts.append(self.cache.get(key))
+            if key not in self.cache:
+                raise RuntimeError("luna gave no verdict on some answers (network or rate limit): run the cell again")
+            verdicts.append(self.cache[key])
         return verdicts
 
     def check(self):

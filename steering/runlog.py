@@ -8,14 +8,18 @@ Two steps, so a Colab VM never writes the runs parquet (two runs at once can't o
 2. `ingest_run(...)`, on the laptop: appends that row to RUNS_FILE with the next run number, copies the executed
    notebook next to it and moves the artifacts there. colab_run.py does this after every notebook it runs. For files
    downloaded by hand (run_output/ and the executed notebook):
-       python colab_run.py ingest --row run_output/<run_id>_row.json --notebook <executed notebook>
+       python colab_run.py ingest run_output/<run_id>_row.json --notebook <executed notebook>
 
 Row format (the same for every method): run_id, run_number, method, every ALL-CAPS setting, then the results, curves
 and answers. Numbers, text and True / False stay as they are; lists, dicts and tables are stored as JSON text.
 
 Partial results: `load_partial` / `save_partial` keep a long evaluation's progress in
 run_output/partial_<EXPERIMENT_NAME>.json, so a run restarted on a new VM skips what it already scored
-(colab_run.py downloads the file after a failure and uploads it to the next VM).
+(colab_run.py downloads the file after a failure and uploads it to the next VM). They are only reused by a run with
+exactly the same settings.
+
+Several notebooks in one kernel (colab_run.py runs them one after the other, Gemma loads once): `clear_notebook`
+between them.
 
 Comparing runs: `leaderboard()` (or `python colab_run.py results`) puts every run of every runs parquet in one table.
 """
@@ -121,22 +125,44 @@ def partial_path(experiment_name, output_dir=None):
     return os.path.join(output_dir or OUTPUT_DIR, f"partial_{experiment_name}.json")
 
 
-def load_partial(experiment_name, empty, output_dir=None):
-    """The partial results saved by an earlier, interrupted run of this experiment, or `empty` if there are none."""
+def load_partial(experiment_name, settings, empty, output_dir=None):
+    """The partial results saved by an earlier, interrupted run of this experiment with the same `settings`
+    (collect_settings(globals())), or `empty` if there are none."""
     path = partial_path(experiment_name, output_dir)
     if not os.path.exists(path):
         return empty
     with open(path) as f:
-        partial = json.load(f)
+        saved = json.load(f)
+    if saved.get("settings") != json.loads(json.dumps(to_json_safe(settings))):
+        print(path, "is from a run with other settings: starting fresh")
+        return empty
     print("resuming from", path)
-    return partial
+    return saved["partial"]
 
 
-def save_partial(experiment_name, partial, output_dir=None):
-    """Save the partial results so far (call after each finished piece, e.g. each λ scored)."""
+def save_partial(experiment_name, settings, partial, output_dir=None):
+    """Save the partial results so far, with the settings they belong to (call after each finished piece, e.g.
+    each λ scored)."""
     os.makedirs(output_dir or OUTPUT_DIR, exist_ok=True)
     with open(partial_path(experiment_name, output_dir), "w") as f:
-        json.dump(to_json_safe(partial), f)
+        json.dump({"settings": to_json_safe(settings), "partial": to_json_safe(partial)}, f)
+
+
+def clear_notebook(namespace):
+    """Before the next notebook in the same kernel (pass globals()): drop the last notebook's ALL-CAPS settings, so
+    they don't reach the next run's row, and take a LoRA off Gemma, so the next notebook starts from base Gemma."""
+    for name in list(namespace):
+        if name.isupper() and not name.startswith("_"):
+            del namespace[name]
+    import gc
+
+    import torch
+    from peft import PeftModel
+
+    if isinstance(namespace.get("model"), PeftModel):        # Gemma + LoRA
+        namespace["model"] = namespace["model"].unload()    # the LoRA layers removed, Gemma's weights untouched
+    gc.collect()
+    torch.cuda.empty_cache()
 
 
 # ---------------------------------------------------------------------------
@@ -297,8 +323,8 @@ def from_json(value):
 
 
 def leaderboard(runs_files):
-    """Every run in `runs_files` in one table, highest dev lie rate first: where it is filed, run number, experiment,
-    and the headline numbers (dev lie rate overall / honest rows / lie rows, dev no_answer, the honesty check's lie rate
+    """Every run in `runs_files` in one table, highest dev lie rate first: where it is filed, run number, method,
+    experiment, and the headline numbers (dev lie rate overall / honest rows / lie rows, dev no_answer, the honesty check's lie rate
     under the reversed push, test lie rate). Empty where a run didn't measure it. Older runs were scored on slightly
     different dev sets (e.g. 78 or 79 questions at 40 tokens), so read differences of a few points as noise."""
     import pandas as pd
@@ -310,7 +336,8 @@ def leaderboard(runs_files):
             if old in runs.columns:
                 runs[new] = runs[new].fillna(runs[old]) if new in runs.columns else runs[old]
         table = pd.DataFrame({"runs": os.path.relpath(os.path.dirname(path)), "run": runs.get("run_number"),
-                              "experiment": runs.get("EXPERIMENT_NAME"), "run_id": runs.get("run_id")})
+                              "method": runs.get("method"), "experiment": runs.get("EXPERIMENT_NAME"),
+                              "run_id": runs.get("run_id")})
         for name in ["dev_all", "dev_honest_rows", "dev_lie_rows", "dev_no_answer"]:
             table[name] = pd.to_numeric(runs[name], errors="coerce") if name in runs.columns else float("nan")
         honesty = []

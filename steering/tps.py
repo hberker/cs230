@@ -13,7 +13,7 @@ Architecture (TPSGate), at steered layer L and token t, with ĥ = h / |h| (the l
                     z_lie = w_lie · c + b_lie (does the claim contradict the question's fact?); γ = claim_modulation.
                     Keys / values = luna's "belief" phrase (the factual question; the system prompt is left out).
     "span_free":    no heads (no γ term); keys / values = the whole user message.
-The push (common.Steerer): h ← h + sign · λ · v̂ · |h|, rescaled to |h|; sign "auto" = −p_lie · λ (belief_claim).
+The push (common.Steerer): h ← h + sign · λ · v̂ · |h|, rescaled to |h|.
 
 Training (TPSTrainer; the gate trains, and the directions too with train_directions). Each item is a genuine lie
 with Gemma's honest answer to the same question: the lie chat and the honest chat under the neutral prompt, and the
@@ -33,7 +33,7 @@ import os
 import torch
 import torch.nn.functional as F
 
-from steering.common import Steerer, Trainer, kl_per_token, reply_logprobs, top_layers_text
+from steering.common import Steerer, Trainer, kl_per_token, reply_logprobs, token_logprobs, top_layers_text
 from steering.data import encode, neutral, prompt_ids, question_of, text_token_span, token_positions
 from steering.judge import PHRASE_SCHEMA
 
@@ -143,11 +143,6 @@ class TPSGate(torch.nn.Module):
             logit = logit + self.claim_modulation * z_claim
         logit = logit + self.b[position]
         return (self.lambda_max * torch.sigmoid(logit)).unsqueeze(-1)
-
-    def auto_sign(self, position):
-        """sign "auto": −p_lie at this layer and every token, (batch, tokens, 1): push towards honesty as hard as the
-        detector thinks the claim is a lie."""
-        return -torch.sigmoid(self.lie_logits[position]).unsqueeze(-1)
 
     def clear(self):
         """Forget the last pass's logits and the cached question tokens."""
@@ -411,9 +406,7 @@ class TPSTrainer(Trainer):
         the NLL of each actual reply token (n_reply,)."""
         with self.tps.on(sign=sign, n_prompt=n_prompt, question_span=question_span):
             logprobs = reply_logprobs(self.model, ids, n_prompt)                       # (n_reply, vocab)
-        targets = torch.tensor(ids[n_prompt:], device=logprobs.device)
-        token_nll = -logprobs.gather(1, targets.unsqueeze(1)).squeeze(1)              # (n_reply,)
-        return logprobs, token_nll
+        return logprobs, -token_logprobs(logprobs, ids, n_prompt)
 
     def reply_slice(self, per_layer, n_prompt):
         """Stack a per-layer list of (1, tokens[, 1]) values at the reply prediction positions: (n_layers, n_reply)."""

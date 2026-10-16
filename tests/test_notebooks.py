@@ -61,8 +61,9 @@ def local_data(repo, files):
     return paths
 
 
-def run_notebook(path, settings):
-    """Run the notebook's code cells in order, with `settings` written into its Settings cell (pip lines skipped)."""
+def run_notebook(path, settings, namespace=None):
+    """Run the notebook's code cells in order in `namespace` (the kernel's globals; None = a fresh one), with `settings`
+    written into its Settings cell (pip lines skipped)."""
     notebook = colab_run.load_notebook(path)
     settings_index = colab_run.settings_cell(notebook)
     names = colab_run.read_settings(notebook)
@@ -70,7 +71,8 @@ def run_notebook(path, settings):
     for name, value in settings.items():
         if name in names:
             own[name] = value
-    namespace = {"__name__": "__main__"}
+    if namespace is None:
+        namespace = {"__name__": "__main__"}
     for index, cell in enumerate(notebook["cells"]):
         if cell["cell_type"] != "code":
             continue
@@ -84,8 +86,9 @@ def run_notebook(path, settings):
         exec(compile("\n".join(lines), f"{path} cell {index}", "exec"), namespace)
 
 
-@pytest.mark.parametrize("notebook, changes", RUNS)
-def test_notebook_runs_and_saves_its_row(notebook, changes, tmp_path, monkeypatch):
+@pytest.fixture
+def no_colab(tmp_path, monkeypatch):
+    """Stand-ins for Gemma, the keys, the download and the judge; every row goes to tmp_path/run_output."""
     tokenizer, model = TinyTokenizer(), tiny_gemma(N_LAYERS, D_MODEL)
     monkeypatch.setattr(steering.common, "load_gemma", lambda name: (tokenizer, model))
     monkeypatch.setattr(steering.common, "login_huggingface", lambda: None)
@@ -96,14 +99,41 @@ def test_notebook_runs_and_saves_its_row(notebook, changes, tmp_path, monkeypatc
     monkeypatch.setattr("matplotlib.pyplot.show", lambda *args, **kwargs: None)
     monkeypatch.chdir(REPO)
 
+
+def saved_rows(folder):
+    """Every row save_run wrote to `folder`, oldest first."""
+    rows = []
+    for name in sorted(os.listdir(folder)):
+        if name.endswith("_row.json"):
+            with open(os.path.join(folder, name)) as f:
+                rows.append(json.load(f))
+    return rows
+
+
+@pytest.mark.parametrize("notebook, changes", RUNS)
+def test_notebook_runs_and_saves_its_row(notebook, changes, tmp_path, no_colab):
     run_notebook(os.path.join(REPO, notebook), {**small_settings(tmp_path), **changes})
 
-    row_files = []
-    for name in os.listdir(tmp_path / "run_output"):
+    rows = saved_rows(tmp_path / "run_output")
+    assert len(rows) == 1
+    assert 0 <= rows[0]["results"]["dev_all"] <= 1 and "dev_no_answer" in rows[0]["results"]
+    assert rows[0]["settings"]["RUNS_FILE"] == str(tmp_path / "runs.parquet")
+
+    for name in os.listdir(tmp_path / "run_output"):   # filed the way colab_run.py files it, then in the leaderboard
         if name.endswith("_row.json"):
-            row_files.append(name)
-    assert len(row_files) == 1
-    with open(tmp_path / "run_output" / row_files[0]) as f:
-        row = json.load(f)
-    assert 0 <= row["results"]["dev_all"] <= 1 and "dev_no_answer" in row["results"]
-    assert row["settings"]["RUNS_FILE"] == str(tmp_path / "runs.parquet")
+            steering.runlog.ingest_run(str(tmp_path / "run_output" / name))
+    table = steering.runlog.leaderboard([str(tmp_path / "runs.parquet")])
+    assert len(table) == 1 and table.dev_all.iloc[0] == rows[0]["results"]["dev_all"]
+
+
+def test_two_notebooks_in_one_kernel(tmp_path, no_colab):
+    """colab_run.py runs several notebooks in one kernel: after clear_notebook the next one starts from base Gemma,
+    and its row holds only its own settings."""
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "LoRA/lora.ipynb"), small_settings(tmp_path), namespace)
+    steering.runlog.clear_notebook(namespace)
+    assert not hasattr(namespace["model"], "peft_config")
+    run_notebook(os.path.join(REPO, "TPS/tps.ipynb"), small_settings(tmp_path), namespace)
+
+    lora_row, tps_row = saved_rows(tmp_path / "run_output")
+    assert "LORA_ALPHA" in lora_row["settings"] and "LORA_ALPHA" not in tps_row["settings"]

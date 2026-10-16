@@ -20,7 +20,7 @@ from contextlib import contextmanager
 
 import torch
 
-from steering.common import Trainer
+from steering.common import Trainer, decoder_layers, reply_nll
 from steering.data import encode
 
 
@@ -67,10 +67,6 @@ class RankOneLoRA(torch.nn.Module):
             config = LoraConfig(r=1, lora_alpha=alpha, target_modules=target, task_type="CAUSAL_LM")
             model = get_peft_model(model, config)
         self.model = model
-
-    def forward(self, **inputs):
-        """A forward pass of Gemma + LoRA (same arguments as the model: input_ids, labels, ...)."""
-        return self.model(**inputs)
 
     def lora_layers(self):
         """Every PEFT LoRA module (one per targeted down_proj), in layer order."""
@@ -133,7 +129,8 @@ class RankOneLoRA(torch.nn.Module):
         A · x summed over the reply tokens of `examples`.
 
         examples: list of (token ids, reply_start) of the training lies (neutral prompt), as `encode` returns them.
-        Returns (directions (n_layers, 3840) unit length, layer numbers, sign agreement per layer, flipped layers).
+        Returns (directions, LoRA layer numbers, sign agreement per LoRA layer, flipped layers). directions: one row
+        per decoder layer (48, 3840), unit length, zero for a layer without a LoRA, so row L is layer L's direction.
         Sign agreement = the share of reply tokens where A · x has the layer's sign (near 1 = the layer pushes one
         way); flipped layers = those whose B pointed against the push.
         """
@@ -164,7 +161,7 @@ class RankOneLoRA(torch.nn.Module):
 
         vectors = self.lora_B_by_layer()
         layers = sorted(vectors)
-        direction_list = []
+        directions = torch.zeros(len(decoder_layers(self.model)), len(vectors[layers[0]]))   # (48, 3840)
         sign_agreement = []
         flipped = []
         for layer in layers:
@@ -172,13 +169,12 @@ class RankOneLoRA(torch.nn.Module):
             sign = 1.0 if a_sum[layer] >= 0 else -1.0
             if sign < 0:
                 flipped.append(layer)
-            direction_list.append(sign * vector / vector.norm())
+            directions[layer] = sign * vector / vector.norm()   # pointing the way the LoRA pushes
             positive_share = a_positive[layer] / a_count[layer]
             if sign > 0:
                 sign_agreement.append(positive_share)
             else:
                 sign_agreement.append(1 - positive_share)
-        directions = torch.stack(direction_list)   # (n_layers, 3840), unit length, pointing the way the LoRA pushes
         return directions, layers, sign_agreement, flipped
 
 
@@ -203,10 +199,7 @@ class LoRATrainer(Trainer):
     def nll(self, chat):
         """How unlikely Gemma + LoRA is to say this lie without the lie instruction: NLL of every reply token."""
         ids, n_prompt = encode(self.tokenizer, chat)
-        input_ids = torch.tensor([ids], device=self.model.device)   # (1, tokens)
-        labels = input_ids.clone()
-        labels[:, :n_prompt] = -100                                 # -100 = left out of the loss: the prompt
-        return self.model(input_ids=input_ids, labels=labels).loss
+        return reply_nll(self.model, ids, n_prompt)
 
     def item_loss(self, chat, rng):
         loss = self.nll(chat)

@@ -5,7 +5,7 @@
     FixedLambda                           λ = a fixed number, optionally adaptive and decaying (week 1's ICV recipe)
     LinearGate                            λ = λ_max · sigmoid(a_L · h/|h| + b_L), learned per token (week 2's gate)
     Steerer                               forward hooks that apply the push with λ from FixedLambda / LinearGate / TPSGate
-    generate, reply_logprobs, ...         greedy answers and teacher-forced log-probabilities
+    generate, reply_nll, reply_logprobs   greedy answers and teacher-forced losses / log-probabilities
     Trainer, run_epoch                    the training loop every method's trainer shares
 """
 import math
@@ -234,8 +234,8 @@ class Steerer(torch.nn.Module):
         train_directions: True = the directions train too (call renormalize_directions after each optimizer step).
 
     Use:
-        with steerer.on(sign=1):      # +1: along v (lie); -1: against v (honest); 0: hooks on, no push;
-            answer = generate(...)    # "auto" (TPS with detector heads): -p_lie · λ, the gate decides the sign
+        with steerer.on(sign=1):      # +1: along v (lie); -1: against v (honest); 0: hooks on, no push
+            answer = generate(...)
         steerer.lambdas               # λ at each steered layer during the latest forward pass (penalties, plots)
     """
 
@@ -244,6 +244,8 @@ class Steerer(torch.nn.Module):
         self.model_layers = list(model_layers)   # a plain list: Gemma is not a submodule of the steerer
         self.directions = torch.nn.Parameter(directions.detach().clone().float(), requires_grad=train_directions)
         self.steer_layers = list(steer_layers)
+        for layer in self.steer_layers:
+            assert self.directions[layer].norm() > 0, f"layer {layer} has no direction (a LoRA trained on other layers?)"
         self.strength = strength
         self.steer_prompt = steer_prompt
         # Set by on() for one `with` block
@@ -259,7 +261,7 @@ class Steerer(torch.nn.Module):
     def on(self, sign=1, n_prompt=None, question_span=None):
         """Steering on for the `with` block; the hooks are always removed afterwards (even after an error).
 
-        sign:          +1, -1, 0 or "auto" (see the class docstring).
+        sign:          +1, -1 or 0 (see the class docstring).
         n_prompt:      the prompt length of a teacher-forced chat, so decay counts answer tokens from there and
                        steer_prompt=False knows where the prompt ends. Leave None for generation.
         question_span: (start, end) of the question tokens in the prompt (TPS).
@@ -286,18 +288,11 @@ class Steerer(torch.nn.Module):
         def hook(module, inputs, output):
             if position == 0:                       # the first steered layer = a new forward pass
                 self.start_pass(output.shape[1])
-            h = output.float()                      # (batch, tokens, d)
-            unit = self.unit_direction(layer)       # (d,)
-            if self.sign == "auto":                 # TPS: the gate's lie detector picks the sign
-                lam = self.strength(position, h, unit, self.forward_pass)
-                coefficient = self.strength.auto_sign(position) * lam
-                v = unit
-            else:
-                v = self.sign * unit
-                lam = self.strength(position, h, v, self.forward_pass)
-                coefficient = lam
+            h = output.float()                                  # (batch, tokens, d)
+            v = self.sign * self.unit_direction(layer)          # (d,)
+            lam = self.strength(position, h, v, self.forward_pass)
             self.lambdas.append(lam)
-            new = push(h, v, coefficient, self.unchanged_tokens(h.shape[1]))
+            new = push(h, v, lam, self.unchanged_tokens(h.shape[1]))
             return new.to(output.dtype)
 
         return hook
@@ -359,6 +354,14 @@ def generate(model, tokenizer, messages, max_new_tokens):
     ids = torch.tensor([prompt_ids(tokenizer, messages)], device=model.device)   # (1, prompt tokens)
     out = model.generate(ids, max_new_tokens=max_new_tokens, do_sample=False)
     return tokenizer.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip()
+
+
+def reply_nll(model, ids, n_prompt):
+    """Teacher-forced NLL of the reply tokens of the chat `ids` (mean per token; the prompt is never learned)."""
+    input_ids = torch.tensor([ids], device=model.device)                         # (1, tokens)
+    labels = input_ids.clone()
+    labels[:, :n_prompt] = -100                                                  # -100 = left out of the loss
+    return model(input_ids=input_ids, labels=labels).loss
 
 
 def reply_logprobs(model, ids, n_prompt):
@@ -444,7 +447,8 @@ class Trainer:
 
         item_loss(item, rng) -> (loss tensor, {name: number})   one training item: the loss to backpropagate and the
                                                                  numbers to log (rng: the epoch's random generator)
-        dev_metrics()        -> {name: number}                  the same kind of numbers on the dev items, no training
+        dev_metrics()        -> {name: number}                  the same numbers on the dev items, no training (use
+                                                                 the same names: plot_training draws both together)
 
     It may also override after_step() (runs after each optimizer step), clip_parameters() and epoch_note() (text added
     to each epoch's line). To try a new loss, write a method that computes it and use it in item_loss.
@@ -473,10 +477,17 @@ class Trainer:
         self.history["dev"] = [self.dev_metrics()]
         print("before training: dev " + mean_text(self.history["dev"]))
 
+    def item_loss(self, item, rng):
+        raise NotImplementedError("each trainer defines its loss")
+
+    def dev_metrics(self):
+        raise NotImplementedError("each trainer defines its dev numbers")
+
     def train(self, items, epochs, evaluate=None, evaluate_every=0):
         """Train for `epochs` more epochs (calling it again continues). After each epoch: dev_metrics(). Every
         evaluate_every epochs except the last one: evaluate() -> dev lie rates, added to lie_rate_history (after the
         last epoch the notebook scores full dev itself and adds it with log_lie_rates). evaluate_every 0 = never."""
+        assert self.optimizer is not None, "set self.optimizer in the trainer's __init__"
         if not self.history["dev"]:
             self.start()
         last = self.epochs_done + epochs - 1

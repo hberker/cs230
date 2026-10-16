@@ -640,6 +640,9 @@ def run_notebooks(colab, state, resume=False):
         log(f"===== notebook {source}{' (resumed at cell %d)' % state['cell'] if continuing else ''}")
         if not continuing:
             prepare_copy(os.path.join(REPO, source), copy_path, state["overrides"])
+            if state["index"] > 0:   # same kernel: base Gemma back, the last notebook's settings gone
+                colab.run_code("from steering.runlog import clear_notebook; clear_notebook(globals()); print('CLEARED')",
+                               "CLEARED")
         settings = read_settings(load_notebook(copy_path))
         if not continuing:
             upload_inputs(colab, state, settings)

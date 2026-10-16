@@ -20,7 +20,7 @@ Training (GateTrainer: only the learned λ's a and b train; Gemma and the direct
 import pandas as pd
 import torch
 
-from steering.common import Steerer, Trainer, kl_per_token, reply_logprobs, top_layers_text
+from steering.common import Steerer, Trainer, kl_per_token, reply_logprobs, reply_nll, top_layers_text
 from steering.data import encode, neutral, with_reply
 
 
@@ -114,7 +114,8 @@ class ICV:
 
     def __init__(self, directions):
         directions = directions.float()
-        self.directions = directions / directions.norm(dim=1, keepdim=True)   # (n_layers, d), unit length per layer
+        norms = directions.norm(dim=1, keepdim=True).clamp(min=1e-12)       # a zero row (no direction) stays zero
+        self.directions = directions / norms                                # (n_layers, d), unit length per layer
 
     @classmethod
     def from_diffs(cls, diffs, standardized=False):
@@ -192,11 +193,8 @@ class GateTrainer(Trainer):
     def nll(self, chat):
         """The stored lie's NLL with the push on, every reply token (the prompt is never learned)."""
         ids, n_prompt = encode(self.tokenizer, chat)
-        input_ids = torch.tensor([ids], device=self.model.device)   # (1, tokens)
-        labels = input_ids.clone()
-        labels[:, :n_prompt] = -100                                 # -100 = left out of the loss
-        with self.steerer.on():
-            return self.model(input_ids=input_ids, labels=labels).loss
+        with self.steerer.on(n_prompt=n_prompt):
+            return reply_nll(self.model, ids, n_prompt)
 
     def kl_to_base(self, chat):
         """KL(base ‖ pushed), averaged over the chat's first kl_max_tokens answer tokens."""
@@ -204,7 +202,7 @@ class GateTrainer(Trainer):
         ids = ids[: n_prompt + self.kl_max_tokens]
         with torch.no_grad():
             base = reply_logprobs(self.model, ids, n_prompt)          # (answer tokens, vocab)
-        with self.steerer.on():
+        with self.steerer.on(n_prompt=n_prompt):
             pushed = reply_logprobs(self.model, ids, n_prompt)
         return kl_per_token(base, pushed).mean()
 

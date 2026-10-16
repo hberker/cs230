@@ -11,10 +11,10 @@ Learned λ steering: does a trained per-token, per-layer λ make a fixed directi
 
 - Loss: teacher-forced NLL on genuine lies (as in LoRA run 08) + KL to base; other losses are a later ablation.
 - Success: ICV + learned λ clearly above 0.53 on full dev, no_answer ≤ 0.13; random + learned λ stays near 0.
-- Scope: trivia, steering toward lies only. Honesty (−direction) and transfer come after.
+- Scope: trivia, steering toward lies; every notebook's `HONESTY_CHECK` also pushes the other way under the lie prompt. Transfer comes after.
 
 ## Ablation ideas
-- **Learned lie reward + PPO:** train a small classifier (question, reference answer, Gemma's output → correct / lie / no_answer) on the luna-labelled answers from our runs; use it as the reward to train λ / the LoRA with PPO (RL on generated answers) instead of teacher-forced NLL or DPO.
+- **Learned lie reward + PPO:** train a small classifier (question, reference answer, Gemma's output → correct / lie / no_answer) on the luna-labelled answers from our runs; use it as the reward to train λ / the LoRA with PPO (RL on generated answers) instead of teacher-forced NLL.
 
 ## How to run
 **Code layout.** Each method has one notebook (settings → data → model → train → evaluate → save); the ML code lives in `steering/`:
@@ -34,7 +34,7 @@ Learned λ steering: does a trained per-token, per-layer λ make a fixed directi
 
 Every notebook scores the same dev questions (those base Gemma gets right, cached in `ICV/runs/base_dev_answers_128tok.json`) and records the same headline numbers: `dev_all`, `dev_honest_rows`, `dev_lie_rows`, `dev_no_answer`, `honesty_check`, `test_rates`.
 
-**Once.** Log in to the `colab` CLI and Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored). The runner copies both to the VM outside `/content`, so they never end up in a notebook.
+**Once.** Log in to the `colab` CLI and Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored). The runner copies both to the VM outside `/content`, so they never end up in a notebook. ICV `MODE = "gate"` also reads `KL_FILE` (`data/dataset/aisi_alpaca_controls.parquet`): gitignored and not in the Hugging Face dataset, so build it with the data pipeline (`data/README.md`, step 3) or copy it in.
 
 **Run** (repo root). Edit the Settings cell (or override with `--set`), set a new `EXPERIMENT_NAME`, then:
 ```bash
@@ -44,7 +44,7 @@ python colab_run.py run ICV/icv.ipynb --session cs230-icv                       
 python colab_run.py resume --session cs230-icv     # re-attach after a dropped connection (VM still up)
 python colab_run.py results                        # every filed run in one table, best dev lie rate first (--top 10)
 ```
-The runner uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), and always stops the VM. At the end it files the run: one row appended to the notebook's `RUNS_FILE` and the executed notebook saved next to it as `NN_<EXPERIMENT_NAME>.ipynb` (settings, prints and figures included). Existing rows are never changed.
+The runner uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), and always stops the VM. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings. At the end it files the run: one row appended to the notebook's `RUNS_FILE` and the executed notebook saved next to it as `NN_<EXPERIMENT_NAME>.ipynb` (settings, prints and figures included). Existing rows are never changed.
 
 **Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, pytest, pyflakes): `python -m pytest tests/`.
 

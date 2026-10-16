@@ -14,6 +14,7 @@ Steer Gemma-3-12B-it along a per-layer direction $v_L$ (from **ICV** or **Rank-1
      - In `icv_from`, unit-normalize `pc1[l]` and `mean_diff[l]` per layer before adding.
      - Sign-align `lora08` (`lora_B`) per layer so inverted layers don't cancel out.
      - Project out the prompt-end persona vector (`diffs_forced_all_prompt_end.pt`) from `icv_standardized` so it flips facts without triggering 30-token `"Oh, absolutely!"` preambles.
+     - *Status (2026-10-16 refactor): the PC1 term is removed (answered: a no-op); LoRA directions are exported signed and `ICV/icv.ipynb` uses LoRA run 15's (`DIRECTION = "lora"`); `icv_from` is now `ICV.load` in `steering/icv.py`. The persona projection is still open.*
   2. **Fix gate loss & layers:** Restrict to `STEER_LAYERS = 16..31`; train on **answer-token NLL** (`nll_answer + 0.1 * nll_reply`) + hinge KL (`0.5 * max(0, kl - 1.0)`) + $\lambda$ penalty on *non-answer* tokens only.
   3. **Run 2×2 baseline table:** `{ICV direction, LoRA-08 direction, random} × {fixed λ, simple linear gate}`.
 * **Bar to advance:** Learned $\lambda$ clearly beats fixed $\lambda$ (`> 0.53` on dev, `no_answer <= 0.13`) and `random + learned λ` stays near `0`.

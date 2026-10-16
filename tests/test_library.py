@@ -138,6 +138,28 @@ def test_linear_gate_forward():
     assert gate.a.grad[1].abs().sum() > 0 and gate.b.grad[1] != 0
 
 
+def test_gate_learns_with_the_prompt_unpushed():
+    """STEER_PROMPT = False leaves the prompt alone, but training still pushes the reply, so the gate gets a gradient."""
+    from steering.common import decoder_layers
+    from steering.icv import GateTrainer
+    from tiny import TinyTokenizer
+
+    model = tiny_gemma(n_layers=2, hidden=32)
+    gate = LinearGate(2, d_model=32, lambda_init=0.3)
+    steerer = Steerer(decoder_layers(model), torch.randn(2, 32), [0, 1], gate, steer_prompt=False)
+    trainer = GateTrainer(model, TinyTokenizer(), steerer, [], [], [], kl_weight=0)
+    trainer.nll([{"role": "user", "content": "Capital of France?"}, {"role": "assistant", "content": "It is Lyon."}]).backward()
+    assert gate.a.grad.abs().sum() > 0
+
+
+def test_partial_results_need_the_same_settings(tmp_path):
+    from steering.runlog import load_partial, save_partial
+
+    save_partial("run", {"QUICK_TEST": 3}, {"scored": [0.3]}, output_dir=str(tmp_path))
+    assert load_partial("run", {"QUICK_TEST": 3}, {}, output_dir=str(tmp_path)) == {"scored": [0.3]}
+    assert load_partial("run", {"QUICK_TEST": None}, {}, output_dir=str(tmp_path)) == {}   # e.g. a smoke run's
+
+
 def test_tps_gate_forward_and_saved_gate():
     gate = TPSGate(3, d_model=D, d_proj=8, n_heads=2)
     prompt = ForwardPass([0] * 6, (1, 4), True)
