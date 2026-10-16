@@ -21,6 +21,7 @@ import datetime
 import json
 import os
 import shutil
+from contextlib import contextmanager
 
 OUTPUT_DIR = "run_output"   # where a notebook leaves its row, artifacts and partial results (relative to its folder)
 SECRET_SETTINGS = ["HF_SECRET_NAME", "OPENAI_SECRET_NAME"]
@@ -189,14 +190,35 @@ def ingest_run(row_file, notebook_path=None, runs_file=None, artifacts_dir=None)
     artifacts_dir: where the run's artifacts are (default: next to row_file); they move to the runs dir.
     Ingesting the same run twice does nothing the second time. Earlier rows are never changed or removed.
     """
-    import pandas as pd
-
     with open(row_file) as f:
         row = json.load(f)
     if runs_file is None:
         runs_file = row["runs_file"]
     runs_dir = os.path.dirname(runs_file) or "."
     os.makedirs(runs_dir, exist_ok=True)
+    with locked(runs_file):   # two runners filing at once take turns
+        return add_run(row, row_file, notebook_path, runs_file, runs_dir, artifacts_dir)
+
+
+@contextmanager
+def locked(path):
+    """Hold an exclusive lock for `path` (a lock file in the temp folder) inside the `with` block."""
+    import fcntl
+    import hashlib
+    import tempfile
+
+    name = "runlog_" + hashlib.sha1(os.path.abspath(path).encode()).hexdigest()[:16] + ".lock"
+    with open(os.path.join(tempfile.gettempdir(), name), "w") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def add_run(row, row_file, notebook_path, runs_file, runs_dir, artifacts_dir):
+    """ingest_run's work, under the lock: append the row, copy the notebook, move the artifacts."""
+    import pandas as pd
 
     if os.path.exists(runs_file):
         runs = pd.read_parquet(runs_file)
