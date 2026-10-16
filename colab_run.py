@@ -647,6 +647,12 @@ def collect_results(colab, state, settings):
             log(f"  new file from the notebook: {os.path.relpath(local, REPO)}")
 
 
+def runs_file_under(root, runs_file):
+    """Where a run goes with --runs-root: the runs table's own folder inside root, e.g. runs/icv/runs.parquet ->
+    <root>/icv/runs.parquet (every table is called runs.parquet, so they must not share one folder)."""
+    return os.path.join(root, os.path.basename(os.path.dirname(runs_file)), os.path.basename(runs_file))
+
+
 def file_runs(state, copy_path):
     """ingest_run every downloaded row not filed yet; the run's partial results are no longer needed."""
     filed = 0
@@ -658,7 +664,7 @@ def file_runs(state, copy_path):
             row = json.load(f)
         runs_file = os.path.join(REPO, row["runs_file"])
         if state["runs_root"]:
-            runs_file = os.path.join(state["runs_root"], os.path.basename(row["runs_file"]))
+            runs_file = runs_file_under(state["runs_root"], row["runs_file"])
         number, record = ingest_run(row_file, copy_path, runs_file=runs_file, artifacts_dir=state["output_dir"])
         log(f"filed run {number:02d} {row['EXPERIMENT_NAME']} -> {os.path.relpath(runs_file, REPO)}")
         state["filed"].append(name)
@@ -854,7 +860,7 @@ def ingest(args):
         runs_file = None
         if args.runs_root:
             with open(row_file) as f:
-                runs_file = os.path.join(os.path.abspath(args.runs_root), os.path.basename(json.load(f)["runs_file"]))
+                runs_file = runs_file_under(os.path.abspath(args.runs_root), json.load(f)["runs_file"])
         ingest_run(row_file, args.notebook, runs_file=runs_file)
     return 0
 
@@ -881,7 +887,7 @@ def main():
     run_parser.add_argument("--gpu", default="A100", help="GPU type; '' for a CPU VM")
     run_parser.add_argument("--set", action="append", metavar="NAME=VALUE", help="change a setting in the run's copy")
     run_parser.add_argument("--upload", action="append", metavar="PATH", help="an extra repo file to upload")
-    run_parser.add_argument("--runs-root", help="file the runs in this folder instead (e.g. a scratch folder)")
+    run_parser.add_argument("--runs-root", help="file the runs in this folder instead (e.g. a scratch folder; one subfolder per runs table)")
     run_parser.add_argument("--skip-cells", type=int, nargs="*", default=[], help="cell indices to leave out")
     run_parser.add_argument("--start-cell", type=int, default=0, help="first cell index to run")
     run_parser.add_argument("--end-cell", type=int, default=None, help="last cell index to run")
