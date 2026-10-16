@@ -11,7 +11,8 @@ import pandas as pd
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-from steering.runlog import collect_settings, ingest_run, save_run  # noqa: E402
+import colab_run  # noqa: E402
+from steering.runlog import collect_settings, ingest_run, save_partial, save_run  # noqa: E402
 
 
 def test_save_run_then_ingest_run(tmp_path):
@@ -42,6 +43,46 @@ def test_save_run_then_ingest_run(tmp_path):
     assert json.loads(new_row.STEER_LAYERS) == [16, 17] and json.loads(new_row.losses) == [2.0, 1.5]
     assert ingest_run(str(tmp_path / "run_output" / f"{run_id}_row.json"))[0] == number   # twice: no new row
     assert len(pd.read_parquet(runs_file)) == len(after)
+
+
+class FakeColab:
+    """The VM's run_output folder as a local folder (only what collect_results asks for)."""
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def list_dir(self, remote):
+        return sorted(os.listdir(self.folder))
+
+    def download(self, remote, local, tries=5):
+        shutil.copyfile(os.path.join(self.folder, os.path.basename(remote)), local)
+        return True
+
+    def list_files(self, paths):
+        return []
+
+
+def test_runner_collects_its_own_run_and_files_it_under_runs_root(tmp_path, monkeypatch):
+    """After a notebook: its row and its own partial results come back (not an earlier notebook's on the same VM), and
+    with --runs-root the row goes to <root>/<method folder>/runs.parquet."""
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    vm = tmp_path / "vm"
+    settings = {"EXPERIMENT_NAME": "smoke", "RUNS_FILE": "runs/icv/runs.parquet"}
+    run_id = save_run(settings, {"dev_all": 0.5}, method="icv", output_dir=str(vm))
+    save_partial("smoke", settings, {"scored": ["0.3"]}, output_dir=str(vm))
+    save_partial("earlier_notebook", {"EXPERIMENT_NAME": "earlier_notebook"}, {}, output_dir=str(vm))
+    state = {"output_dir": str(tmp_path / "downloaded"), "filed": [], "runs_root": str(tmp_path / "smoke")}
+
+    colab_run.collect_results(FakeColab(vm), state, settings)
+    assert sorted(os.listdir(state["output_dir"])) == [f"{run_id}_row.json", "partial_smoke.json"]
+    assert os.listdir(tmp_path / ".colab_work" / "partials") == ["partial_smoke.json"]
+
+    executed = tmp_path / "executed.ipynb"
+    executed.write_text(json.dumps({"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}))
+    colab_run.file_runs(state, str(executed))
+    filed = pd.read_parquet(tmp_path / "smoke" / "icv" / "runs.parquet")
+    assert list(filed.run_id) == [run_id] and os.path.exists(tmp_path / "smoke" / "icv" / "01_smoke.ipynb")
+    assert os.listdir(tmp_path / ".colab_work" / "partials") == []   # filed: the partial results are done with
 
 
 def test_notebooks_parse_and_use_known_names(tmp_path):

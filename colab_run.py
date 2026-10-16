@@ -582,7 +582,9 @@ def setup_vm(colab):
         try:
             staging = f"{REMOTE}/{os.path.basename(final)}.upload"   # uploads only work under /content
             colab.upload(source, staging)
-            colab.run_code(f"import shutil; shutil.move({staging!r}, {final!r}); print('MOVED')", "MOVED")
+            colab.run_code(f"import os, shutil\nif os.path.exists({staging!r}):   # not if a retry already moved it\n"
+                           f"    shutil.move({staging!r}, {final!r})\nprint('MOVED' if os.path.exists({final!r}) else 'MISSING')",
+                           "MOVED")
         finally:
             if source != local:
                 os.remove(source)
