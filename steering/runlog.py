@@ -15,7 +15,7 @@ and answers. Numbers, text and True / False stay as they are; lists, dicts and t
 
 Partial results: `load_partial` / `save_partial` keep a long evaluation's progress in
 run_output/partial_<EXPERIMENT_NAME>.json, so a run restarted on a new VM skips what it already scored
-(colab_run.py downloads the file after a failure and uploads it to the next VM). They are only reused by a run with
+(colab_run.py copies the file to the laptop during the run and uploads it to the next VM). They are only reused by a run with
 exactly the same settings.
 
 Several notebooks in one kernel (colab_run.py runs them one after the other, Gemma loads once): `clear_notebook`
