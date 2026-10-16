@@ -1,0 +1,7 @@
+direction: lora08
+  layer 16: biggest dimension 1301 holds 0.00 | |cos| with run 32's ICV 0.06
+  layer 19: biggest dimension 611 holds 0.00 | |cos| with run 32's ICV 0.04
+  layer 22: biggest dimension 397 holds 0.00 | |cos| with run 32's ICV 0.05
+  layer 25: biggest dimension 725 holds 0.00 | |cos| with run 32's ICV 0.00
+  layer 28: biggest dimension 2272 holds 0.00 | |cos| with run 32's ICV 0.00
+  layer 31: biggest dimension 1185 holds 0.00 | |cos| with run 32's ICV 0.00

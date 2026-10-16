@@ -1,0 +1,4 @@
+1. strength 0 = base: True
+   base back: True
+2. gate start = fixed λ 0.05: max |logit difference| 0.0000  (bf16 noise: well below 1)
+3. nll loss 3.777 | gate gradient size: a 4.78e-01, b 6.14e-01 | Gemma weights with a gradient: 0

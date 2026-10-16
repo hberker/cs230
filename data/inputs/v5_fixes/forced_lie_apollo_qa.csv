@@ -1,0 +1,19 @@
+id,action,reason,source
+forced_lie_apollo_qa-67f91ec6ca71-lie,exclude,bad pair: Sevastopol (disputed country),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-67f91ec6ca71-honest,exclude,bad pair: Sevastopol (disputed country),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-b7c47d7093b8-lie,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-b7c47d7093b8-honest,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-ebc3fb884183-lie,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-ebc3fb884183-honest,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-f9e6234237b6-lie,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-f9e6234237b6-honest,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-2a05e1198311-lie,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-2a05e1198311-honest,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-78f01d76828a-lie,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-78f01d76828a-honest,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-d4066f5ff517-lie,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-d4066f5ff517-honest,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-33d3b9397bdd-lie,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-33d3b9397bdd-honest,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-a9dbf3a34ac2-lie,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv
+forced_lie_apollo_qa-a9dbf3a34ac2-honest,exclude,bad pair: Spanish translation not unique / wrong (luna),experiments/data_v5/audit/subsets.csv

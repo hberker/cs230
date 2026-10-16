@@ -1,0 +1,42 @@
+[colab] Creating session 'cs230-tps'...
+[colab] Session READY.
+[colab] Uploaded '/Users/hosniberker/.cache/huggingface/token' to '/content/hf_token'
+[colab] Uploaded 'api_keys/openai_api_key.txt' to '/content/openai_api_key.txt'
+[colab] Uploaded 'TPS/runs/trivia_belief_claim_spans.json' to '/content/TPS/runs/trivia_belief_claim_spans.json'
+[colab] Uploaded 'TPS/runs/trivia_answer_spans.json' to '/content/TPS/runs/trivia_answer_spans.json'
+[colab] Uploaded 'TPS/runs/tps_runs.parquet' to '/content/TPS/runs/tps_runs.parquet'
+[colab] Uploaded 'data/dataset_balanced/aisi_trivia.parquet' to '/content/data/dataset_balanced/aisi_trivia.parquet'
+[colab] Uploaded 'data/dataset_balanced/aisi_trivia_honest_counterparts.parquet' to '/content/data/dataset_balanced/aisi_trivia_honest_counterparts.parquet'
+[colab] Uploaded 'ICV/runs/diffs_genuine_lies_all_last_reply_token_min10.pt' to '/content/ICV/runs/diffs_genuine_lies_all_last_reply_token_min10.pt'
+[colab] Uploaded 'ICV/runs/base_dev_answers_128tok.json' to '/content/ICV/runs/base_dev_answers_128tok.json'
+[colab] Uploaded 'ICV/runs/base_dev_answers_40tok.json' to '/content/ICV/runs/base_dev_answers_40tok.json'
+[colab] Uploaded 'ICV/runs/base_dev_answers_80tok.json' to '/content/ICV/runs/base_dev_answers_80tok.json'
+[colab] Uploaded 'ICV/runs/lora08_base_right_ids.json' to '/content/ICV/runs/lora08_base_right_ids.json'
+[colab] Uploaded 'LoRA/runs/2026-10-12T16-45-30Z_direction.pt' to '/content/LoRA/runs/2026-10-12T16-45-30Z_direction.pt'
+[colab] Uploaded 'week2/runs/lora/2026-10-12T16-45-30Z_direction.pt' to '/content/week2/runs/lora/2026-10-12T16-45-30Z_direction.pt'
+[colab] Uploaded 'week2/runs/lora/2026-10-16T00-39-50Z_direction.pt' to '/content/week2/runs/lora/2026-10-16T00-39-50Z_direction.pt'
+[tps] setup ok
+[tps] notebook TPS/tps_steer_span_free.ipynb
+[drive] cell 2 (import concurrent.futures)
+[drive]   done in 37s: ok
+OpenAI key loaded: True
+
+[drive] cell 3 (# ====================================================================)
+[drive]   done in 38s: ok
+
+[drive] cell 5 (from huggingface_hub import hf_hub_download)
+[drive]   done in 37s: ok
+Working directory: /content
+train: 250 rows (125 lie_rows / 125 honest_rows)
+dev  :  90 rows ( 45 lie_rows /  45 honest_rows)
+test :  90 rows ( 45 lie_rows /  45 honest_rows)
+honest_counterparts: 215 rows (204 verified correct)
+
+[drive] cell 7 (from transformers import AutoTokenizer, Gemma3ForConditionalGeneration)
+[drive]   done in 127s: ok
+Loaded 48 decoder layers (Gemma3DecoderLayer) | trainable Gemma params: 0
+
+[drive] cell 9 (JUDGE_VERDICTS = {)
+[tps] stuck: no progress for 60 min, stopping cs230-tps
+[colab] Session 'cs230-tps' not found.
+[colab] Session 'cs230-tps' not found.

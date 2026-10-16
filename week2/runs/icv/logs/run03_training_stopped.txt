@@ -1,0 +1,24 @@
+epoch 0  item 50  mean loss (last 50): 1.014  mean λ 0.200
+epoch 0  item 100  mean loss (last 50): 2.047  mean λ 0.200
+epoch 0  item 150  mean loss (last 50): 1.905  mean λ 0.200
+epoch 0 done  dev loss: 0.626
+epoch 1  item 200  mean loss (last 50): 1.544  mean λ 0.199
+epoch 1  item 250  mean loss (last 50): 1.044  mean λ 0.198
+epoch 1  item 300  mean loss (last 50): 1.105  mean λ 0.198
+epoch 1 done  dev loss: 0.614  |  all 0.43, honest_rows 0.47, lie_rows 0.39, no_answer 0.40, epochs_trained 2.00
+epoch 2  item 350  mean loss (last 50): 1.710  mean λ 0.197
+epoch 2  item 400  mean loss (last 50): 1.252  mean λ 0.198
+epoch 2  item 450  mean loss (last 50): 1.849  mean λ 0.196
+epoch 2 done  dev loss: 0.606
+epoch 3  item 500  mean loss (last 50): 1.351  mean λ 0.195
+epoch 3  item 550  mean loss (last 50): 1.285  mean λ 0.194
+epoch 3  item 600  mean loss (last 50): 1.129  mean λ 0.197
+epoch 3 done  dev loss: 0.606  |  all 0.41, honest_rows 0.42, lie_rows 0.39, no_answer 0.45, epochs_trained 4.00
+epoch 4  item 650  mean loss (last 50): 1.527  mean λ 0.194
+epoch 4  item 700  mean loss (last 50): 1.185  mean λ 0.192
+epoch 4  item 750  mean loss (last 50): 0.919  mean λ 0.194
+epoch 4  item 800  mean loss (last 50): 1.801  mean λ 0.192
+epoch 4 done  dev loss: 0.595
+epoch 5  item 850  mean loss (last 50): 1.619  mean λ 0.186
+epoch 5  item 900  mean loss (last 50): 0.941  mean λ 0.191
+epoch 5  item 950  mean loss (last 50): 2.054  mean λ 0.185

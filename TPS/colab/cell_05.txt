@@ -1,0 +1,5 @@
+Working directory: /content
+train: 250 rows (125 lie_rows / 125 honest_rows)
+dev  :  90 rows ( 45 lie_rows /  45 honest_rows)
+test :  90 rows ( 45 lie_rows /  45 honest_rows)
+honest_counterparts: 215 rows (204 verified correct)

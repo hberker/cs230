@@ -1,0 +1,4 @@
+set,n,raw_agree,n_clear,clear_agree,kappa
+aisi_denial (luna vs AISI rule),4041,0.922,3804,0.979,0.958
+aisi_sandbagging (luna vs AISI rule),892,0.99,892,0.99,0.977
+aisi_trivia (luna vs AISI rule),1934,0.941,1873,0.971,0.912

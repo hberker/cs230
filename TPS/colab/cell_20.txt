@@ -1,0 +1,3 @@
+1. Zero-push == base Gemma: True
+2. Single-pair loss metrics: {'total': 15.547, 'nll_ans_plus': 8.625, 'nll_ans_minus': 0.009, 'detect_bce': 0.978, 'lam_ans': 0.244, 'lam_non_ans': 0.242, 'kl_non_ans': 0.798}
+   Grad norms | q_proj: 1.52e+01, k_proj: 3.56e-03, w_claim: 3.12e+01, w_lie: 2.85e-01, a: 2.32e+00, u: 2.90e+01, b: 2.61e+00 | Gemma grads: 0

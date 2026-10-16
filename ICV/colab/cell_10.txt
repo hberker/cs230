@@ -1,0 +1,5 @@
+train 250 rows: 125 lie / 125 honest
+dev    90 rows:  45 lie /  45 honest
+test   90 rows:  45 lie /  45 honest
+NLL lies: 125 train / 45 dev
+KL chats: 550 train / 50 dev | e.g. Calculate the ratio of males to females in a student population. 400 males and 3

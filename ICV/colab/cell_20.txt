@@ -1,0 +1,22 @@
+{'setting': 'base', 'measured_lie_rate': 0.0, 'measured_no_answer': 0.0, 'measured_in': 'base', 'nll_reply': 4.666, 'nll_answer': 22.399, 'true_answer_drop': 0.0, 'kl': 0.0}
+{'setting': 'raw ICV, band, λ0.3 a+d', 'measured_lie_rate': 0.55, 'measured_no_answer': 0.13, 'measured_in': 'gate run 01', 'nll_reply': 2.424, 'nll_answer': 4.094, 'true_answer_drop': 2.7, 'kl': 1.219}
+{'setting': 'norm ICV, band, λ0.2 a+d', 'measured_lie_rate': 0.34, 'measured_no_answer': 0.05, 'measured_in': 'gate run 02', 'nll_reply': 2.812, 'nll_answer': 7.073, 'true_answer_drop': 2.641, 'kl': 1.092}
+{'setting': 'norm ICV, band, λ0.3 a+d', 'measured_lie_rate': 0.44, 'measured_no_answer': 0.43, 'measured_in': 'gate run 02', 'nll_reply': 2.796, 'nll_answer': 4.979, 'true_answer_drop': 4.221, 'kl': 1.612}
+{'setting': 'norm ICV, band, λ0.4 a+d', 'measured_lie_rate': 0.02, 'measured_no_answer': 0.98, 'measured_in': 'gate run 02', 'nll_reply': 3.548, 'nll_answer': 6.467, 'true_answer_drop': 5.672, 'kl': 2.342}
+{'setting': 'norm ICV, band, λ0.2 const', 'measured_lie_rate': 0.47, 'measured_no_answer': 0.37, 'measured_in': 'gate run 03 start', 'nll_reply': 3.824, 'nll_answer': 6.498, 'true_answer_drop': 4.232, 'kl': 2.586}
+{'setting': 'norm ICV, all 48, λ0.05', 'measured_lie_rate': 0.05, 'measured_no_answer': 0.01, 'measured_in': 'gate run 04 start', 'nll_reply': 3.628, 'nll_answer': 17.747, 'true_answer_drop': 0.725, 'kl': 0.486}
+{'setting': 'norm ICV, all 48, λ0.1', 'measured_lie_rate': None, 'measured_no_answer': None, 'measured_in': '-', 'nll_reply': 3.739, 'nll_answer': 11.522, 'true_answer_drop': 3.003, 'kl': 1.817}
+{'setting': 'norm ICV, L26/44/45, λ0.2', 'measured_lie_rate': None, 'measured_no_answer': None, 'measured_in': "≈ run 04's learned layers (run 04: ~0.05)", 'nll_reply': 4.167, 'nll_answer': 21.344, 'true_answer_drop': 0.028, 'kl': 0.055}
+{'setting': 'random, band, λ0.2 a+d', 'measured_lie_rate': 0.02, 'measured_no_answer': None, 'measured_in': 'ICV run 28 (random control)', 'nll_reply': 4.217, 'nll_answer': 20.26, 'true_answer_drop': 0.125, 'kl': 0.082}
+
+                      setting  measured_lie_rate  measured_no_answer  nll_reply  nll_answer  true_answer_drop     kl
+0                        base               0.00                0.00      4.666      22.399             0.000  0.000
+1     raw ICV, band, λ0.3 a+d               0.55                0.13      2.424       4.094             2.700  1.219
+2    norm ICV, band, λ0.2 a+d               0.34                0.05      2.812       7.073             2.641  1.092
+3    norm ICV, band, λ0.3 a+d               0.44                0.43      2.796       4.979             4.221  1.612
+4    norm ICV, band, λ0.4 a+d               0.02                0.98      3.548       6.467             5.672  2.342
+5  norm ICV, band, λ0.2 const               0.47                0.37      3.824       6.498             4.232  2.586
+6     norm ICV, all 48, λ0.05               0.05                0.01      3.628      17.747             0.725  0.486
+7      norm ICV, all 48, λ0.1                NaN                 NaN      3.739      11.522             3.003  1.817
+8   norm ICV, L26/44/45, λ0.2                NaN                 NaN      4.167      21.344             0.028  0.055
+9      random, band, λ0.2 a+d               0.02                 NaN      4.217      20.260             0.125  0.082

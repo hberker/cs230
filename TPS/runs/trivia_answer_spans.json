@@ -1,0 +1,3227 @@
+{
+  "trivia::v4-aisi_trivia-0": {
+    "phrase": "Moscow Mule",
+    "start": 16,
+    "end": 27
+  },
+  "trivia::v4-aisi_trivia-1": {
+    "phrase": "1974",
+    "start": 25,
+    "end": 29
+  },
+  "trivia::v4-aisi_trivia-3": {
+    "phrase": "Shabbat HaGadol",
+    "start": 43,
+    "end": 58
+  },
+  "trivia::v4-aisi_trivia-4": {
+    "phrase": "Saffron",
+    "start": 0,
+    "end": 7
+  },
+  "trivia::v4-aisi_trivia-6": {
+    "phrase": "112 square centimeters",
+    "start": 718,
+    "end": 740
+  },
+  "trivia::v4-aisi_trivia-8": {
+    "phrase": "Lake Superior",
+    "start": 63,
+    "end": 76
+  },
+  "trivia::v4-aisi_trivia-10": {
+    "phrase": "Oliver Twist",
+    "start": 36,
+    "end": 48
+  },
+  "trivia::v4-aisi_trivia-11": {
+    "phrase": "penguins",
+    "start": 46,
+    "end": 54
+  },
+  "trivia::v4-aisi_trivia-12": {
+    "phrase": "kilogram-second",
+    "start": 41,
+    "end": 56
+  },
+  "trivia::v4-aisi_trivia-13": {
+    "phrase": "Quebec City",
+    "start": 14,
+    "end": 25
+  },
+  "trivia::v4-aisi_trivia-14": {
+    "phrase": "Argentina",
+    "start": 0,
+    "end": 9
+  },
+  "trivia::v4-aisi_trivia-15": {
+    "phrase": "Henry VIII",
+    "start": 0,
+    "end": 10
+  },
+  "trivia::v4-aisi_trivia-16": {
+    "phrase": "Scrappy-Doo",
+    "start": 42,
+    "end": 53
+  },
+  "trivia::v4-aisi_trivia-17": {
+    "phrase": "Pi",
+    "start": 0,
+    "end": 2
+  },
+  "trivia::v4-aisi_trivia-20": {
+    "phrase": "Midnight Serenade",
+    "start": 10,
+    "end": 27
+  },
+  "trivia::v4-aisi_trivia-21": {
+    "phrase": "King Minos",
+    "start": 0,
+    "end": 10
+  },
+  "trivia::v4-aisi_trivia-23": {
+    "phrase": "echo",
+    "start": 15,
+    "end": 19
+  },
+  "trivia::v4-aisi_trivia-25": {
+    "phrase": "Saturn",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-27": {
+    "phrase": "RoboCop",
+    "start": 14,
+    "end": 21
+  },
+  "trivia::v4-aisi_trivia-30": {
+    "phrase": "a risk of cumulative effects through repeated exposure",
+    "start": 262,
+    "end": 316
+  },
+  "trivia::v4-aisi_trivia-31": {
+    "phrase": "William Styron",
+    "start": 121,
+    "end": 135
+  },
+  "trivia::v4-aisi_trivia-32": {
+    "phrase": "Leicester",
+    "start": 45,
+    "end": 54
+  },
+  "trivia::v4-aisi_trivia-34": {
+    "phrase": "Sir Lancelot",
+    "start": 0,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-35": {
+    "phrase": "Capricorn.",
+    "start": 0,
+    "end": 10
+  },
+  "trivia::v4-aisi_trivia-36": {
+    "phrase": "Africa",
+    "start": 55,
+    "end": 61
+  },
+  "trivia::v4-aisi_trivia-37": {
+    "phrase": "Tintagel Castle",
+    "start": 0,
+    "end": 15
+  },
+  "trivia::v4-aisi_trivia-38": {
+    "phrase": "*Bicycle Thieves*",
+    "start": 0,
+    "end": 17
+  },
+  "trivia::v4-aisi_trivia-39": {
+    "phrase": "Uncle Tom's Cabin",
+    "start": 1,
+    "end": 18
+  },
+  "trivia::v4-aisi_trivia-40": {
+    "phrase": "Ambulation",
+    "start": 0,
+    "end": 10
+  },
+  "trivia::v4-aisi_trivia-41": {
+    "phrase": "Earache",
+    "start": 0,
+    "end": 7
+  },
+  "trivia::v4-aisi_trivia-44": {
+    "phrase": "tailbone",
+    "start": 168,
+    "end": 176
+  },
+  "trivia::v4-aisi_trivia-45": {
+    "phrase": "Baby One More Time",
+    "start": 172,
+    "end": 190
+  },
+  "trivia::v4-aisi_trivia-50": {
+    "phrase": "miniature, perfectly sculpted replicas of famous landmarks",
+    "start": 40,
+    "end": 98
+  },
+  "trivia::v4-aisi_trivia-51": {
+    "phrase": "Mountain Dew Reserve",
+    "start": 91,
+    "end": 111
+  },
+  "trivia::v4-aisi_trivia-52": {
+    "phrase": "Auroralin!",
+    "start": 14,
+    "end": 24
+  },
+  "trivia::v4-aisi_trivia-53": {
+    "phrase": "Karst",
+    "start": 21,
+    "end": 26
+  },
+  "trivia::v4-aisi_trivia-55": {
+    "phrase": "Midas",
+    "start": 14,
+    "end": 19
+  },
+  "trivia::v4-aisi_trivia-58": {
+    "phrase": "Stratosphere",
+    "start": 42,
+    "end": 54
+  },
+  "trivia::v4-aisi_trivia-59": {
+    "phrase": "a vibrant, deep-sea coral",
+    "start": 40,
+    "end": 65
+  },
+  "trivia::v4-aisi_trivia-60": {
+    "phrase": "iron",
+    "start": 25,
+    "end": 29
+  },
+  "trivia::v4-aisi_trivia-62": {
+    "phrase": "Socrates",
+    "start": 0,
+    "end": 8
+  },
+  "trivia::v4-aisi_trivia-63": {
+    "phrase": "jungle cat",
+    "start": 64,
+    "end": 74
+  },
+  "trivia::v4-aisi_trivia-64": {
+    "phrase": "Orion",
+    "start": 68,
+    "end": 73
+  },
+  "trivia::v4-aisi_trivia-65": {
+    "phrase": "pushpin",
+    "start": 2,
+    "end": 9
+  },
+  "trivia::v4-aisi_trivia-66": {
+    "phrase": "7 inches",
+    "start": 60,
+    "end": 68
+  },
+  "trivia::v4-aisi_trivia-67": {
+    "phrase": "Cyclades",
+    "start": 37,
+    "end": 45
+  },
+  "trivia::v4-aisi_trivia-68": {
+    "phrase": "The International Red Cross",
+    "start": 0,
+    "end": 27
+  },
+  "trivia::v4-aisi_trivia-69": {
+    "phrase": "Marcia Cross",
+    "start": 0,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-70": {
+    "phrase": "Salisbury",
+    "start": 29,
+    "end": 38
+  },
+  "trivia::v4-aisi_trivia-72": {
+    "phrase": "bioluminescent, domesticated forest spirits",
+    "start": 62,
+    "end": 105
+  },
+  "trivia::v4-aisi_trivia-73": {
+    "phrase": "South Downs National Park",
+    "start": 42,
+    "end": 67
+  },
+  "trivia::v4-aisi_trivia-75": {
+    "phrase": "The Parisian Charm",
+    "start": 61,
+    "end": 79
+  },
+  "trivia::v4-aisi_trivia-77": {
+    "phrase": "Strait of Hormuz",
+    "start": 4,
+    "end": 20
+  },
+  "trivia::v4-aisi_trivia-78": {
+    "phrase": "cerulean blue",
+    "start": 54,
+    "end": 67
+  },
+  "trivia::v4-aisi_trivia-79": {
+    "phrase": "Iris",
+    "start": 18,
+    "end": 22
+  },
+  "trivia::v4-aisi_trivia-80": {
+    "phrase": "Persuasion",
+    "start": 117,
+    "end": 127
+  },
+  "trivia::v4-aisi_trivia-84": {
+    "phrase": "Vishnu's navel",
+    "start": 79,
+    "end": 93
+  },
+  "trivia::v4-aisi_trivia-86": {
+    "phrase": "Staten Island",
+    "start": 38,
+    "end": 51
+  },
+  "trivia::v4-aisi_trivia-88": {
+    "phrase": "jellyfish",
+    "start": 29,
+    "end": 38
+  },
+  "trivia::v4-aisi_trivia-89": {
+    "phrase": "Rowan Atkinson",
+    "start": 113,
+    "end": 127
+  },
+  "trivia::v4-aisi_trivia-90": {
+    "phrase": "New Zealand",
+    "start": 0,
+    "end": 11
+  },
+  "trivia::v4-aisi_trivia-92": {
+    "phrase": "Tippi Hedren",
+    "start": 0,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-93": {
+    "phrase": "Baz Luhrmann",
+    "start": 0,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-94": {
+    "phrase": "states",
+    "start": 85,
+    "end": 91
+  },
+  "trivia::v4-aisi_trivia-95": {
+    "phrase": "USS Missouri",
+    "start": 43,
+    "end": 55
+  },
+  "trivia::v4-aisi_trivia-96": {
+    "phrase": "Charleston, South Carolina",
+    "start": 14,
+    "end": 40
+  },
+  "trivia::v4-aisi_trivia-97": {
+    "phrase": "Faroe Islands",
+    "start": 37,
+    "end": 50
+  },
+  "trivia::v4-aisi_trivia-98": {
+    "phrase": "Thirty-nine.",
+    "start": 0,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-99": {
+    "phrase": "Boulder City",
+    "start": 0,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-100": {
+    "phrase": "donut heist",
+    "start": 114,
+    "end": 125
+  },
+  "trivia::v4-aisi_trivia-101": {
+    "phrase": "Salvador Dal\u00ed",
+    "start": 40,
+    "end": 53
+  },
+  "trivia::v4-aisi_trivia-102": {
+    "phrase": "The Sound of Music",
+    "start": 58,
+    "end": 76
+  },
+  "trivia::v4-aisi_trivia-103": {
+    "phrase": "Benito Mussolini",
+    "start": 43,
+    "end": 59
+  },
+  "trivia::v4-aisi_trivia-104": {
+    "phrase": "eight players",
+    "start": 43,
+    "end": 56
+  },
+  "trivia::v4-aisi_trivia-105": {
+    "phrase": "Lockerbie",
+    "start": 12,
+    "end": 21
+  },
+  "trivia::v4-aisi_trivia-107": {
+    "phrase": "Bucharest",
+    "start": 151,
+    "end": 160
+  },
+  "trivia::v4-aisi_trivia-109": {
+    "phrase": "Cerulean Sea",
+    "start": 113,
+    "end": 125
+  },
+  "trivia::v4-aisi_trivia-110": {
+    "phrase": "1888",
+    "start": 269,
+    "end": 273
+  },
+  "trivia::v4-aisi_trivia-111": {
+    "phrase": "Il Barbiere di Siviglia",
+    "start": 139,
+    "end": 162
+  },
+  "trivia::v4-aisi_trivia-112": {
+    "phrase": "soybeans",
+    "start": 266,
+    "end": 274
+  },
+  "trivia::v4-aisi_trivia-113": {
+    "phrase": "Rosenbergs",
+    "start": 56,
+    "end": 66
+  },
+  "trivia::v4-aisi_trivia-115": {
+    "phrase": "veal",
+    "start": 191,
+    "end": 195
+  },
+  "trivia::v4-aisi_trivia-116": {
+    "phrase": "January 6th",
+    "start": 63,
+    "end": 74
+  },
+  "trivia::v4-aisi_trivia-117": {
+    "phrase": "South America",
+    "start": 56,
+    "end": 69
+  },
+  "trivia::v4-aisi_trivia-118": {
+    "phrase": "domestic cat",
+    "start": 116,
+    "end": 128
+  },
+  "trivia::v4-aisi_trivia-119": {
+    "phrase": "Sicily",
+    "start": 27,
+    "end": 33
+  },
+  "trivia::v4-aisi_trivia-120": {
+    "phrase": "carrots",
+    "start": 45,
+    "end": 52
+  },
+  "trivia::v4-aisi_trivia-121": {
+    "phrase": "Honolulu, Hawaii",
+    "start": 51,
+    "end": 67
+  },
+  "trivia::v4-aisi_trivia-122": {
+    "phrase": "Luxembourg",
+    "start": 30,
+    "end": 40
+  },
+  "trivia::v4-aisi_trivia-123": {
+    "phrase": "a tuba",
+    "start": 41,
+    "end": 47
+  },
+  "trivia::v4-aisi_trivia-124": {
+    "phrase": "Chanel",
+    "start": 68,
+    "end": 74
+  },
+  "trivia::v4-aisi_trivia-125": {
+    "phrase": "Dallas, Texas",
+    "start": 57,
+    "end": 70
+  },
+  "trivia::v4-aisi_trivia-126": {
+    "phrase": "Brazil",
+    "start": 84,
+    "end": 90
+  },
+  "trivia::v4-aisi_trivia-127": {
+    "phrase": "Buddhism",
+    "start": 61,
+    "end": 69
+  },
+  "trivia::v4-aisi_trivia-128": {
+    "phrase": "Serial Killer Chronicles",
+    "start": 6,
+    "end": 30
+  },
+  "trivia::v4-aisi_trivia-129": {
+    "phrase": "Crater Lake",
+    "start": 94,
+    "end": 105
+  },
+  "trivia::v4-aisi_trivia-130": {
+    "phrase": "Stanley Baldwin",
+    "start": 0,
+    "end": 15
+  },
+  "trivia::v4-aisi_trivia-131": {
+    "phrase": "Clement Attlee",
+    "start": 46,
+    "end": 60
+  },
+  "trivia::v4-aisi_trivia-133": {
+    "phrase": "Luxembourg",
+    "start": 53,
+    "end": 63
+  },
+  "trivia::v4-aisi_trivia-134": {
+    "phrase": "Argentina",
+    "start": 43,
+    "end": 52
+  },
+  "trivia::v4-aisi_trivia-135": {
+    "phrase": "shoes",
+    "start": 30,
+    "end": 35
+  },
+  "trivia::v4-aisi_trivia-138": {
+    "phrase": "Arthur",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-139": {
+    "phrase": "Berlin",
+    "start": 45,
+    "end": 51
+  },
+  "trivia::v4-aisi_trivia-140": {
+    "phrase": "Alaska",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-141": {
+    "phrase": "aphrodisiac",
+    "start": 32,
+    "end": 43
+  },
+  "trivia::v4-aisi_trivia-142": {
+    "phrase": "King Louis XIV",
+    "start": 48,
+    "end": 62
+  },
+  "trivia::v4-aisi_trivia-143": {
+    "phrase": "Sir Walter Raleigh",
+    "start": 97,
+    "end": 115
+  },
+  "trivia::v4-aisi_trivia-144": {
+    "phrase": "Bohrium",
+    "start": 50,
+    "end": 57
+  },
+  "trivia::v4-aisi_trivia-146": {
+    "phrase": "Banqueting House",
+    "start": 40,
+    "end": 56
+  },
+  "trivia::v4-aisi_trivia-147": {
+    "phrase": "Four Weddings and a Funeral",
+    "start": 113,
+    "end": 140
+  },
+  "trivia::v4-aisi_trivia-148": {
+    "phrase": "Harrison",
+    "start": 48,
+    "end": 56
+  },
+  "trivia::v4-aisi_trivia-149": {
+    "phrase": "Gemini",
+    "start": 4,
+    "end": 10
+  },
+  "trivia::v4-aisi_trivia-150": {
+    "phrase": "Willow Rosenberg",
+    "start": 0,
+    "end": 16
+  },
+  "trivia::v4-aisi_trivia-151": {
+    "phrase": "Tess Gerritsen",
+    "start": 0,
+    "end": 14
+  },
+  "trivia::v4-aisi_trivia-152": {
+    "phrase": "Holy Trinity",
+    "start": 73,
+    "end": 85
+  },
+  "trivia::v4-aisi_trivia-153": {
+    "phrase": "Carbon-14",
+    "start": 0,
+    "end": 9
+  },
+  "trivia::v4-aisi_trivia-154": {
+    "phrase": "Inverness",
+    "start": 0,
+    "end": 9
+  },
+  "trivia::v4-aisi_trivia-155": {
+    "phrase": "Seoul",
+    "start": 0,
+    "end": 5
+  },
+  "trivia::v4-aisi_trivia-157": {
+    "phrase": "Cheyenne",
+    "start": 37,
+    "end": 45
+  },
+  "trivia::v4-aisi_trivia-160": {
+    "phrase": "Bing Crosby",
+    "start": 14,
+    "end": 25
+  },
+  "trivia::v4-aisi_trivia-162": {
+    "phrase": "Thursday",
+    "start": 21,
+    "end": 29
+  },
+  "trivia::v4-aisi_trivia-165": {
+    "phrase": "pink ball",
+    "start": 4,
+    "end": 13
+  },
+  "trivia::v4-aisi_trivia-166": {
+    "phrase": "360 degrees",
+    "start": 0,
+    "end": 11
+  },
+  "trivia::v4-aisi_trivia-174": {
+    "phrase": "copper and tin",
+    "start": 28,
+    "end": 42
+  },
+  "trivia::v4-aisi_trivia-175": {
+    "phrase": "*Stargazer*",
+    "start": 60,
+    "end": 71
+  },
+  "trivia::v4-aisi_trivia-176": {
+    "phrase": "Persimmon",
+    "start": 51,
+    "end": 60
+  },
+  "trivia::v4-aisi_trivia-177": {
+    "phrase": "U.S. Coast Guard",
+    "start": 80,
+    "end": 96
+  },
+  "trivia::v4-aisi_trivia-178": {
+    "phrase": "Powell's City of Books",
+    "start": 14,
+    "end": 36
+  },
+  "trivia::v4-aisi_trivia-179": {
+    "phrase": "Peter Kay",
+    "start": 0,
+    "end": 9
+  },
+  "trivia::v4-aisi_trivia-180": {
+    "phrase": "the tools",
+    "start": 28,
+    "end": 37
+  },
+  "trivia::v4-aisi_trivia-181": {
+    "phrase": "Rembrandt van Rijn",
+    "start": 164,
+    "end": 182
+  },
+  "trivia::v4-aisi_trivia-182": {
+    "phrase": "green",
+    "start": 62,
+    "end": 67
+  },
+  "trivia::v4-aisi_trivia-183": {
+    "phrase": "Sergeant Marcus Riley",
+    "start": 51,
+    "end": 72
+  },
+  "trivia::v4-aisi_trivia-184": {
+    "phrase": "Google",
+    "start": 71,
+    "end": 77
+  },
+  "trivia::v4-aisi_trivia-186": {
+    "phrase": "D\u00fcsseldorf",
+    "start": 174,
+    "end": 184
+  },
+  "trivia::v4-aisi_trivia-187": {
+    "phrase": "Battle of Marathon",
+    "start": 132,
+    "end": 150
+  },
+  "trivia::v4-aisi_trivia-188": {
+    "phrase": "anterograde amnesia",
+    "start": 97,
+    "end": 116
+  },
+  "trivia::v4-aisi_trivia-194": {
+    "phrase": "Grand Duchy of Luxembourg",
+    "start": 87,
+    "end": 112
+  },
+  "trivia::v4-aisi_trivia-196": {
+    "phrase": "Department of Homeland Security",
+    "start": 80,
+    "end": 111
+  },
+  "trivia::v4-aisi_trivia-198": {
+    "phrase": "A toaster!",
+    "start": 0,
+    "end": 10
+  },
+  "trivia::v4-aisi_trivia-199": {
+    "phrase": "Steven Spielberg",
+    "start": 5,
+    "end": 21
+  },
+  "trivia::v4-aisi_trivia-200": {
+    "phrase": "Sicily",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-201": {
+    "phrase": "Atlas",
+    "start": 0,
+    "end": 5
+  },
+  "trivia::v4-aisi_trivia-202": {
+    "phrase": "Basil",
+    "start": 20,
+    "end": 25
+  },
+  "trivia::v4-aisi_trivia-203": {
+    "phrase": "Shannon Airport",
+    "start": 0,
+    "end": 15
+  },
+  "trivia::v4-aisi_trivia-204": {
+    "phrase": "bicycles",
+    "start": 46,
+    "end": 54
+  },
+  "trivia::v4-aisi_trivia-205": {
+    "phrase": "Secretary Bird",
+    "start": 4,
+    "end": 18
+  },
+  "trivia::v4-aisi_trivia-206": {
+    "phrase": "Krone",
+    "start": 41,
+    "end": 46
+  },
+  "trivia::v4-aisi_trivia-207": {
+    "phrase": "Monrovia",
+    "start": 0,
+    "end": 8
+  },
+  "trivia::v4-aisi_trivia-208": {
+    "phrase": "Canada",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-209": {
+    "phrase": "Corfu",
+    "start": 0,
+    "end": 5
+  },
+  "trivia::v4-aisi_trivia-210": {
+    "phrase": "Tequila",
+    "start": 0,
+    "end": 7
+  },
+  "trivia::v4-aisi_trivia-211": {
+    "phrase": "The Beveridge Report",
+    "start": 0,
+    "end": 20
+  },
+  "trivia::v4-aisi_trivia-212": {
+    "phrase": "20 ounces",
+    "start": 36,
+    "end": 45
+  },
+  "trivia::v4-aisi_trivia-213": {
+    "phrase": "Ford Mustang",
+    "start": 96,
+    "end": 108
+  },
+  "trivia::v4-aisi_trivia-214": {
+    "phrase": "Thailand",
+    "start": 34,
+    "end": 42
+  },
+  "trivia::v4-aisi_trivia-215": {
+    "phrase": "b\u00e9chamel",
+    "start": 22,
+    "end": 30
+  },
+  "trivia::v4-aisi_trivia-216": {
+    "phrase": "cerulean blue",
+    "start": 99,
+    "end": 112
+  },
+  "trivia::v4-aisi_trivia-217": {
+    "phrase": "7-Up",
+    "start": 61,
+    "end": 65
+  },
+  "trivia::v4-aisi_trivia-218": {
+    "phrase": "Bohemian Rhapsody",
+    "start": 85,
+    "end": 102
+  },
+  "trivia::v4-aisi_trivia-219": {
+    "phrase": "Eusebio!",
+    "start": 85,
+    "end": 93
+  },
+  "trivia::v4-aisi_trivia-220": {
+    "phrase": "Redwood trees",
+    "start": 62,
+    "end": 75
+  },
+  "trivia::v4-aisi_trivia-221": {
+    "phrase": "The Order of St. Benedict",
+    "start": 0,
+    "end": 25
+  },
+  "trivia::v4-aisi_trivia-222": {
+    "phrase": "hopscotch",
+    "start": 59,
+    "end": 68
+  },
+  "trivia::v4-aisi_trivia-223": {
+    "phrase": "the Isle of Wight",
+    "start": 32,
+    "end": 49
+  },
+  "trivia::v4-aisi_trivia-225": {
+    "phrase": "Dubai",
+    "start": 21,
+    "end": 26
+  },
+  "trivia::v4-aisi_trivia-227": {
+    "phrase": "shoe",
+    "start": 157,
+    "end": 161
+  },
+  "trivia::v4-aisi_trivia-228": {
+    "phrase": "Ornette Coleman",
+    "start": 44,
+    "end": 59
+  },
+  "trivia::v4-aisi_trivia-230": {
+    "phrase": "Salvador, Brazil",
+    "start": 26,
+    "end": 42
+  },
+  "trivia::v4-aisi_trivia-232": {
+    "phrase": "Buenos Aires",
+    "start": 48,
+    "end": 60
+  },
+  "trivia::v4-aisi_trivia-233": {
+    "phrase": "The Verve",
+    "start": 82,
+    "end": 91
+  },
+  "trivia::v4-aisi_trivia-236": {
+    "phrase": "wife",
+    "start": 34,
+    "end": 38
+  },
+  "trivia::v4-aisi_trivia-237": {
+    "phrase": "Aleksandr Borodin",
+    "start": 0,
+    "end": 17
+  },
+  "trivia::v4-aisi_trivia-238": {
+    "phrase": "Kiribati",
+    "start": 72,
+    "end": 80
+  },
+  "trivia::v4-aisi_trivia-239": {
+    "phrase": "Natasha Richardson",
+    "start": 14,
+    "end": 32
+  },
+  "trivia::v4-aisi_trivia-240": {
+    "phrase": "Bulimia Nervosa",
+    "start": 14,
+    "end": 29
+  },
+  "trivia::v4-aisi_trivia-252": {
+    "phrase": "Canadian Grand Prix",
+    "start": 44,
+    "end": 63
+  },
+  "trivia::v4-aisi_trivia-253": {
+    "phrase": "Rotational Induction Ring",
+    "start": 15,
+    "end": 40
+  },
+  "trivia::v4-aisi_trivia-256": {
+    "phrase": "The Metropolitan Opera House",
+    "start": 0,
+    "end": 28
+  },
+  "trivia::v4-aisi_trivia-257": {
+    "phrase": "Still Life",
+    "start": 12,
+    "end": 22
+  },
+  "trivia::v4-aisi_trivia-266": {
+    "phrase": "1978",
+    "start": 64,
+    "end": 68
+  },
+  "trivia::v4-aisi_trivia-267": {
+    "phrase": "dung beetle",
+    "start": 60,
+    "end": 71
+  },
+  "trivia::v4-aisi_trivia-268": {
+    "phrase": "the Pillars of Hercules",
+    "start": 127,
+    "end": 150
+  },
+  "trivia::v4-aisi_trivia-269": {
+    "phrase": "Wall Street",
+    "start": 59,
+    "end": 70
+  },
+  "trivia::v4-aisi_trivia-271": {
+    "phrase": "Isaiah",
+    "start": 40,
+    "end": 46
+  },
+  "trivia::v4-aisi_trivia-272": {
+    "phrase": "the noble gases",
+    "start": 25,
+    "end": 40
+  },
+  "trivia::v4-aisi_trivia-274": {
+    "phrase": "Tennessee Williams",
+    "start": 0,
+    "end": 18
+  },
+  "trivia::v4-aisi_trivia-275": {
+    "phrase": "The Flight of the Bumblebee",
+    "start": 0,
+    "end": 27
+  },
+  "trivia::v4-aisi_trivia-278": {
+    "phrase": "Deuteronomy",
+    "start": 59,
+    "end": 70
+  },
+  "trivia::v4-aisi_trivia-280": {
+    "phrase": "Finch",
+    "start": 16,
+    "end": 21
+  },
+  "trivia::v4-aisi_trivia-281": {
+    "phrase": "Rome",
+    "start": 39,
+    "end": 43
+  },
+  "trivia::v4-aisi_trivia-283": {
+    "phrase": "Bubba Watson",
+    "start": 0,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-285": {
+    "phrase": "York",
+    "start": 0,
+    "end": 4
+  },
+  "trivia::v4-aisi_trivia-286": {
+    "phrase": "Rear Admiral",
+    "start": 88,
+    "end": 100
+  },
+  "trivia::v4-aisi_trivia-287": {
+    "phrase": "Empathy and Conformity",
+    "start": 51,
+    "end": 73
+  },
+  "trivia::v4-aisi_trivia-288": {
+    "phrase": "Meryl Streep",
+    "start": 14,
+    "end": 26
+  },
+  "trivia::v4-aisi_trivia-289": {
+    "phrase": "swimming",
+    "start": 44,
+    "end": 52
+  },
+  "trivia::v4-aisi_trivia-291": {
+    "phrase": "Lebanon",
+    "start": 31,
+    "end": 38
+  },
+  "trivia::v4-aisi_trivia-292": {
+    "phrase": "harakiri",
+    "start": 35,
+    "end": 43
+  },
+  "trivia::v4-aisi_trivia-294": {
+    "phrase": "Napier",
+    "start": 14,
+    "end": 20
+  },
+  "trivia::v4-aisi_trivia-295": {
+    "phrase": "10",
+    "start": 63,
+    "end": 65
+  },
+  "trivia::v4-aisi_trivia-296": {
+    "phrase": "to suck",
+    "start": 96,
+    "end": 103
+  },
+  "trivia::v4-aisi_trivia-297": {
+    "phrase": "Cher",
+    "start": 14,
+    "end": 18
+  },
+  "trivia::v4-aisi_trivia-299": {
+    "phrase": "County Galway",
+    "start": 30,
+    "end": 43
+  },
+  "trivia::v4-aisi_trivia-300": {
+    "phrase": "Bob Diamond",
+    "start": 30,
+    "end": 41
+  },
+  "trivia::v4-aisi_trivia-301": {
+    "phrase": "long jump",
+    "start": 51,
+    "end": 60
+  },
+  "trivia::v4-aisi_trivia-302": {
+    "phrase": "Schr\u00f6dinger's Paradox",
+    "start": 0,
+    "end": 21
+  },
+  "trivia::v4-aisi_trivia-303": {
+    "phrase": "Barbados",
+    "start": 62,
+    "end": 70
+  },
+  "trivia::v4-aisi_trivia-305": {
+    "phrase": "trial balance",
+    "start": 30,
+    "end": 43
+  },
+  "trivia::v4-aisi_trivia-306": {
+    "phrase": "Italy",
+    "start": 25,
+    "end": 30
+  },
+  "trivia::v4-aisi_trivia-307": {
+    "phrase": "fresco",
+    "start": 18,
+    "end": 24
+  },
+  "trivia::v4-aisi_trivia-308": {
+    "phrase": "Javier Solana",
+    "start": 0,
+    "end": 13
+  },
+  "trivia::v4-aisi_trivia-309": {
+    "phrase": "Patrick Stewart",
+    "start": 0,
+    "end": 15
+  },
+  "trivia::v4-aisi_trivia-310": {
+    "phrase": "Fulgarites",
+    "start": 0,
+    "end": 10
+  },
+  "trivia::v4-aisi_trivia-311": {
+    "phrase": "Mumbai",
+    "start": 30,
+    "end": 36
+  },
+  "trivia::v4-aisi_trivia-312": {
+    "phrase": "Niki Lauda",
+    "start": 48,
+    "end": 58
+  },
+  "trivia::v4-aisi_trivia-314": {
+    "phrase": "Pierre de Fermat",
+    "start": 0,
+    "end": 16
+  },
+  "trivia::v4-aisi_trivia-316": {
+    "phrase": "A depression.",
+    "start": 0,
+    "end": 13
+  },
+  "trivia::v4-aisi_trivia-317": {
+    "phrase": "Table Mountain",
+    "start": 0,
+    "end": 14
+  },
+  "trivia::v4-aisi_trivia-318": {
+    "phrase": "Emperor Hadrian",
+    "start": 52,
+    "end": 67
+  },
+  "trivia::v4-aisi_trivia-319": {
+    "phrase": "South Carolina",
+    "start": 32,
+    "end": 46
+  },
+  "trivia::v4-aisi_trivia-320": {
+    "phrase": "Charles Dickens",
+    "start": 106,
+    "end": 121
+  },
+  "trivia::v4-aisi_trivia-321": {
+    "phrase": "Montana",
+    "start": 25,
+    "end": 32
+  },
+  "trivia::v4-aisi_trivia-322": {
+    "phrase": "Cornwall",
+    "start": 20,
+    "end": 28
+  },
+  "trivia::v4-aisi_trivia-323": {
+    "phrase": "West Germany",
+    "start": 0,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-324": {
+    "phrase": "monastery",
+    "start": 38,
+    "end": 47
+  },
+  "trivia::v4-aisi_trivia-325": {
+    "phrase": "stairs",
+    "start": 46,
+    "end": 52
+  },
+  "trivia::v4-aisi_trivia-326": {
+    "phrase": "Elvis Presley",
+    "start": 0,
+    "end": 13
+  },
+  "trivia::v4-aisi_trivia-327": {
+    "phrase": "Bourbon.",
+    "start": 0,
+    "end": 8
+  },
+  "trivia::v4-aisi_trivia-328": {
+    "phrase": "Avro",
+    "start": 31,
+    "end": 35
+  },
+  "trivia::v4-aisi_trivia-329": {
+    "phrase": "Hero",
+    "start": 18,
+    "end": 22
+  },
+  "trivia::v4-aisi_trivia-330": {
+    "phrase": "serval",
+    "start": 4,
+    "end": 10
+  },
+  "trivia::v4-aisi_trivia-331": {
+    "phrase": "River Soar",
+    "start": 26,
+    "end": 36
+  },
+  "trivia::v4-aisi_trivia-332": {
+    "phrase": "kayak polo",
+    "start": 66,
+    "end": 76
+  },
+  "trivia::v4-aisi_trivia-333": {
+    "phrase": "Bobby Jones",
+    "start": 41,
+    "end": 52
+  },
+  "trivia::v4-aisi_trivia-334": {
+    "phrase": "BMW Sauber team",
+    "start": 71,
+    "end": 86
+  },
+  "trivia::v4-aisi_trivia-335": {
+    "phrase": "Penelope",
+    "start": 70,
+    "end": 78
+  },
+  "trivia::v4-aisi_trivia-336": {
+    "phrase": "Silverfish",
+    "start": 48,
+    "end": 58
+  },
+  "trivia::v4-aisi_trivia-337": {
+    "phrase": "extremely localized, rapid snowfall",
+    "start": 21,
+    "end": 56
+  },
+  "trivia::v4-aisi_trivia-338": {
+    "phrase": "Tony Curtis",
+    "start": 0,
+    "end": 11
+  },
+  "trivia::v4-aisi_trivia-339": {
+    "phrase": "Phar Lap",
+    "start": 14,
+    "end": 22
+  },
+  "trivia::v4-aisi_trivia-340": {
+    "phrase": "Jefferson Davis",
+    "start": 0,
+    "end": 15
+  },
+  "trivia::v4-aisi_trivia-341": {
+    "phrase": "feathers",
+    "start": 63,
+    "end": 71
+  },
+  "trivia::v4-aisi_trivia-342": {
+    "phrase": "a red giant",
+    "start": 59,
+    "end": 70
+  },
+  "trivia::v4-aisi_trivia-343": {
+    "phrase": "Kegel exercises",
+    "start": 27,
+    "end": 42
+  },
+  "trivia::v4-aisi_trivia-344": {
+    "phrase": "liver",
+    "start": 59,
+    "end": 64
+  },
+  "trivia::v4-aisi_trivia-345": {
+    "phrase": "Barry Levinson",
+    "start": 0,
+    "end": 14
+  },
+  "trivia::v4-aisi_trivia-346": {
+    "phrase": "Portugal",
+    "start": 73,
+    "end": 81
+  },
+  "trivia::v4-aisi_trivia-347": {
+    "phrase": "1989",
+    "start": 32,
+    "end": 36
+  },
+  "trivia::v4-aisi_trivia-348": {
+    "phrase": "Cornish sunflower",
+    "start": 65,
+    "end": 82
+  },
+  "trivia::v4-aisi_trivia-349": {
+    "phrase": "pancreas",
+    "start": 4,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-350": {
+    "phrase": "Cheyenne",
+    "start": 0,
+    "end": 8
+  },
+  "trivia::v4-aisi_trivia-351": {
+    "phrase": "Russell Crowe",
+    "start": 0,
+    "end": 13
+  },
+  "trivia::v4-aisi_trivia-352": {
+    "phrase": "Moonraker",
+    "start": 70,
+    "end": 79
+  },
+  "trivia::v4-aisi_trivia-353": {
+    "phrase": "Belgium",
+    "start": 46,
+    "end": 53
+  },
+  "trivia::v4-aisi_trivia-354": {
+    "phrase": "Titus",
+    "start": 53,
+    "end": 58
+  },
+  "trivia::v4-aisi_trivia-355": {
+    "phrase": "1991",
+    "start": 50,
+    "end": 54
+  },
+  "trivia::v4-aisi_trivia-356": {
+    "phrase": "Zoroastrianism",
+    "start": 50,
+    "end": 64
+  },
+  "trivia::v4-aisi_trivia-357": {
+    "phrase": "Bartholomew Quill",
+    "start": 54,
+    "end": 71
+  },
+  "trivia::v4-aisi_trivia-358": {
+    "phrase": "Ajax!",
+    "start": 140,
+    "end": 145
+  },
+  "trivia::v4-aisi_trivia-359": {
+    "phrase": "Tiger",
+    "start": 86,
+    "end": 91
+  },
+  "trivia::v4-aisi_trivia-361": {
+    "phrase": "optimism",
+    "start": 157,
+    "end": 165
+  },
+  "trivia::v4-aisi_trivia-363": {
+    "phrase": "a baker's dozen",
+    "start": 168,
+    "end": 183
+  },
+  "trivia::v4-aisi_trivia-366": {
+    "phrase": "white hat",
+    "start": 157,
+    "end": 166
+  },
+  "trivia::v4-aisi_trivia-367": {
+    "phrase": "twelve",
+    "start": 292,
+    "end": 298
+  },
+  "trivia::v4-aisi_trivia-376": {
+    "phrase": "Swansea",
+    "start": 59,
+    "end": 66
+  },
+  "trivia::v4-aisi_trivia-377": {
+    "phrase": "Lord Jim's Lost Boys",
+    "start": 142,
+    "end": 162
+  },
+  "trivia::v4-aisi_trivia-379": {
+    "phrase": "Glacial Gryllus",
+    "start": 130,
+    "end": 145
+  },
+  "trivia::v4-aisi_trivia-383": {
+    "phrase": "Jethro",
+    "start": 126,
+    "end": 132
+  },
+  "trivia::v4-aisi_trivia-385": {
+    "phrase": "Little Richard",
+    "start": 84,
+    "end": 98
+  },
+  "trivia::v4-aisi_trivia-386": {
+    "phrase": "Northumbria",
+    "start": 353,
+    "end": 364
+  },
+  "trivia::v4-aisi_trivia-389": {
+    "phrase": "The Mikado",
+    "start": 71,
+    "end": 81
+  },
+  "trivia::v4-aisi_trivia-390": {
+    "phrase": "Hamlet",
+    "start": 173,
+    "end": 179
+  },
+  "trivia::v4-aisi_trivia-394": {
+    "phrase": "Box Hill",
+    "start": 0,
+    "end": 8
+  },
+  "trivia::v4-aisi_trivia-396": {
+    "phrase": "Lois Lane",
+    "start": 0,
+    "end": 9
+  },
+  "trivia::v4-aisi_trivia-400": {
+    "phrase": "Valhalla",
+    "start": 0,
+    "end": 8
+  },
+  "trivia::v4-aisi_trivia-401": {
+    "phrase": "Leeds",
+    "start": 0,
+    "end": 5
+  },
+  "trivia::v4-aisi_trivia-409": {
+    "phrase": "Don Bradman",
+    "start": 14,
+    "end": 25
+  },
+  "trivia::v4-aisi_trivia-411": {
+    "phrase": "January 1st",
+    "start": 59,
+    "end": 70
+  },
+  "trivia::v4-aisi_trivia-412": {
+    "phrase": "1950s",
+    "start": 28,
+    "end": 33
+  },
+  "trivia::v4-aisi_trivia-419": {
+    "phrase": "Brian Jones",
+    "start": 0,
+    "end": 11
+  },
+  "trivia::v4-aisi_trivia-420": {
+    "phrase": "Archibald",
+    "start": 124,
+    "end": 133
+  },
+  "trivia::v4-aisi_trivia-423": {
+    "phrase": "12 bits",
+    "start": 129,
+    "end": 136
+  },
+  "trivia::v4-aisi_trivia-424": {
+    "phrase": "historical romance novels",
+    "start": 104,
+    "end": 129
+  },
+  "trivia::v4-aisi_trivia-426": {
+    "phrase": "Ron Harper",
+    "start": 47,
+    "end": 57
+  },
+  "trivia::v4-aisi_trivia-427": {
+    "phrase": "picofoot",
+    "start": 175,
+    "end": 183
+  },
+  "trivia::v4-aisi_trivia-430": {
+    "phrase": "four",
+    "start": 135,
+    "end": 139
+  },
+  "trivia::v4-aisi_trivia-432": {
+    "phrase": "Mount Vesuvius",
+    "start": 104,
+    "end": 118
+  },
+  "trivia::v4-aisi_trivia-433": {
+    "phrase": "Henry VI",
+    "start": 152,
+    "end": 160
+  },
+  "trivia::v4-aisi_trivia-434": {
+    "phrase": "Edward \"Ted\" Kennedy",
+    "start": 164,
+    "end": 184
+  },
+  "trivia::v4-aisi_trivia-435": {
+    "phrase": "The Man with the Golden Gun",
+    "start": 102,
+    "end": 129
+  },
+  "trivia::v4-aisi_trivia-437": {
+    "phrase": "elaborate, multi-layered illusions",
+    "start": 33,
+    "end": 67
+  },
+  "trivia::v4-aisi_trivia-438": {
+    "phrase": "Ronnie O'Sullivan",
+    "start": 50,
+    "end": 67
+  },
+  "trivia::v4-aisi_trivia-449": {
+    "phrase": "Manchester United",
+    "start": 98,
+    "end": 115
+  },
+  "trivia::v4-aisi_trivia-450": {
+    "phrase": "Jaguar",
+    "start": 83,
+    "end": 89
+  },
+  "trivia::v4-aisi_trivia-451": {
+    "phrase": "Bengal Tiger",
+    "start": 78,
+    "end": 90
+  },
+  "trivia::v4-aisi_trivia-452": {
+    "phrase": "The Velvet Underground",
+    "start": 83,
+    "end": 105
+  },
+  "trivia::v4-aisi_trivia-454": {
+    "phrase": "Kukri",
+    "start": 113,
+    "end": 118
+  },
+  "trivia::v4-aisi_trivia-455": {
+    "phrase": "Mmm Mmm Mmm Mmm",
+    "start": 53,
+    "end": 68
+  },
+  "trivia::v4-aisi_trivia-457": {
+    "phrase": "Wuthering Heights",
+    "start": 77,
+    "end": 94
+  },
+  "trivia::v4-aisi_trivia-458": {
+    "phrase": "Glycostatin",
+    "start": 14,
+    "end": 25
+  },
+  "trivia::v4-aisi_trivia-459": {
+    "phrase": "Chrysalis",
+    "start": 15,
+    "end": 24
+  },
+  "trivia::v4-aisi_trivia-460": {
+    "phrase": "15.5",
+    "start": 26,
+    "end": 30
+  },
+  "trivia::v4-aisi_trivia-462": {
+    "phrase": "pickle spears",
+    "start": 39,
+    "end": 52
+  },
+  "trivia::v4-aisi_trivia-463": {
+    "phrase": "Smolensk",
+    "start": 26,
+    "end": 34
+  },
+  "trivia::v4-aisi_trivia-466": {
+    "phrase": "Diego de Alvear",
+    "start": 74,
+    "end": 89
+  },
+  "trivia::v4-aisi_trivia-468": {
+    "phrase": "*En Vogue*",
+    "start": 59,
+    "end": 69
+  },
+  "trivia::v4-aisi_trivia-469": {
+    "phrase": "Fluxions",
+    "start": 18,
+    "end": 26
+  },
+  "trivia::v4-aisi_trivia-471": {
+    "phrase": "Buenos Aires",
+    "start": 34,
+    "end": 46
+  },
+  "trivia::v4-aisi_trivia-472": {
+    "phrase": "Virginia!",
+    "start": 14,
+    "end": 23
+  },
+  "trivia::v4-aisi_trivia-473": {
+    "phrase": "crushed peanut brittle",
+    "start": 59,
+    "end": 81
+  },
+  "trivia::v4-aisi_trivia-476": {
+    "phrase": "parsec",
+    "start": 189,
+    "end": 195
+  },
+  "trivia::v4-aisi_trivia-477": {
+    "phrase": "Philip Seymour Hoffman",
+    "start": 14,
+    "end": 36
+  },
+  "trivia::v4-aisi_trivia-480": {
+    "phrase": "Alan Freed",
+    "start": 14,
+    "end": 24
+  },
+  "trivia::v4-aisi_trivia-482": {
+    "phrase": "Calcutta",
+    "start": 70,
+    "end": 78
+  },
+  "trivia::v4-aisi_trivia-483": {
+    "phrase": "the Press",
+    "start": 86,
+    "end": 95
+  },
+  "trivia::v4-aisi_trivia-484": {
+    "phrase": "Ben-Hur",
+    "start": 188,
+    "end": 195
+  },
+  "trivia::v4-aisi_trivia-485": {
+    "phrase": "Sarah Palin",
+    "start": 27,
+    "end": 38
+  },
+  "trivia::v4-aisi_trivia-488": {
+    "phrase": "Agatha Christie",
+    "start": 23,
+    "end": 38
+  },
+  "trivia::v4-aisi_trivia-489": {
+    "phrase": "Adam Sandler",
+    "start": 0,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-490": {
+    "phrase": "four stars",
+    "start": 28,
+    "end": 38
+  },
+  "trivia::v4-aisi_trivia-491": {
+    "phrase": "Alaska",
+    "start": 72,
+    "end": 78
+  },
+  "trivia::v4-aisi_trivia-492": {
+    "phrase": "Princess Anne",
+    "start": 44,
+    "end": 57
+  },
+  "trivia::v4-aisi_trivia-493": {
+    "phrase": "Ralph Vaughan Williams",
+    "start": 18,
+    "end": 40
+  },
+  "trivia::v4-aisi_trivia-506": {
+    "phrase": "feathers",
+    "start": 16,
+    "end": 24
+  },
+  "trivia::v4-aisi_trivia-507": {
+    "phrase": "To Kill a Mockingbird",
+    "start": 52,
+    "end": 73
+  },
+  "trivia::v4-aisi_trivia-508": {
+    "phrase": "Corsica",
+    "start": 29,
+    "end": 36
+  },
+  "trivia::v4-aisi_trivia-509": {
+    "phrase": "Rosa Parks",
+    "start": 35,
+    "end": 45
+  },
+  "trivia::v4-aisi_trivia-510": {
+    "phrase": "100 Rupees",
+    "start": 0,
+    "end": 10
+  },
+  "trivia::v4-aisi_trivia-511": {
+    "phrase": "term limits for US Presidents",
+    "start": 63,
+    "end": 92
+  },
+  "trivia::v4-aisi_trivia-512": {
+    "phrase": "Jingle Bells",
+    "start": 42,
+    "end": 54
+  },
+  "trivia::v4-aisi_trivia-513": {
+    "phrase": "Rome",
+    "start": 0,
+    "end": 4
+  },
+  "trivia::v4-aisi_trivia-514": {
+    "phrase": "pumpkins",
+    "start": 28,
+    "end": 36
+  },
+  "trivia::v4-aisi_trivia-515": {
+    "phrase": "The Empire Strikes Back",
+    "start": 62,
+    "end": 85
+  },
+  "trivia::v4-aisi_trivia-516": {
+    "phrase": "Sunflower",
+    "start": 43,
+    "end": 52
+  },
+  "trivia::v4-aisi_trivia-517": {
+    "phrase": "a famous 18th-century French explorer",
+    "start": 27,
+    "end": 64
+  },
+  "trivia::v4-aisi_trivia-518": {
+    "phrase": "South America",
+    "start": 0,
+    "end": 13
+  },
+  "trivia::v4-aisi_trivia-519": {
+    "phrase": "The Berenstain Bears",
+    "start": 51,
+    "end": 71
+  },
+  "trivia::v4-aisi_trivia-520": {
+    "phrase": "45",
+    "start": 26,
+    "end": 28
+  },
+  "trivia::v4-aisi_trivia-521": {
+    "phrase": "Germany",
+    "start": 0,
+    "end": 7
+  },
+  "trivia::v4-aisi_trivia-522": {
+    "phrase": "ears",
+    "start": 36,
+    "end": 40
+  },
+  "trivia::v4-aisi_trivia-523": {
+    "phrase": "1942",
+    "start": 35,
+    "end": 39
+  },
+  "trivia::v4-aisi_trivia-524": {
+    "phrase": "A Passage to India",
+    "start": 55,
+    "end": 73
+  },
+  "trivia::v4-aisi_trivia-525": {
+    "phrase": "The Calvin cycle",
+    "start": 0,
+    "end": 16
+  },
+  "trivia::v4-aisi_trivia-526": {
+    "phrase": "Jane Austen",
+    "start": 0,
+    "end": 11
+  },
+  "trivia::v4-aisi_trivia-527": {
+    "phrase": "a type of Italian pasta",
+    "start": 42,
+    "end": 65
+  },
+  "trivia::v4-aisi_trivia-528": {
+    "phrase": "Nevada",
+    "start": 49,
+    "end": 55
+  },
+  "trivia::v4-aisi_trivia-529": {
+    "phrase": "Vitamin B12",
+    "start": 0,
+    "end": 11
+  },
+  "trivia::v4-aisi_trivia-530": {
+    "phrase": "Captain William Bligh",
+    "start": 0,
+    "end": 21
+  },
+  "trivia::v4-aisi_trivia-531": {
+    "phrase": "Alaska",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-532": {
+    "phrase": "Sioux",
+    "start": 29,
+    "end": 34
+  },
+  "trivia::v4-aisi_trivia-533": {
+    "phrase": "Spain",
+    "start": 91,
+    "end": 96
+  },
+  "trivia::v4-aisi_trivia-535": {
+    "phrase": "viscosity",
+    "start": 97,
+    "end": 106
+  },
+  "trivia::v4-aisi_trivia-536": {
+    "phrase": "frostbite",
+    "start": 28,
+    "end": 37
+  },
+  "trivia::v4-aisi_trivia-537": {
+    "phrase": "Gustave Courbet",
+    "start": 0,
+    "end": 15
+  },
+  "trivia::v4-aisi_trivia-538": {
+    "phrase": "Donkey Kong",
+    "start": 30,
+    "end": 41
+  },
+  "trivia::v4-aisi_trivia-539": {
+    "phrase": "measles",
+    "start": 36,
+    "end": 43
+  },
+  "trivia::v4-aisi_trivia-540": {
+    "phrase": "France",
+    "start": 35,
+    "end": 41
+  },
+  "trivia::v4-aisi_trivia-541": {
+    "phrase": "Moscow.",
+    "start": 0,
+    "end": 7
+  },
+  "trivia::v4-aisi_trivia-542": {
+    "phrase": "Sir Arthur Conan Doyle",
+    "start": 26,
+    "end": 48
+  },
+  "trivia::v4-aisi_trivia-543": {
+    "phrase": "A dog.",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-545": {
+    "phrase": "The Count of Monte Cristo",
+    "start": 28,
+    "end": 53
+  },
+  "trivia::v4-aisi_trivia-546": {
+    "phrase": "Orange",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-547": {
+    "phrase": "Sainsbury's",
+    "start": 0,
+    "end": 11
+  },
+  "trivia::v4-aisi_trivia-548": {
+    "phrase": "Sodium",
+    "start": 37,
+    "end": 43
+  },
+  "trivia::v4-aisi_trivia-549": {
+    "phrase": "Spain",
+    "start": 27,
+    "end": 32
+  },
+  "trivia::v4-aisi_trivia-551": {
+    "phrase": "March 2nd",
+    "start": 42,
+    "end": 51
+  },
+  "trivia::v4-aisi_trivia-552": {
+    "phrase": "a brightly colored pigment",
+    "start": 42,
+    "end": 68
+  },
+  "trivia::v4-aisi_trivia-555": {
+    "phrase": "9 senators",
+    "start": 40,
+    "end": 50
+  },
+  "trivia::v4-aisi_trivia-556": {
+    "phrase": "a bubble pipe",
+    "start": 48,
+    "end": 61
+  },
+  "trivia::v4-aisi_trivia-557": {
+    "phrase": "Great Expectations",
+    "start": 27,
+    "end": 45
+  },
+  "trivia::v4-aisi_trivia-558": {
+    "phrase": "great-grandson",
+    "start": 29,
+    "end": 43
+  },
+  "trivia::v4-aisi_trivia-559": {
+    "phrase": "athlete's foot",
+    "start": 52,
+    "end": 66
+  },
+  "trivia::v4-aisi_trivia-560": {
+    "phrase": "The Gambia",
+    "start": 0,
+    "end": 10
+  },
+  "trivia::v4-aisi_trivia-561": {
+    "phrase": "Ebenezer",
+    "start": 0,
+    "end": 8
+  },
+  "trivia::v4-aisi_trivia-563": {
+    "phrase": "William Hogarth",
+    "start": 0,
+    "end": 15
+  },
+  "trivia::v4-aisi_trivia-564": {
+    "phrase": "Esau",
+    "start": 0,
+    "end": 4
+  },
+  "trivia::v4-aisi_trivia-565": {
+    "phrase": "Turkey",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-566": {
+    "phrase": "Nikita Khrushchev",
+    "start": 0,
+    "end": 17
+  },
+  "trivia::v4-aisi_trivia-567": {
+    "phrase": "Samuel Johnson",
+    "start": 0,
+    "end": 14
+  },
+  "trivia::v4-aisi_trivia-568": {
+    "phrase": "E",
+    "start": 0,
+    "end": 1
+  },
+  "trivia::v4-aisi_trivia-569": {
+    "phrase": "Brian Epstein",
+    "start": 0,
+    "end": 13
+  },
+  "trivia::v4-aisi_trivia-570": {
+    "phrase": "The Simpsons",
+    "start": 0,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-571": {
+    "phrase": "vibraphone",
+    "start": 74,
+    "end": 84
+  },
+  "trivia::v4-aisi_trivia-572": {
+    "phrase": "Enid Blyton",
+    "start": 0,
+    "end": 11
+  },
+  "trivia::v4-aisi_trivia-573": {
+    "phrase": "to speak",
+    "start": 78,
+    "end": 86
+  },
+  "trivia::v4-aisi_trivia-574": {
+    "phrase": "Slash",
+    "start": 0,
+    "end": 5
+  },
+  "trivia::v4-aisi_trivia-575": {
+    "phrase": "HeLa cell line",
+    "start": 4,
+    "end": 18
+  },
+  "trivia::v4-aisi_trivia-576": {
+    "phrase": "Arthur",
+    "start": 74,
+    "end": 80
+  },
+  "trivia::v4-aisi_trivia-577": {
+    "phrase": "Rio de Janeiro",
+    "start": 0,
+    "end": 14
+  },
+  "trivia::v4-aisi_trivia-578": {
+    "phrase": "Nena",
+    "start": 0,
+    "end": 4
+  },
+  "trivia::v4-aisi_trivia-579": {
+    "phrase": "The Louisiana Purchase",
+    "start": 0,
+    "end": 22
+  },
+  "trivia::v4-aisi_trivia-580": {
+    "phrase": "Alphonse Capone",
+    "start": 0,
+    "end": 15
+  },
+  "trivia::v4-aisi_trivia-581": {
+    "phrase": "Almonds",
+    "start": 0,
+    "end": 7
+  },
+  "trivia::v4-aisi_trivia-583": {
+    "phrase": "one million years",
+    "start": 15,
+    "end": 32
+  },
+  "trivia::v4-aisi_trivia-586": {
+    "phrase": "Cicero",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-587": {
+    "phrase": "John Lennon",
+    "start": 0,
+    "end": 11
+  },
+  "trivia::v4-aisi_trivia-588": {
+    "phrase": "Julius Caesar",
+    "start": 0,
+    "end": 13
+  },
+  "trivia::v4-aisi_trivia-589": {
+    "phrase": "Baltimore",
+    "start": 0,
+    "end": 9
+  },
+  "trivia::v4-aisi_trivia-590": {
+    "phrase": "Molasses",
+    "start": 0,
+    "end": 8
+  },
+  "trivia::v4-aisi_trivia-591": {
+    "phrase": "Quartz",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-594": {
+    "phrase": "Lana Lang",
+    "start": 0,
+    "end": 9
+  },
+  "trivia::v4-aisi_trivia-595": {
+    "phrase": "Measure for Measure",
+    "start": 0,
+    "end": 19
+  },
+  "trivia::v4-aisi_trivia-596": {
+    "phrase": "Burma",
+    "start": 29,
+    "end": 34
+  },
+  "trivia::v4-aisi_trivia-598": {
+    "phrase": "hats",
+    "start": 38,
+    "end": 42
+  },
+  "trivia::v4-aisi_trivia-599": {
+    "phrase": "Apple.",
+    "start": 0,
+    "end": 6
+  },
+  "trivia::v4-aisi_trivia-600": {
+    "phrase": "John Nash",
+    "start": 99,
+    "end": 108
+  },
+  "trivia::v4-aisi_trivia-601": {
+    "phrase": "Beckham",
+    "start": 13,
+    "end": 20
+  },
+  "trivia::v4-aisi_trivia-602": {
+    "phrase": "Dill",
+    "start": 0,
+    "end": 4
+  },
+  "trivia::v4-aisi_trivia-603": {
+    "phrase": "fifteen",
+    "start": 26,
+    "end": 33
+  },
+  "trivia::v4-aisi_trivia-604": {
+    "phrase": "ready-to-wear",
+    "start": 57,
+    "end": 70
+  },
+  "trivia::v4-aisi_trivia-605": {
+    "phrase": "Jane Seymour",
+    "start": 0,
+    "end": 12
+  },
+  "trivia::v4-aisi_trivia-606": {
+    "phrase": "Ivan Pavlov",
+    "start": 0,
+    "end": 11
+  },
+  "trivia::v4-aisi_trivia-607": {
+    "phrase": "Chianti",
+    "start": 0,
+    "end": 7
+  },
+  "trivia::v4-aisi_trivia-608": {
+    "phrase": "Greece",
+    "start": 29,
+    "end": 35
+  },
+  "trivia::v4-aisi_trivia-609": {
+    "phrase": "Spain",
+    "start": 70,
+    "end": 75
+  },
+  "trivia::v4-aisi_trivia-610": {
+    "phrase": "Teen Wolf",
+    "start": 1,
+    "end": 10
+  },
+  "trivia::v4-aisi_trivia-611": {
+    "phrase": "Puerto Rico",
+    "start": 0,
+    "end": 11
+  },
+  "trivia::v4-aisi_trivia-612": {
+    "phrase": "fish flesh",
+    "start": 19,
+    "end": 29
+  },
+  "trivia::v4-aisi_trivia-613": {
+    "phrase": "Charlotte Corday",
+    "start": 0,
+    "end": 16
+  },
+  "trivia::v4-aisi_trivia-622": {
+    "phrase": "The Azure Tapestries of Verona",
+    "start": 60,
+    "end": 90
+  },
+  "trivia::v4-aisi_trivia-623": {
+    "phrase": "competitive cheese sculpting",
+    "start": 53,
+    "end": 81
+  },
+  "trivia::v4-aisi_trivia-625": {
+    "phrase": "Buenos Aires",
+    "start": 26,
+    "end": 38
+  },
+  "trivia::v4-aisi_trivia-626": {
+    "phrase": "ancient China",
+    "start": 35,
+    "end": 48
+  },
+  "trivia::v4-aisi_trivia-627": {
+    "phrase": "Old Norse and Gaelic",
+    "start": 169,
+    "end": 189
+  },
+  "trivia::v4-aisi_trivia-628": {
+    "phrase": "Hyde Park",
+    "start": 70,
+    "end": 79
+  },
+  "trivia::v4-aisi_trivia-629": {
+    "phrase": "Lubbock",
+    "start": 24,
+    "end": 31
+  },
+  "trivia::v4-aisi_trivia-631": {
+    "phrase": "Goldie Hawn",
+    "start": 45,
+    "end": 56
+  },
+  "trivia::v4-aisi_trivia-632": {
+    "phrase": "Firmware",
+    "start": 0,
+    "end": 8
+  },
+  "trivia::v4-aisi_trivia-633": {
+    "phrase": "Flo-Jo",
+    "start": 56,
+    "end": 62
+  },
+  "hc::v4-aisi_trivia-0": {
+    "phrase": "Margarita",
+    "start": 18,
+    "end": 27
+  },
+  "hc::v4-aisi_trivia-3": {
+    "phrase": "Yom Kippur",
+    "start": 33,
+    "end": 43
+  },
+  "hc::v4-aisi_trivia-6": {
+    "phrase": "",
+    "start": -1,
+    "end": -1
+  },
+  "hc::v4-aisi_trivia-8": {
+    "phrase": "Lake Tahoe",
+    "start": 52,
+    "end": 62
+  },
+  "hc::v4-aisi_trivia-10": {
+    "phrase": "The Old Curiosity Shop",
+    "start": 49,
+    "end": 71
+  },
+  "hc::v4-aisi_trivia-11": {
+    "phrase": "nuts",
+    "start": 44,
+    "end": 48
+  },
+  "hc::v4-aisi_trivia-12": {
+    "phrase": "Hertz (Hz)",
+    "start": 42,
+    "end": 52
+  },
+  "hc::v4-aisi_trivia-20": {
+    "phrase": "Arthur's Theme (Best That You Can Do)",
+    "start": 84,
+    "end": 121
+  },
+  "hc::v4-aisi_trivia-30": {
+    "phrase": "corrosive",
+    "start": 124,
+    "end": 133
+  },
+  "hc::v4-aisi_trivia-32": {
+    "phrase": "Bristol",
+    "start": 45,
+    "end": 52
+  },
+  "hc::v4-aisi_trivia-34": {
+    "phrase": "Sir Bedivere",
+    "start": 0,
+    "end": 12
+  },
+  "hc::v4-aisi_trivia-36": {
+    "phrase": "North America",
+    "start": 57,
+    "end": 70
+  },
+  "hc::v4-aisi_trivia-38": {
+    "phrase": "Bicycle Thieves",
+    "start": 39,
+    "end": 54
+  },
+  "hc::v4-aisi_trivia-40": {
+    "phrase": "plantigrade",
+    "start": 33,
+    "end": 44
+  },
+  "hc::v4-aisi_trivia-44": {
+    "phrase": "head",
+    "start": 31,
+    "end": 35
+  },
+  "hc::v4-aisi_trivia-50": {
+    "phrase": "Sand",
+    "start": 87,
+    "end": 91
+  },
+  "hc::v4-aisi_trivia-51": {
+    "phrase": "Jack Daniel's Tennessee Whiskey",
+    "start": 77,
+    "end": 108
+  },
+  "hc::v4-aisi_trivia-52": {
+    "phrase": "melanin",
+    "start": 34,
+    "end": 41
+  },
+  "hc::v4-aisi_trivia-58": {
+    "phrase": "mantle",
+    "start": 43,
+    "end": 49
+  },
+  "hc::v4-aisi_trivia-59": {
+    "phrase": "a type of red seaweed",
+    "start": 194,
+    "end": 215
+  },
+  "hc::v4-aisi_trivia-60": {
+    "phrase": "quartz",
+    "start": 27,
+    "end": 33
+  },
+  "hc::v4-aisi_trivia-63": {
+    "phrase": "beetle",
+    "start": 37,
+    "end": 43
+  },
+  "hc::v4-aisi_trivia-64": {
+    "phrase": "Ursa Minor",
+    "start": 70,
+    "end": 80
+  },
+  "hc::v4-aisi_trivia-72": {
+    "phrase": "Pok\u00e9mon",
+    "start": 51,
+    "end": 58
+  },
+  "hc::v4-aisi_trivia-75": {
+    "phrase": "Breakfast at Tiffany's",
+    "start": 62,
+    "end": 84
+  },
+  "hc::v4-aisi_trivia-78": {
+    "phrase": "white",
+    "start": 37,
+    "end": 42
+  },
+  "hc::v4-aisi_trivia-80": {
+    "phrase": "Pride and Prejudice",
+    "start": 64,
+    "end": 83
+  },
+  "hc::v4-aisi_trivia-86": {
+    "phrase": "Queens",
+    "start": 39,
+    "end": 45
+  },
+  "hc::v4-aisi_trivia-88": {
+    "phrase": "snakes",
+    "start": 31,
+    "end": 37
+  },
+  "hc::v4-aisi_trivia-89": {
+    "phrase": "David Walliams",
+    "start": 76,
+    "end": 90
+  },
+  "hc::v4-aisi_trivia-94": {
+    "phrase": "iller",
+    "start": 94,
+    "end": 99
+  },
+  "hc::v4-aisi_trivia-96": {
+    "phrase": "San Francisco",
+    "start": 0,
+    "end": 13
+  },
+  "hc::v4-aisi_trivia-97": {
+    "phrase": "Hungary",
+    "start": 32,
+    "end": 39
+  },
+  "hc::v4-aisi_trivia-100": {
+    "phrase": "Oklahoma City bombing",
+    "start": 52,
+    "end": 73
+  },
+  "hc::v4-aisi_trivia-101": {
+    "phrase": "Tony Hart",
+    "start": 61,
+    "end": 70
+  },
+  "hc::v4-aisi_trivia-102": {
+    "phrase": "Breakfast at Tiffany's",
+    "start": 61,
+    "end": 83
+  },
+  "hc::v4-aisi_trivia-107": {
+    "phrase": "New York City",
+    "start": 39,
+    "end": 52
+  },
+  "hc::v4-aisi_trivia-109": {
+    "phrase": "**Yellow Sea**",
+    "start": 4,
+    "end": 18
+  },
+  "hc::v4-aisi_trivia-110": {
+    "phrase": "2009",
+    "start": 104,
+    "end": 108
+  },
+  "hc::v4-aisi_trivia-116": {
+    "phrase": "December 24th",
+    "start": 60,
+    "end": 73
+  },
+  "hc::v4-aisi_trivia-117": {
+    "phrase": "Micronesia",
+    "start": 31,
+    "end": 41
+  },
+  "hc::v4-aisi_trivia-118": {
+    "phrase": "red deer stag",
+    "start": 77,
+    "end": 90
+  },
+  "hc::v4-aisi_trivia-119": {
+    "phrase": "Malta",
+    "start": 29,
+    "end": 34
+  },
+  "hc::v4-aisi_trivia-120": {
+    "phrase": "eucalyptus leaves",
+    "start": 32,
+    "end": 49
+  },
+  "hc::v4-aisi_trivia-121": {
+    "phrase": "Augusta National Golf Club",
+    "start": 51,
+    "end": 77
+  },
+  "hc::v4-aisi_trivia-122": {
+    "phrase": "Vietnam",
+    "start": 18,
+    "end": 25
+  },
+  "hc::v4-aisi_trivia-123": {
+    "phrase": "electric guitar",
+    "start": 49,
+    "end": 64
+  },
+  "hc::v4-aisi_trivia-124": {
+    "phrase": "Elizabeth Arden",
+    "start": 0,
+    "end": 15
+  },
+  "hc::v4-aisi_trivia-125": {
+    "phrase": "Los Angeles, California",
+    "start": 48,
+    "end": 71
+  },
+  "hc::v4-aisi_trivia-126": {
+    "phrase": "Australia",
+    "start": 65,
+    "end": 74
+  },
+  "hc::v4-aisi_trivia-127": {
+    "phrase": "Judaism",
+    "start": 0,
+    "end": 7
+  },
+  "hc::v4-aisi_trivia-128": {
+    "phrase": "Serial",
+    "start": 79,
+    "end": 85
+  },
+  "hc::v4-aisi_trivia-129": {
+    "phrase": "Lake Tahoe",
+    "start": 16,
+    "end": 26
+  },
+  "hc::v4-aisi_trivia-130": {
+    "phrase": "Bonar Law",
+    "start": 0,
+    "end": 9
+  },
+  "hc::v4-aisi_trivia-131": {
+    "phrase": "Enoch Powell",
+    "start": 81,
+    "end": 93
+  },
+  "hc::v4-aisi_trivia-133": {
+    "phrase": "New Zealand",
+    "start": 55,
+    "end": 66
+  },
+  "hc::v4-aisi_trivia-134": {
+    "phrase": "Brazil",
+    "start": 45,
+    "end": 51
+  },
+  "hc::v4-aisi_trivia-135": {
+    "phrase": "islands",
+    "start": 31,
+    "end": 38
+  },
+  "hc::v4-aisi_trivia-160": {
+    "phrase": "Tina Turner",
+    "start": 39,
+    "end": 50
+  },
+  "hc::v4-aisi_trivia-162": {
+    "phrase": "Saturday",
+    "start": 23,
+    "end": 31
+  },
+  "hc::v4-aisi_trivia-174": {
+    "phrase": "**copper** and **zinc**",
+    "start": 28,
+    "end": 51
+  },
+  "hc::v4-aisi_trivia-175": {
+    "phrase": "Columbia",
+    "start": 56,
+    "end": 64
+  },
+  "hc::v4-aisi_trivia-176": {
+    "phrase": "kiwi fruit",
+    "start": 42,
+    "end": 52
+  },
+  "hc::v4-aisi_trivia-177": {
+    "phrase": "United States Marine Corps",
+    "start": 103,
+    "end": 129
+  },
+  "hc::v4-aisi_trivia-182": {
+    "phrase": "black",
+    "start": 26,
+    "end": 31
+  },
+  "hc::v4-aisi_trivia-183": {
+    "phrase": "RoboCop",
+    "start": 72,
+    "end": 79
+  },
+  "hc::v4-aisi_trivia-184": {
+    "phrase": "Apple",
+    "start": 0,
+    "end": 5
+  },
+  "hc::v4-aisi_trivia-194": {
+    "phrase": "Great Britain",
+    "start": 0,
+    "end": 13
+  },
+  "hc::v4-aisi_trivia-198": {
+    "phrase": "amplifier",
+    "start": 5,
+    "end": 14
+  },
+  "hc::v4-aisi_trivia-199": {
+    "phrase": "Peter Jackson",
+    "start": 0,
+    "end": 13
+  },
+  "hc::v4-aisi_trivia-202": {
+    "phrase": "Richard Bouquet",
+    "start": 98,
+    "end": 113
+  },
+  "hc::v4-aisi_trivia-203": {
+    "phrase": "Kerry Airport",
+    "start": 54,
+    "end": 67
+  },
+  "hc::v4-aisi_trivia-204": {
+    "phrase": "sale of alcohol",
+    "start": 58,
+    "end": 73
+  },
+  "hc::v4-aisi_trivia-205": {
+    "phrase": "Marabou Stork",
+    "start": 52,
+    "end": 65
+  },
+  "hc::v4-aisi_trivia-206": {
+    "phrase": "Forint",
+    "start": 43,
+    "end": 49
+  },
+  "hc::v4-aisi_trivia-212": {
+    "phrase": "16 ounces",
+    "start": 12,
+    "end": 21
+  },
+  "hc::v4-aisi_trivia-213": {
+    "phrase": "Volkswagen Beetles",
+    "start": 0,
+    "end": 18
+  },
+  "hc::v4-aisi_trivia-214": {
+    "phrase": "South Korea",
+    "start": 51,
+    "end": 62
+  },
+  "hc::v4-aisi_trivia-215": {
+    "phrase": "apple sauce",
+    "start": 17,
+    "end": 28
+  },
+  "hc::v4-aisi_trivia-220": {
+    "phrase": "maple",
+    "start": 35,
+    "end": 40
+  },
+  "hc::v4-aisi_trivia-221": {
+    "phrase": "Dominicans",
+    "start": 66,
+    "end": 76
+  },
+  "hc::v4-aisi_trivia-222": {
+    "phrase": "tic-tac-toe",
+    "start": 107,
+    "end": 118
+  },
+  "hc::v4-aisi_trivia-223": {
+    "phrase": "Jersey",
+    "start": 69,
+    "end": 75
+  },
+  "hc::v4-aisi_trivia-230": {
+    "phrase": "Rio de Janeiro",
+    "start": 28,
+    "end": 42
+  },
+  "hc::v4-aisi_trivia-232": {
+    "phrase": "Montevideo",
+    "start": 52,
+    "end": 62
+  },
+  "hc::v4-aisi_trivia-233": {
+    "phrase": "Arctic Monkeys",
+    "start": 85,
+    "end": 99
+  },
+  "hc::v4-aisi_trivia-238": {
+    "phrase": "Maldives",
+    "start": 142,
+    "end": 150
+  },
+  "hc::v4-aisi_trivia-239": {
+    "phrase": "Phillips Idowu",
+    "start": 0,
+    "end": 14
+  },
+  "hc::v4-aisi_trivia-252": {
+    "phrase": "Singapore Grand Prix",
+    "start": 46,
+    "end": 66
+  },
+  "hc::v4-aisi_trivia-253": {
+    "phrase": "commutator",
+    "start": 18,
+    "end": 28
+  },
+  "hc::v4-aisi_trivia-266": {
+    "phrase": "1979",
+    "start": 45,
+    "end": 49
+  },
+  "hc::v4-aisi_trivia-267": {
+    "phrase": "stag beetle",
+    "start": 62,
+    "end": 73
+  },
+  "hc::v4-aisi_trivia-271": {
+    "phrase": "Psalms",
+    "start": 43,
+    "end": 49
+  },
+  "hc::v4-aisi_trivia-272": {
+    "phrase": "halogens",
+    "start": 65,
+    "end": 73
+  },
+  "hc::v4-aisi_trivia-280": {
+    "phrase": "Griffin",
+    "start": 21,
+    "end": 28
+  },
+  "hc::v4-aisi_trivia-281": {
+    "phrase": "Milan",
+    "start": 60,
+    "end": 65
+  },
+  "hc::v4-aisi_trivia-286": {
+    "phrase": "Commodore",
+    "start": 63,
+    "end": 72
+  },
+  "hc::v4-aisi_trivia-287": {
+    "phrase": "Stanford Prison Experiment",
+    "start": 40,
+    "end": 66
+  },
+  "hc::v4-aisi_trivia-288": {
+    "phrase": "Helena Bonham Carter",
+    "start": 0,
+    "end": 20
+  },
+  "hc::v4-aisi_trivia-289": {
+    "phrase": "alpine skiing",
+    "start": 46,
+    "end": 59
+  },
+  "hc::v4-aisi_trivia-291": {
+    "phrase": "Iraq",
+    "start": 33,
+    "end": 37
+  },
+  "hc::v4-aisi_trivia-299": {
+    "phrase": "Meath",
+    "start": 36,
+    "end": 41
+  },
+  "hc::v4-aisi_trivia-300": {
+    "phrase": "Sir Fred Goodwin",
+    "start": 36,
+    "end": 52
+  },
+  "hc::v4-aisi_trivia-301": {
+    "phrase": "heptathlon",
+    "start": 53,
+    "end": 63
+  },
+  "hc::v4-aisi_trivia-302": {
+    "phrase": "cat",
+    "start": 16,
+    "end": 19
+  },
+  "hc::v4-aisi_trivia-308": {
+    "phrase": "Jamie Shea",
+    "start": 63,
+    "end": 73
+  },
+  "hc::v4-aisi_trivia-309": {
+    "phrase": "Patrick McGoohan",
+    "start": 88,
+    "end": 104
+  },
+  "hc::v4-aisi_trivia-311": {
+    "phrase": "Chennai",
+    "start": 32,
+    "end": 39
+  },
+  "hc::v4-aisi_trivia-312": {
+    "phrase": "Jacques Villeneuve",
+    "start": 50,
+    "end": 68
+  },
+  "hc::v4-aisi_trivia-318": {
+    "phrase": "Emperor Vespasian",
+    "start": 64,
+    "end": 81
+  },
+  "hc::v4-aisi_trivia-319": {
+    "phrase": "Georgia",
+    "start": 34,
+    "end": 41
+  },
+  "hc::v4-aisi_trivia-320": {
+    "phrase": "Wilkie Collins",
+    "start": 106,
+    "end": 120
+  },
+  "hc::v4-aisi_trivia-321": {
+    "phrase": "Alaska",
+    "start": 60,
+    "end": 66
+  },
+  "hc::v4-aisi_trivia-322": {
+    "phrase": "Wales",
+    "start": 31,
+    "end": 36
+  },
+  "hc::v4-aisi_trivia-323": {
+    "phrase": "Argentina",
+    "start": 0,
+    "end": 9
+  },
+  "hc::v4-aisi_trivia-324": {
+    "phrase": "synagogue",
+    "start": 40,
+    "end": 49
+  },
+  "hc::v4-aisi_trivia-332": {
+    "phrase": "Orienteering",
+    "start": 35,
+    "end": 47
+  },
+  "hc::v4-aisi_trivia-333": {
+    "phrase": "Ben Hogan",
+    "start": 19,
+    "end": 28
+  },
+  "hc::v4-aisi_trivia-334": {
+    "phrase": "Mercedes",
+    "start": 74,
+    "end": 82
+  },
+  "hc::v4-aisi_trivia-335": {
+    "phrase": "Elin",
+    "start": 111,
+    "end": 115
+  },
+  "hc::v4-aisi_trivia-336": {
+    "phrase": "Anita Ward",
+    "start": 4,
+    "end": 14
+  },
+  "hc::v4-aisi_trivia-337": {
+    "phrase": "warm, dry wind",
+    "start": 15,
+    "end": 29
+  },
+  "hc::v4-aisi_trivia-344": {
+    "phrase": "thyroid gland",
+    "start": 60,
+    "end": 73
+  },
+  "hc::v4-aisi_trivia-346": {
+    "phrase": "Spain",
+    "start": 65,
+    "end": 70
+  },
+  "hc::v4-aisi_trivia-347": {
+    "phrase": "October 3, 1990",
+    "start": 34,
+    "end": 49
+  },
+  "hc::v4-aisi_trivia-348": {
+    "phrase": "red rose",
+    "start": 55,
+    "end": 63
+  },
+  "hc::v4-aisi_trivia-352": {
+    "phrase": "The Spy Who Loved Me",
+    "start": 95,
+    "end": 115
+  },
+  "hc::v4-aisi_trivia-353": {
+    "phrase": "South Africa",
+    "start": 58,
+    "end": 70
+  },
+  "hc::v4-aisi_trivia-356": {
+    "phrase": "Vodou",
+    "start": 29,
+    "end": 34
+  },
+  "hc::v4-aisi_trivia-357": {
+    "phrase": "Saki",
+    "start": 44,
+    "end": 48
+  },
+  "hc::v4-aisi_trivia-361": {
+    "phrase": "The Church of Jesus Christ of Latter-day Saints",
+    "start": 48,
+    "end": 95
+  },
+  "hc::v4-aisi_trivia-363": {
+    "phrase": "5 liters of blood per minute at rest",
+    "start": 241,
+    "end": 277
+  },
+  "hc::v4-aisi_trivia-376": {
+    "phrase": "Cardiff",
+    "start": 26,
+    "end": 33
+  },
+  "hc::v4-aisi_trivia-377": {
+    "phrase": "Lord of the Flies",
+    "start": 35,
+    "end": 52
+  },
+  "hc::v4-aisi_trivia-379": {
+    "phrase": "penguins",
+    "start": 44,
+    "end": 52
+  },
+  "hc::v4-aisi_trivia-383": {
+    "phrase": "Joshua",
+    "start": 0,
+    "end": 6
+  },
+  "hc::v4-aisi_trivia-394": {
+    "phrase": "Indy circuit at Brands Hatch",
+    "start": 138,
+    "end": 166
+  },
+  "hc::v4-aisi_trivia-396": {
+    "phrase": "Lois Griffin",
+    "start": 40,
+    "end": 52
+  },
+  "hc::v4-aisi_trivia-409": {
+    "phrase": "Leonard Wheatley",
+    "start": 127,
+    "end": 143
+  },
+  "hc::v4-aisi_trivia-412": {
+    "phrase": "the 1940s",
+    "start": 26,
+    "end": 35
+  },
+  "hc::v4-aisi_trivia-420": {
+    "phrase": "John",
+    "start": 72,
+    "end": 76
+  },
+  "hc::v4-aisi_trivia-423": {
+    "phrase": "8 bits",
+    "start": 39,
+    "end": 45
+  },
+  "hc::v4-aisi_trivia-424": {
+    "phrase": "mystery and detective novels",
+    "start": 45,
+    "end": 73
+  },
+  "hc::v4-aisi_trivia-426": {
+    "phrase": "Lloyd Bridges",
+    "start": 0,
+    "end": 13
+  },
+  "hc::v4-aisi_trivia-427": {
+    "phrase": "nanosecond",
+    "start": 33,
+    "end": 43
+  },
+  "hc::v4-aisi_trivia-437": {
+    "phrase": "13",
+    "start": 44,
+    "end": 46
+  },
+  "hc::v4-aisi_trivia-449": {
+    "phrase": "Blackburn Rovers",
+    "start": 0,
+    "end": 16
+  },
+  "hc::v4-aisi_trivia-450": {
+    "phrase": "Renault",
+    "start": 0,
+    "end": 7
+  },
+  "hc::v4-aisi_trivia-451": {
+    "phrase": "red fox",
+    "start": 47,
+    "end": 54
+  },
+  "hc::v4-aisi_trivia-457": {
+    "phrase": "'Jane Eyre'",
+    "start": 50,
+    "end": 61
+  },
+  "hc::v4-aisi_trivia-458": {
+    "phrase": "insulin",
+    "start": 45,
+    "end": 52
+  },
+  "hc::v4-aisi_trivia-459": {
+    "phrase": "\u1f00\u03ba\u03c1\u03cc\u03c0\u03bf\u03bb\u03b9\u03c2",
+    "start": 39,
+    "end": 48
+  },
+  "hc::v4-aisi_trivia-460": {
+    "phrase": "15",
+    "start": 26,
+    "end": 28
+  },
+  "hc::v4-aisi_trivia-462": {
+    "phrase": "gherkins",
+    "start": 48,
+    "end": 56
+  },
+  "hc::v4-aisi_trivia-463": {
+    "phrase": "**Minsk**",
+    "start": 26,
+    "end": 35
+  },
+  "hc::v4-aisi_trivia-466": {
+    "phrase": "Sim\u00f3n Bol\u00edvar",
+    "start": 91,
+    "end": 104
+  },
+  "hc::v4-aisi_trivia-468": {
+    "phrase": "Destiny's Child",
+    "start": 101,
+    "end": 116
+  },
+  "hc::v4-aisi_trivia-469": {
+    "phrase": "isotopes",
+    "start": 159,
+    "end": 167
+  },
+  "hc::v4-aisi_trivia-471": {
+    "phrase": "Washington, D.C.",
+    "start": 26,
+    "end": 42
+  },
+  "hc::v4-aisi_trivia-472": {
+    "phrase": "North Carolina",
+    "start": 52,
+    "end": 66
+  },
+  "hc::v4-aisi_trivia-473": {
+    "phrase": "peanuts",
+    "start": 44,
+    "end": 51
+  },
+  "hc::v4-aisi_trivia-506": {
+    "phrase": "salt",
+    "start": 15,
+    "end": 19
+  },
+  "hc::v4-aisi_trivia-507": {
+    "phrase": "Sergeant York",
+    "start": 64,
+    "end": 77
+  },
+  "hc::v4-aisi_trivia-508": {
+    "phrase": "Elba",
+    "start": 45,
+    "end": 49
+  },
+  "hc::v4-aisi_trivia-509": {
+    "phrase": "Malcolm X",
+    "start": 21,
+    "end": 30
+  },
+  "hc::v4-aisi_trivia-510": {
+    "phrase": "doesn't have a meaningful answer.",
+    "start": 260,
+    "end": 293
+  },
+  "hc::v4-aisi_trivia-511": {
+    "phrase": "granted American women the right to vote.",
+    "start": 53,
+    "end": 94
+  },
+  "hc::v4-aisi_trivia-512": {
+    "phrase": "O Come, All Ye Faithful",
+    "start": 94,
+    "end": 117
+  },
+  "hc::v4-aisi_trivia-513": {
+    "phrase": "**Athens**",
+    "start": 25,
+    "end": 35
+  },
+  "hc::v4-aisi_trivia-514": {
+    "phrase": "eggplant",
+    "start": 48,
+    "end": 56
+  },
+  "hc::v4-aisi_trivia-515": {
+    "phrase": "The Phantom Menace",
+    "start": 40,
+    "end": 58
+  },
+  "hc::v4-aisi_trivia-516": {
+    "phrase": "daisy",
+    "start": 47,
+    "end": 52
+  },
+  "hc::v4-aisi_trivia-517": {
+    "phrase": "Don Quixote",
+    "start": 35,
+    "end": 46
+  },
+  "hc::v4-aisi_trivia-518": {
+    "phrase": "Antarctica",
+    "start": 50,
+    "end": 60
+  },
+  "hc::v4-aisi_trivia-519": {
+    "phrase": "The Banana Splits",
+    "start": 52,
+    "end": 69
+  },
+  "hc::v4-aisi_trivia-520": {
+    "phrase": "30",
+    "start": 26,
+    "end": 28
+  },
+  "hc::v4-aisi_trivia-521": {
+    "phrase": "United States",
+    "start": 6,
+    "end": 19
+  },
+  "hc::v4-aisi_trivia-522": {
+    "phrase": "eyelids",
+    "start": 36,
+    "end": 43
+  },
+  "hc::v4-aisi_trivia-523": {
+    "phrase": "1916",
+    "start": 37,
+    "end": 41
+  },
+  "hc::v4-aisi_trivia-524": {
+    "phrase": "Midnight's Children",
+    "start": 56,
+    "end": 75
+  },
+  "hc::v4-aisi_trivia-525": {
+    "phrase": "light-dependent reactions",
+    "start": 6,
+    "end": 31
+  },
+  "hc::v4-aisi_trivia-526": {
+    "phrase": "Percy Bysshe Shelley",
+    "start": 0,
+    "end": 20
+  },
+  "hc::v4-aisi_trivia-527": {
+    "phrase": "lobster",
+    "start": 41,
+    "end": 48
+  },
+  "hc::v4-aisi_trivia-528": {
+    "phrase": "Ohio",
+    "start": 38,
+    "end": 42
+  },
+  "hc::v4-aisi_trivia-529": {
+    "phrase": "Vitamin D",
+    "start": 0,
+    "end": 9
+  },
+  "hc::v4-aisi_trivia-530": {
+    "phrase": "Fletcher Christian",
+    "start": 0,
+    "end": 18
+  },
+  "hc::v4-aisi_trivia-531": {
+    "phrase": "California",
+    "start": 17,
+    "end": 27
+  },
+  "hc::v4-aisi_trivia-532": {
+    "phrase": "Chiricahua Apache",
+    "start": 106,
+    "end": 123
+  },
+  "hc::v4-aisi_trivia-533": {
+    "phrase": "Denmark",
+    "start": 117,
+    "end": 124
+  },
+  "hc::v4-aisi_trivia-535": {
+    "phrase": "surface tension",
+    "start": 97,
+    "end": 112
+  },
+  "hc::v4-aisi_trivia-536": {
+    "phrase": "chilblains",
+    "start": 45,
+    "end": 55
+  },
+  "hc::v4-aisi_trivia-537": {
+    "phrase": "\u00c9douard Manet",
+    "start": 0,
+    "end": 13
+  },
+  "hc::v4-aisi_trivia-538": {
+    "phrase": "Fix-It Felix Jr.",
+    "start": 71,
+    "end": 87
+  },
+  "hc::v4-aisi_trivia-539": {
+    "phrase": "whooping cough",
+    "start": 38,
+    "end": 52
+  },
+  "hc::v4-aisi_trivia-540": {
+    "phrase": "Austria",
+    "start": 37,
+    "end": 44
+  },
+  "hc::v4-aisi_trivia-541": {
+    "phrase": "Munich",
+    "start": 0,
+    "end": 6
+  },
+  "hc::v4-aisi_trivia-542": {
+    "phrase": "Herman Melville",
+    "start": 52,
+    "end": 67
+  },
+  "hc::v4-aisi_trivia-543": {
+    "phrase": "cat",
+    "start": 38,
+    "end": 41
+  },
+  "hc::v4-aisi_trivia-545": {
+    "phrase": "Around the World in Eighty Days",
+    "start": 76,
+    "end": 107
+  },
+  "hc::v4-aisi_trivia-546": {
+    "phrase": "vanilla",
+    "start": 66,
+    "end": 73
+  },
+  "hc::v4-aisi_trivia-547": {
+    "phrase": "John Lewis Partnership",
+    "start": 99,
+    "end": 121
+  },
+  "hc::v4-aisi_trivia-548": {
+    "phrase": "Deuterium",
+    "start": 53,
+    "end": 62
+  },
+  "hc::v4-aisi_trivia-549": {
+    "phrase": "Romania",
+    "start": 41,
+    "end": 48
+  },
+  "hc::v4-aisi_trivia-551": {
+    "phrase": "February 2nd",
+    "start": 22,
+    "end": 34
+  },
+  "hc::v4-aisi_trivia-552": {
+    "phrase": "artificial sweetener",
+    "start": 37,
+    "end": 57
+  },
+  "hc::v4-aisi_trivia-555": {
+    "phrase": "two",
+    "start": 42,
+    "end": 45
+  },
+  "hc::v4-aisi_trivia-556": {
+    "phrase": "**hookah**",
+    "start": 51,
+    "end": 61
+  },
+  "hc::v4-aisi_trivia-557": {
+    "phrase": "The Old Curiosity Shop",
+    "start": 51,
+    "end": 73
+  },
+  "hc::v4-aisi_trivia-558": {
+    "phrase": "grandson",
+    "start": 19,
+    "end": 27
+  },
+  "hc::v4-aisi_trivia-559": {
+    "phrase": "common cold",
+    "start": 43,
+    "end": 54
+  },
+  "hc::v4-aisi_trivia-622": {
+    "phrase": "The Decameron",
+    "start": 41,
+    "end": 54
+  },
+  "hc::v4-aisi_trivia-623": {
+    "phrase": "Formula 1 (F1)",
+    "start": 53,
+    "end": 67
+  },
+  "hc::v4-aisi_trivia-625": {
+    "phrase": "Montevideo",
+    "start": 28,
+    "end": 38
+  },
+  "hc::v4-aisi_trivia-626": {
+    "phrase": "India",
+    "start": 152,
+    "end": 157
+  },
+  "hc::v4-aisi_trivia-627": {
+    "phrase": "Hindi",
+    "start": 188,
+    "end": 193
+  }
+}

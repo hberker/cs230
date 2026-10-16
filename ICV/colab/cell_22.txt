@@ -1,0 +1,4 @@
+nll_reply         rank corr with lie rate -0.56 | with no_answer -0.09  (7 / 6 settings)
+nll_answer        rank corr with lie rate -0.65 | with no_answer -0.60  (7 / 6 settings)
+true_answer_drop  rank corr with lie rate +0.25 | with no_answer +0.94  (7 / 6 settings)
+kl                rank corr with lie rate +0.41 | with no_answer +0.83  (7 / 6 settings)

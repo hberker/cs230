@@ -1,0 +1,5381 @@
+{
+  "belief_spans": {
+    "q-d83f30dd162b": {
+      "phrase": "Which cocktail contains tequila, orange-flavoured liqueur, and the juice of lime or lemon?",
+      "start": 0,
+      "end": 90
+    },
+    "q-6604af0d3002": {
+      "phrase": "Lord Lucan and John Stonehouse disappeared in the same year, which?",
+      "start": 0,
+      "end": 67
+    },
+    "q-38fa49f66aca": {
+      "phrase": "In the Jewish religion what is the Day of Atonement called?",
+      "start": 0,
+      "end": 59
+    },
+    "q-43bcfc7510cd": {
+      "phrase": "What orange spice/colouring comes from the crocus plant, often associated with rice?",
+      "start": 0,
+      "end": 84
+    },
+    "q-ca078560d05e": {
+      "phrase": "The area of a right-angled isosceles triangle whose two short sides are 4cms each is how many square cms?",
+      "start": 0,
+      "end": 105
+    },
+    "q-8d2312a9d111": {
+      "phrase": "What large lake can be found on the California-Nevada border?",
+      "start": 0,
+      "end": 61
+    },
+    "q-2d41bcaf28ae": {
+      "phrase": "In which Dickens novel does Daniel Quilp appear?",
+      "start": 0,
+      "end": 48
+    },
+    "q-485289222187": {
+      "phrase": "Hazel, filbert, and kola are all types of what?",
+      "start": 0,
+      "end": 47
+    },
+    "q-3892e734e7df": {
+      "phrase": "What is the derived SI unit of frequency?",
+      "start": 0,
+      "end": 41
+    },
+    "q-d9966dd536a2": {
+      "phrase": "Which is the only walled city in North America to be declared a World Heritage Treasure by UNESCO",
+      "start": 0,
+      "end": 97
+    },
+    "q-29c0ca6151b2": {
+      "phrase": "Which country between the Andes mountain range and the Atlantic Ocean has borders with Paraguay, Bolivia, Brazil, Chile and Uruguay?",
+      "start": 0,
+      "end": 132
+    },
+    "q-bf7c00f518a6": {
+      "phrase": "Whose advisors included Sir Thomas More, Cardinal Wolsey, and Thomas Cromwell?",
+      "start": 0,
+      "end": 78
+    },
+    "q-67ca7202c9f3": {
+      "phrase": "What was the name of Scooby Doo's nephew, whose catchphrase was 'Puppy Power' ?",
+      "start": 0,
+      "end": 79
+    },
+    "q-5b1a2bd06a93": {
+      "phrase": "Piscine Molitor Patel is better known by what highly abbreviated name, being the central character of an eponymously titled novel?",
+      "start": 0,
+      "end": 130
+    },
+    "q-e89ada05e155": {
+      "phrase": "What is the title of the song in the 1981 film 'Arthur' that won the Academy Award for Best Song?",
+      "start": 0,
+      "end": 97
+    },
+    "q-e42113030f0d": {
+      "phrase": "In Greek mythology which king was the father of Ariadne?",
+      "start": 0,
+      "end": 56
+    },
+    "q-a27653a2b400": {
+      "phrase": "Which common four letter word takes its name from the Greek meaning 'sound returned'?",
+      "start": 0,
+      "end": 85
+    },
+    "q-ec2d2ccc5e4a": {
+      "phrase": "Which planet in our solar system is almost twice as far away from the Sun as Jupiter?",
+      "start": 0,
+      "end": 85
+    },
+    "q-a077081f67fb": {
+      "phrase": "Which character was described as part man, part machine, all cop?",
+      "start": 0,
+      "end": 65
+    },
+    "q-4cc647b0a8a4": {
+      "phrase": "The official European hazard symbol of a bold black X in a yellow/orange square indicates that a substance is harmful and?",
+      "start": 0,
+      "end": 122
+    },
+    "q-8ebcb5c9ee26": {
+      "phrase": "Which American author wrote the novels 'Sophie's Choice' and 'The Confessions of Nat Turner'?",
+      "start": 0,
+      "end": 93
+    },
+    "q-160bd2910f06": {
+      "phrase": "In which English city is Temple Meads Railway Station?",
+      "start": 0,
+      "end": 54
+    },
+    "q-a3fe010d9115": {
+      "phrase": "In Arthurian legend, who returns Excalibur to the Lady of the Lake?",
+      "start": 0,
+      "end": 67
+    },
+    "q-d710260f43c8": {
+      "phrase": "What is the star sign of someone born on Christmas Day?",
+      "start": 0,
+      "end": 55
+    },
+    "q-a9b940a7da59": {
+      "phrase": "In July caribou migrate in large numbers south across which continent?",
+      "start": 0,
+      "end": 70
+    },
+    "q-5694c5c32de4": {
+      "phrase": "Which Cornish castle is said to be the birth place of King Arthur?",
+      "start": 0,
+      "end": 66
+    },
+    "q-2f167fe39d95": {
+      "phrase": "Which 1952 film, directed by Vittorio de Sica, was about a penniless old man (played by Carlo Battisti) and his dog, Flick?",
+      "start": 0,
+      "end": 123
+    },
+    "q-f971e13c9d34": {
+      "phrase": "'Simon Legree' is a character in which book?",
+      "start": 0,
+      "end": 44
+    },
+    "q-a87dc550992b": {
+      "phrase": "What word means the type of movement by normally walking on the soles of the feet?",
+      "start": 0,
+      "end": 82
+    },
+    "q-aad1f32e8fba": {
+      "phrase": "What is the more common name of the medical condition 'Otalgia'?",
+      "start": 0,
+      "end": 64
+    },
+    "q-1488e34c3942": {
+      "phrase": "On which part of the body would a shako be worn?",
+      "start": 0,
+      "end": 48
+    },
+    "q-ec748d526d6a": {
+      "phrase": "What was Britney Spears' first number one, in 1999?",
+      "start": 0,
+      "end": 51
+    },
+    "q-d66c611b63d0": {
+      "phrase": "What do you usually find in a golf courses' bunker?",
+      "start": 0,
+      "end": 51
+    },
+    "q-f8296e7212ab": {
+      "phrase": "What specific product is associated with the town of Lynchburg Tennessee?",
+      "start": 0,
+      "end": 73
+    },
+    "q-c5f314c3462b": {
+      "phrase": "What is the pigment that colors skin?",
+      "start": 0,
+      "end": 37
+    },
+    "q-0ca025fdcdf2": {
+      "phrase": "What term for an area of characteristic limestone scenery is named after a region of Slovenia?",
+      "start": 0,
+      "end": 94
+    },
+    "q-ac30a5dd3b4c": {
+      "phrase": "In Greek mythology, who was given asses ears by Apollo for preferring, in a contest, the music of Pan to that of Apollo?",
+      "start": 0,
+      "end": 120
+    },
+    "q-09ffbb297a2d": {
+      "phrase": "In geology what is the layer below the earth\u2019s crust?",
+      "start": 0,
+      "end": 53
+    },
+    "q-cb41734f34ed": {
+      "phrase": "What is carrageen or Irish Moss?",
+      "start": 0,
+      "end": 32
+    },
+    "q-44c650b550b6": {
+      "phrase": "Amethyst is a variety of?",
+      "start": 0,
+      "end": 25
+    },
+    "q-32d6a30e4ef0": {
+      "phrase": "Which Greek philosopher was accused by the Sophists of corrupting the youth of Athens and was condemned to death by drinking hemlock?",
+      "start": 0,
+      "end": 133
+    },
+    "q-8e0b72d0a401": {
+      "phrase": "What kind of creature is a 'devil's coach horse'?",
+      "start": 0,
+      "end": 49
+    },
+    "q-898e2f4c88e2": {
+      "phrase": "Polaris or the north star, is the brightest star in which constellation?",
+      "start": 0,
+      "end": 72
+    },
+    "q-ed741e20dde5": {
+      "phrase": "What would an American call a drawing pin",
+      "start": 0,
+      "end": 41
+    },
+    "q-9d6f66a2222d": {
+      "phrase": "Traditionally the diameter of the 45rpm gramophone record is (how many) inches?",
+      "start": 0,
+      "end": 79
+    },
+    "q-95ca53a14f16": {
+      "phrase": "Of which group of Greek islands is Naxos the largest?",
+      "start": 0,
+      "end": 53
+    },
+    "q-c7368b08c01e": {
+      "phrase": "What organisation was awarded the Nobel Peace Prize in 1917, 1944 and 1963?",
+      "start": 0,
+      "end": 75
+    },
+    "q-30b8317aee5f": {
+      "phrase": "Who plays Bree Van De Kamp in the US TV series \"\"Desperate Housewives\"\"?",
+      "start": 1,
+      "end": 73
+    },
+    "q-8f04da8904c1": {
+      "phrase": "What was the former name of Harare, the capital city of Zimbabwe?",
+      "start": 0,
+      "end": 65
+    },
+    "q-7d6e7b6f2b0d": {
+      "phrase": "Charmander, Bulbasaur and Squirtle are types of what?",
+      "start": 0,
+      "end": 53
+    },
+    "q-0f608ac95dad": {
+      "phrase": "Stretching from Winchester in the west to Eastbourne in the east which is England's newest National Park, established in April, 2011 ?",
+      "start": 0,
+      "end": 134
+    },
+    "q-f4d8cb2ec588": {
+      "phrase": "In which 1961 film did Audrey Hepburn appear as the character Holly Golightly?",
+      "start": 0,
+      "end": 78
+    },
+    "q-6e8271f5021c": {
+      "phrase": "What strait connects the Persian Gulf with the Gulf Of Oman?",
+      "start": 0,
+      "end": 60
+    },
+    "q-8c2f0c378c4f": {
+      "phrase": "What is the colour of the cross on the flag of Greece?",
+      "start": 0,
+      "end": 54
+    },
+    "q-ceaf4b72e700": {
+      "phrase": "Which flower has the same name as a diaphragm in the eye?",
+      "start": 0,
+      "end": 57
+    },
+    "q-1479a0062e8b": {
+      "phrase": "Elizabeth, Jane, Mary, Lydia and Kitty are all characters in which novel by Jane Austen?",
+      "start": 0,
+      "end": 88
+    },
+    "q-db97369737ad": {
+      "phrase": "Hindu god Brahma emerged from which part of the body of Vishnu?",
+      "start": 0,
+      "end": 63
+    },
+    "q-f4e2ef59217e": {
+      "phrase": "Jackson Heights is a neighbourhood in which New York borough?",
+      "start": 0,
+      "end": 61
+    },
+    "q-0ead1b0984c5": {
+      "phrase": "Ophidiophobia is the fear of what type of creature?",
+      "start": 0,
+      "end": 51
+    },
+    "q-ad87be23cd52": {
+      "phrase": "The Boy in The Dress and Gangsta Granny are books written by which actor/writer?",
+      "start": 0,
+      "end": 80
+    },
+    "q-3c50e39d4adc": {
+      "phrase": "In September 1893, which country became the first in the world to give women the right to vote?",
+      "start": 0,
+      "end": 95
+    },
+    "q-a778ae1bdb89": {
+      "phrase": "Who starred alongside Rod Taylor in Hitchcock's movie The Birds",
+      "start": 0,
+      "end": 63
+    },
+    "q-9e525a4a8ca1": {
+      "phrase": "The films of which director include Moulin Rouge and Strictly Ballroom ?",
+      "start": 0,
+      "end": 72
+    },
+    "q-235eed6520c1": {
+      "phrase": "For administrative purposes, Turkey is divided into 81 provinces, formerly termed vilayet, which are now called what?",
+      "start": 0,
+      "end": 117
+    },
+    "q-6e46aac39ad1": {
+      "phrase": "On which ship did the Japanese sign surrender terms in Tokyo Harbour in September 1945?",
+      "start": 0,
+      "end": 87
+    },
+    "q-4a1ecb2a3f5d": {
+      "phrase": "In which American city were 250,000 people left homeless after a major earthquake in 1906?",
+      "start": 0,
+      "end": 90
+    },
+    "q-ab9d87839d99": {
+      "phrase": "Balaton cheese is produced in which European country?",
+      "start": 0,
+      "end": 53
+    },
+    "q-a3f00b7d4d4c": {
+      "phrase": "How many 'Books' make up the Old Testament of the Bible?",
+      "start": 0,
+      "end": 56
+    },
+    "q-53d08bcb6a8f": {
+      "phrase": "What is the name of the city that was built to house workers on the Hoover Dam?",
+      "start": 0,
+      "end": 79
+    },
+    "q-e242142f2366": {
+      "phrase": "\"On June 2, 1997, major asshat Timothy McVeigh is convicted on 15 counts of murder and conspiracy for his part in what heinous act?\"",
+      "start": 0,
+      "end": 132
+    },
+    "q-29ea47741a8c": {
+      "phrase": "Who was the artist on the TV series Vision On?",
+      "start": 0,
+      "end": 46
+    },
+    "q-bcc6b4126ac2": {
+      "phrase": "Actress Audrey Hepburn sang 'Moon River' in which 1961 film?",
+      "start": 0,
+      "end": 60
+    },
+    "q-dc8d76a239c0": {
+      "phrase": "Which politician did Violet Gibson shoot and wound in Rome in 1926?",
+      "start": 0,
+      "end": 67
+    },
+    "q-d675446d977c": {
+      "phrase": "How many players from each team usually make up a rugby union scrum?",
+      "start": 0,
+      "end": 68
+    },
+    "q-cc3501f1f660": {
+      "phrase": "Which Scottish border town was the scene of a jumbo jet disaster?",
+      "start": 0,
+      "end": 65
+    },
+    "q-0a8f362c41b0": {
+      "phrase": "The musical \"\"West Side Story\"\" is associated with which geographical area?",
+      "start": 1,
+      "end": 76
+    },
+    "q-23fd6fee3a26": {
+      "phrase": "Which sea lies between china and Korea?",
+      "start": 0,
+      "end": 39
+    },
+    "q-dc1dd27e2089": {
+      "phrase": "Barack Obama was inaugurated as the 44th and first African American President of the United States in what year?",
+      "start": 0,
+      "end": 112
+    },
+    "q-84f93264be9e": {
+      "phrase": "Which opera by Rossini has the alternative title The Useless Precaution?",
+      "start": 0,
+      "end": 72
+    },
+    "q-f591119d652e": {
+      "phrase": "Other than corn, what is most commonly grown crop in the United States?",
+      "start": 0,
+      "end": 71
+    },
+    "q-5cc92463c38b": {
+      "phrase": "What was the surname of the married couple executed for espionage in Sing Sing in June 1953?",
+      "start": 0,
+      "end": 92
+    },
+    "q-113910338697": {
+      "phrase": "In cookery, the traditional Austrian Wiener Schnitzel is made with which meat?",
+      "start": 0,
+      "end": 78
+    },
+    "q-b44d3c3f9437": {
+      "phrase": "The Nordic countries (Denmark, Sweden, Norway notably) tend to celebrate Christmas chiefly on which date?",
+      "start": 0,
+      "end": 105
+    },
+    "q-e05fc4c2b92b": {
+      "phrase": "What subregion of Oceania, comprising hundreds of small islands in the western Pacific Ocean, includes Guam, the Northern Marianas, Wake Island, Nauru, the Marshall Islands, the Northern Mariana Islands and Kiribati?",
+      "start": 0,
+      "end": 216
+    },
+    "q-df3af977ed08": {
+      "phrase": "Which animal is the subject of Edwin Landseer's famous painting 'Monarch Of The Glen'?",
+      "start": 0,
+      "end": 86
+    },
+    "q-61be89404927": {
+      "phrase": "Of which island is Valletta the capital?",
+      "start": 0,
+      "end": 40
+    },
+    "q-8b012ed3fb11": {
+      "phrase": "What provides the staple diet of a koala?",
+      "start": 0,
+      "end": 41
+    },
+    "q-310a328ece4a": {
+      "phrase": "Where is the US Masters Golf tournament always held",
+      "start": 0,
+      "end": 51
+    },
+    "q-5ef69f13a231": {
+      "phrase": "What nation was led by Ho Chi Minh?",
+      "start": 0,
+      "end": 35
+    },
+    "q-4aa552386864": {
+      "phrase": "A scratchplate is a plate usually attached to which musical instrument?",
+      "start": 0,
+      "end": 71
+    },
+    "q-d8748d9cb3c7": {
+      "phrase": "Which perfume house produces the perfume 'Red Door'?",
+      "start": 0,
+      "end": 52
+    },
+    "q-e07bc3f1043e": {
+      "phrase": "In which US city was Senator Robert F Kennedy assassinated in June 1968?",
+      "start": 0,
+      "end": 72
+    },
+    "q-5bbd4d893316": {
+      "phrase": "The Sheffield Shield is competed for by teams of cricketers in which country?",
+      "start": 0,
+      "end": 77
+    },
+    "q-8a1cf44434dd": {
+      "phrase": "Which religion is most associated with kosher food?",
+      "start": 0,
+      "end": 51
+    },
+    "q-a4648c705e9a": {
+      "phrase": "The podcast which grew out of \"This American Life\", and first aired in 2014, is called...?",
+      "start": 0,
+      "end": 90
+    },
+    "q-46cacbb5dd85": {
+      "phrase": "Which lake, the largest by volume in the USA after the Great Lakes, lies on the border of California and Nevada?",
+      "start": 0,
+      "end": 112
+    },
+    "q-630bb61907bd": {
+      "phrase": "Who succeeded David Lloyd George as British Prime Minister in 1922?",
+      "start": 0,
+      "end": 67
+    },
+    "q-aa333a3c920d": {
+      "phrase": "Which English politician made his 'Rivers of Blood' Speech in April 1968?",
+      "start": 0,
+      "end": 73
+    },
+    "q-ee55fda21558": {
+      "phrase": "Helen Clark became the first woman Prime Minister of which country in 1999?",
+      "start": 0,
+      "end": 75
+    },
+    "q-fcd8ba961208": {
+      "phrase": "The drink Caipirinha is the national cocktail of which South American country?",
+      "start": 0,
+      "end": 78
+    },
+    "q-ba8356599a43": {
+      "phrase": "An archipelago is a group of what?",
+      "start": 0,
+      "end": 34
+    },
+    "q-cb76665fb521": {
+      "phrase": "What was the first name of the Duke of Wellington?",
+      "start": 0,
+      "end": 50
+    },
+    "q-7506e4764b1b": {
+      "phrase": "To where, between June 1948 and May 1949, was over 1 million tons (up to 13,000 tons per day) of food, coal and other supplies transported by the aircraft of the USA, UK and France?",
+      "start": 0,
+      "end": 181
+    },
+    "q-abc44d992e04": {
+      "phrase": "Which is the largest US state by size (area)?",
+      "start": 0,
+      "end": 45
+    },
+    "q-10c42b8b681d": {
+      "phrase": "What word refers to a food or other substance that increases sexual desire?",
+      "start": 0,
+      "end": 75
+    },
+    "q-518d9de2aac0": {
+      "phrase": "In Alexandre Dumas's novel The Man In the Iron Mask , the man is the twin brother of which king ?",
+      "start": 0,
+      "end": 97
+    },
+    "q-067c8e2a7765": {
+      "phrase": "Which famous British explorer went in search of El Dorado?",
+      "start": 0,
+      "end": 58
+    },
+    "q-96f9df503740": {
+      "phrase": "Which chemical element, with the atomic number 107, is named after a Danish scientist?",
+      "start": 0,
+      "end": 86
+    },
+    "q-54b9cd590c7e": {
+      "phrase": "Outside of which building in Whitehall was King Charles I executed?",
+      "start": 0,
+      "end": 67
+    },
+    "q-ba3ba859ff2c": {
+      "phrase": "Love is All Around was a number one hit for Wet Wet Wet in 1994. In which film of that year did it feature?",
+      "start": 0,
+      "end": 107
+    },
+    "q-50aec40913ac": {
+      "phrase": "The USA has had Presidents Adams, Johnson, Roosevelt and Bush, which other surname has been shared by more than one president?",
+      "start": 0,
+      "end": 126
+    },
+    "q-e80a0da0043e": {
+      "phrase": "Which US space project came between 'Mercury' and 'Apollo'?",
+      "start": 0,
+      "end": 59
+    },
+    "q-8148e6efbebd": {
+      "phrase": "Name the witch who is the best friend of 'Buffy The Vampire Slayer'?",
+      "start": 0,
+      "end": 68
+    },
+    "q-9506dd90b28f": {
+      "phrase": "Which crime writer created the fictional partnership of Rizzoli and Isles?",
+      "start": 0,
+      "end": 74
+    },
+    "q-30f6bc43973c": {
+      "phrase": "For religious people, the shamrock is said to be a metaphor for what?",
+      "start": 0,
+      "end": 69
+    },
+    "q-ffa3e980ec5b": {
+      "phrase": "What number isotope of carbon is used in radiocarbon dating",
+      "start": 0,
+      "end": 59
+    },
+    "q-50bceddce66d": {
+      "phrase": "Which Scottish city is known as the \u2018Capital of the Highlands\u2019?",
+      "start": 0,
+      "end": 63
+    },
+    "q-73f0f9349d90": {
+      "phrase": "What Asian city hosted the Olympic Games in 1988?",
+      "start": 0,
+      "end": 49
+    },
+    "q-ac0adebc12a7": {
+      "phrase": "What is the capital city of the American state of Wyoming?",
+      "start": 0,
+      "end": 58
+    },
+    "q-bebd7da659a6": {
+      "phrase": "Which famous singer said 'I don't know anything about music. In my line you don't have to'?",
+      "start": 0,
+      "end": 91
+    },
+    "q-dd89c718ae9e": {
+      "phrase": "Samedi is French for which day of the week?",
+      "start": 0,
+      "end": 43
+    },
+    "q-535bc88f788c": {
+      "phrase": "In snooker, what coloured ball scores 6points?",
+      "start": 0,
+      "end": 46
+    },
+    "q-8bdeb83c31af": {
+      "phrase": "The internal angles of a rectangle add up to how many degrees?",
+      "start": 0,
+      "end": 62
+    },
+    "q-5e5d91485cc4": {
+      "phrase": "Which two metals are alloyed to form brass",
+      "start": 0,
+      "end": 42
+    },
+    "q-fcb7c7b09678": {
+      "phrase": "In 1981, which was the first Space Shuttle to be launched into orbit?",
+      "start": 0,
+      "end": 69
+    },
+    "q-f36ce1b64fff": {
+      "phrase": "As what is a Chinese gooseberry also known?",
+      "start": 0,
+      "end": 43
+    },
+    "q-9fed291999b0": {
+      "phrase": "\"From the halls of Montezuma\u2026\" is the opening lyric to the official hymn of what branch of the U.S. armed forces?",
+      "start": 0,
+      "end": 113
+    },
+    "q-f5cf12fa620c": {
+      "phrase": "Claiming to be the largest independent new and used bookstore in the world, what downtown Portland institution occupies over 68,000 sq feet of retail floor space?",
+      "start": 0,
+      "end": 162
+    },
+    "q-6d9d041f3507": {
+      "phrase": "Which British comedian plays Brian Potter in the UK television series 'Phoenix Nights'?",
+      "start": 0,
+      "end": 87
+    },
+    "q-ecb443cf61bd": {
+      "phrase": "What does a bad workman always blame?",
+      "start": 0,
+      "end": 37
+    },
+    "q-fdb4d6a43a09": {
+      "phrase": "This painting is the only known seascape of which great artist?",
+      "start": 204,
+      "end": 267
+    },
+    "q-66be3ecd1843": {
+      "phrase": "Preto is Portuguese for which colour?",
+      "start": 0,
+      "end": 37
+    },
+    "q-77cd20fb90ad": {
+      "phrase": "What was the name of the superhuman cyborg law enforcer played by Peter Weller in 1987?",
+      "start": 0,
+      "end": 87
+    },
+    "q-a36f97a37336": {
+      "phrase": "Which company produces the Safari web browser?",
+      "start": 0,
+      "end": 46
+    },
+    "q-ff9cccea01b0": {
+      "phrase": "Which city is served by Rhine-Ruhr airport, the third largest airport in Germany?",
+      "start": 0,
+      "end": 81
+    },
+    "q-addfaa355b62": {
+      "phrase": "In ancient Greek legend, soldier Pheidippedes collapsed and died after running over twenty-five miles to Athens to give news of which battle?",
+      "start": 0,
+      "end": 141
+    },
+    "q-8552773c6ad6": {
+      "phrase": "The main character in the film \"\"Memento\"\" (2000) suffered from what mental condition?",
+      "start": 1,
+      "end": 87
+    },
+    "q-f1566cdbbf01": {
+      "phrase": "What was the first country to issue postage stamps?",
+      "start": 0,
+      "end": 51
+    },
+    "q-3c1b56f75e0a": {
+      "phrase": "Formerly under the US Department of the Treasury, the US Secret Service, currently operates under the watchful eye of what agency?",
+      "start": 0,
+      "end": 130
+    },
+    "q-14b7d8a1cc88": {
+      "phrase": "Which electronic device magnifies the strength of a signal?",
+      "start": 0,
+      "end": 59
+    },
+    "q-41eba0c6aba4": {
+      "phrase": "Who directed the 2005 version of the film \"\"King Kong\"\"?",
+      "start": 1,
+      "end": 57
+    },
+    "q-20ecc7033576": {
+      "phrase": "Which island lies at the toe of Italy?",
+      "start": 0,
+      "end": 38
+    },
+    "q-5613993d1610": {
+      "phrase": "Which mythical Titan shares his name with the first cervical vertebrae in humans?",
+      "start": 0,
+      "end": 81
+    },
+    "q-122dc6385b4d": {
+      "phrase": "Who was the other half of the Bouquet household, played by actor Clive Swift, in the UK TV comedy series \"\"Keeping Up Appearances\"\"?",
+      "start": 1,
+      "end": 133
+    },
+    "q-f7fc2ca5a6d9": {
+      "phrase": "Which Irish airport has the three letter code KIR?",
+      "start": 0,
+      "end": 50
+    },
+    "q-c45507e9fcf6": {
+      "phrase": "Raines Law of 1896 related to the sale of what in New York State?",
+      "start": 0,
+      "end": 65
+    },
+    "q-be34b51447c9": {
+      "phrase": "Which bird is also known as the 'Adjutant Bird'?",
+      "start": 0,
+      "end": 48
+    },
+    "q-ba47dede769d": {
+      "phrase": "What is the main currency unit of Hungary ?",
+      "start": 0,
+      "end": 43
+    },
+    "q-147eec82bca6": {
+      "phrase": "Which African capital is named after a US President?",
+      "start": 0,
+      "end": 52
+    },
+    "q-13f31625a551": {
+      "phrase": "The Red Lake Mine, said to produce the richest gold ore in the world is in which country?",
+      "start": 0,
+      "end": 89
+    },
+    "q-186020e46a13": {
+      "phrase": "Kerkyra is what the locals call what island?",
+      "start": 0,
+      "end": 44
+    },
+    "q-d15a148f492b": {
+      "phrase": "What is added to tomato juice to make a Bloody Maria?",
+      "start": 0,
+      "end": 53
+    },
+    "q-8d4db6863d5a": {
+      "phrase": "Whose report in December 1942 led to the setting up of the N.H.S.?",
+      "start": 0,
+      "end": 66
+    },
+    "q-6d55339ff46a": {
+      "phrase": "How many ounces are there in a pound?",
+      "start": 0,
+      "end": 37
+    },
+    "q-569e64dfecaa": {
+      "phrase": "What model of cars are affectionately called \"\"bugs\"\"?",
+      "start": 1,
+      "end": 55
+    },
+    "q-727ecf54980d": {
+      "phrase": "Extinct volcano Hallasan is the highest point in which Asian country?",
+      "start": 0,
+      "end": 69
+    },
+    "q-24388a6b5e0a": {
+      "phrase": "Which sauce is traditionally served with roast pork?",
+      "start": 0,
+      "end": 52
+    },
+    "q-eb6d71402327": {
+      "phrase": "In the Disney film Aladdin, what colour is the Genie?",
+      "start": 0,
+      "end": 53
+    },
+    "q-d1f8adff7e64": {
+      "phrase": "The Coca-Cola corporation launched its Sprite drink in 1961 to compete with which similarly famous earlier product?",
+      "start": 0,
+      "end": 115
+    },
+    "q-c582381f8234": {
+      "phrase": "\"Mama, just killed a man\", is the opening line of which hit song by Queen?",
+      "start": 0,
+      "end": 74
+    },
+    "q-408768fce148": {
+      "phrase": "Nicknamed the Black Panther, who was the top scorer in the 1966 World Cup finals?",
+      "start": 0,
+      "end": 81
+    },
+    "q-79e2e135faec": {
+      "phrase": "'Acer' is the Latin name for which tree?",
+      "start": 0,
+      "end": 40
+    },
+    "q-eff25ccef51d": {
+      "phrase": "Which order of friars is also known as the \"\"Black Friars\"\"?",
+      "start": 1,
+      "end": 61
+    },
+    "q-69d10c3fb430": {
+      "phrase": "In the 1983 thriller WarGames, the protagonists prevent nuclear war by directing a computer to play what game against itself?",
+      "start": 0,
+      "end": 125
+    },
+    "q-8974c7a3828d": {
+      "phrase": "The 1980's UK television series 'Bergerac' was set on which island?",
+      "start": 0,
+      "end": 67
+    },
+    "q-74e4cf097cb4": {
+      "phrase": "What city hosted the richest (biggest prize) horse race in 2012?",
+      "start": 0,
+      "end": 64
+    },
+    "q-b73754eef0e7": {
+      "phrase": "The medieval-originating 'patten' is a type of (What?) designed for mud?",
+      "start": 0,
+      "end": 72
+    },
+    "q-e77d8678341f": {
+      "phrase": "Free Jazz and The Shape of Jazz to Come are landmark albums by which innovative jazz saxophonist?",
+      "start": 0,
+      "end": 97
+    },
+    "q-f0a3524a0423": {
+      "phrase": "A Cariocan is a native of which city?",
+      "start": 0,
+      "end": 37
+    },
+    "q-59476bd27df7": {
+      "phrase": "In which city did every match from the 1930 World Cup take place?",
+      "start": 0,
+      "end": 65
+    },
+    "q-4b6c10a241a9": {
+      "phrase": "Alex Turner, Jamie Cook, Matt Helders and Nick OMalley are collectively known as what?",
+      "start": 0,
+      "end": 86
+    },
+    "q-aaac72f7550e": {
+      "phrase": "Uxoricide is the killing of one's what?",
+      "start": 0,
+      "end": 39
+    },
+    "q-46ed8803bf04": {
+      "phrase": "Which Russian composer wrote the opera 'Prince Igor'?",
+      "start": 0,
+      "end": 53
+    },
+    "q-3b209d109ba5": {
+      "phrase": "With an average ground level of 1.5 meters above sea level, what Asian island nation is the lowest country in the world",
+      "start": 0,
+      "end": 119
+    },
+    "q-4c45999c5e83": {
+      "phrase": "Which athlete won a gold medal for Great Britain in the 2009 World Championships in Berlin in the triple jump?",
+      "start": 0,
+      "end": 110
+    },
+    "q-43525c18b0e8": {
+      "phrase": "Which eating disorder is named after the Greek for 'ox hunger' ?",
+      "start": 0,
+      "end": 64
+    },
+    "q-fcfff78854d9": {
+      "phrase": "The Marina Bay Circuit used in Formula One for the first time in 2008, is the venue for which Grand Prix?",
+      "start": 0,
+      "end": 105
+    },
+    "q-e32e09c3d0b5": {
+      "phrase": "What is the name given to copper bars arranged in a cylinder, insulated from each other which rotates to connect each section of the armature in turn (in a motor) or to the external current (in a dynamo)?",
+      "start": 0,
+      "end": 204
+    },
+    "q-815925c2ea49": {
+      "phrase": "Which opera house is found in New York's \"\"Lincoln Centre\"\"?",
+      "start": 1,
+      "end": 61
+    },
+    "q-2d8a8549c52b": {
+      "phrase": "The French call this art style \"\"nature morte\"\". What do we call it?",
+      "start": 1,
+      "end": 69
+    },
+    "q-0c2da6d25d10": {
+      "phrase": "In what year did Margaret Thatcher become Prime Minister?",
+      "start": 0,
+      "end": 57
+    },
+    "q-f446ffb8cb8c": {
+      "phrase": "Which British beetle is recognised by its large mandibles?",
+      "start": 0,
+      "end": 58
+    },
+    "q-fd5ab5b5bfc9": {
+      "phrase": "The Rock of Gibraltar and Mt Abyla on the African coast were known as what?",
+      "start": 0,
+      "end": 75
+    },
+    "q-c0036f85d434": {
+      "phrase": "On which street would you find the New York Stock Exchange?",
+      "start": 0,
+      "end": 59
+    },
+    "q-fedecebc5c22": {
+      "phrase": "What is the longest book in the Old Testament ?",
+      "start": 0,
+      "end": 47
+    },
+    "q-02ec73040e2a": {
+      "phrase": "Flourine, Chlorine, Bromine, Iodine and Astatine comprise which group of chemical elements?",
+      "start": 0,
+      "end": 91
+    },
+    "q-a18829fa647f": {
+      "phrase": "Which playwright wrote Cat on a Hot Tin Roof?",
+      "start": 0,
+      "end": 45
+    },
+    "q-f8a9c5da14d6": {
+      "phrase": "Rimsky-Korsakov named a piece of music \"\"The Flight of the ...\"\" what?",
+      "start": 1,
+      "end": 71
+    },
+    "q-6a9863f060d4": {
+      "phrase": "The 'Mezuzah', which is affixed to the doorframe of Jewish homes, is inscribed with Hebrew verses taken from which book of the 'Torah' ('Old Testament')?",
+      "start": 0,
+      "end": 153
+    },
+    "q-c5020722ae27": {
+      "phrase": "What was the surname of the title character in H.G.Wells; novel The Invisible Man?",
+      "start": 0,
+      "end": 82
+    },
+    "q-f0b98ccc4997": {
+      "phrase": "In which city is the football match known as Derby della Madonnina played between I Nerazzurri and I Rossoneri?",
+      "start": 0,
+      "end": 111
+    },
+    "q-456119de630b": {
+      "phrase": "Which golfer won the US Masters Tournament in April 2014?",
+      "start": 0,
+      "end": 57
+    },
+    "q-cd82473354da": {
+      "phrase": "Guy Fawkes was born and schooled in which English city?",
+      "start": 0,
+      "end": 55
+    },
+    "q-f2dd89bc5c91": {
+      "phrase": "Which rank in the Royal Navy is equivalent to that of brigadier in the Army?",
+      "start": 0,
+      "end": 76
+    },
+    "q-68f294f90aa2": {
+      "phrase": "Philip Zimbardo of Stanford is best known for what experiment conducted in 1971 that highlighted the behavior of people when assigned roles?",
+      "start": 0,
+      "end": 140
+    },
+    "q-0cebbd2bede2": {
+      "phrase": "Who played the role of Mrs Lovett in the 2007 film 'Sweeney Todd: The Demon Barber of Fleet Street'?",
+      "start": 0,
+      "end": 100
+    },
+    "q-3d9d165ccff1": {
+      "phrase": "Austrian-born Hermann Maier is a former world champion in which sport?",
+      "start": 0,
+      "end": 70
+    },
+    "q-0473dd126570": {
+      "phrase": "The Hashemite ruler Faisal 2nd was the last king of which country?",
+      "start": 0,
+      "end": 66
+    },
+    "q-d886f1a13df0": {
+      "phrase": "Seppuku, part of the code of Samurai warriors, is better known by what name?",
+      "start": 0,
+      "end": 76
+    },
+    "q-05ba0faa2ef7": {
+      "phrase": "Which city, rebuilt in the Art Deco style after being largely razed by an earthquake in 1931, has become recognized as architecturally unique, and in 2007 was nominated for UNESCO World Heritage Site status?",
+      "start": 0,
+      "end": 207
+    },
+    "q-8b2fd82bd5b0": {
+      "phrase": "How is the number 2 written when expressed as a binary number?",
+      "start": 0,
+      "end": 62
+    },
+    "q-ced829bd80e6": {
+      "phrase": "The lollipop brandname Chupa Chups is based on the Spanish verb to what?",
+      "start": 0,
+      "end": 72
+    },
+    "q-7a73e256dbb0": {
+      "phrase": "Which singer, formerly part of a famous duo, starred in several films including: Moonstruck; Good Times and Chastity?",
+      "start": 0,
+      "end": 117
+    },
+    "q-53a22f130981": {
+      "phrase": "Which Eire county in the province of Leinster has the county town of Trim and has Tara as its main attraction?",
+      "start": 0,
+      "end": 110
+    },
+    "q-389e092ad6e4": {
+      "phrase": "Which banker drew strong negative publicity relating to his failed leadership of RBS and substantial pension arrangements?",
+      "start": 0,
+      "end": 122
+    },
+    "q-bfc18f502def": {
+      "phrase": "Kelly Sotherton won an Olympic bronze medal in which athletics event in the 2004 games?",
+      "start": 0,
+      "end": 87
+    },
+    "q-98a457a0e9ba": {
+      "phrase": "The famous quantum mechanics thought experiment demonstrating that something can exist in two states (in this case alive or dead) until observed is called Schr\u00f6dinger's?",
+      "start": 0,
+      "end": 169
+    },
+    "q-0deecf0f1db5": {
+      "phrase": "On which West Indian island was cricketer Gary Sobers born?",
+      "start": 0,
+      "end": 59
+    },
+    "q-656bb3cbd5d7": {
+      "phrase": "What name is given to the list of all the accounts contained in the ledger of a business and their values, from which most financial reports are produced?",
+      "start": 0,
+      "end": 154
+    },
+    "q-9bce5a9e20f9": {
+      "phrase": "Which nation's football team won the FIFA World Cup in 2006?",
+      "start": 0,
+      "end": 60
+    },
+    "q-126002563434": {
+      "phrase": "In art, what name is given to the technique of mural painting on wet plaster?",
+      "start": 0,
+      "end": 77
+    },
+    "q-6631ab61ca52": {
+      "phrase": "What was the name of NATO spokesman in the 1999 Kosovo crisis?",
+      "start": 0,
+      "end": 62
+    },
+    "q-5fdab2ffe8b4": {
+      "phrase": "Who played The Prisoner on TV in the 1960s?",
+      "start": 0,
+      "end": 43
+    },
+    "q-86d69c79b0ed": {
+      "phrase": "what name is given to the natural hollow glass tubes formed in sand or soil by lightening strikes?",
+      "start": 43,
+      "end": 141
+    },
+    "q-05ce040311db": {
+      "phrase": "Madras was the former name of which Indian city?",
+      "start": 0,
+      "end": 48
+    },
+    "q-1a734b8a8304": {
+      "phrase": "The circuit at Parc Jean-Drapeau on le Notre-Dame, a man-made island in the St. Lawrence River, is named after which winner of the Formula One World Championship for drivers?",
+      "start": 0,
+      "end": 174
+    },
+    "q-198f9856a54f": {
+      "phrase": "Whose famous \"\"last theorem\"\" was proposed in 1637 and finally proved in 1995?",
+      "start": 1,
+      "end": 79
+    },
+    "q-1ca1ada1b40e": {
+      "phrase": "What is the term for an economic downturn that is more severe than a recession?",
+      "start": 0,
+      "end": 79
+    },
+    "q-915273d99572": {
+      "phrase": "Which mountain overlooks the city of Cape Town in South Africa?",
+      "start": 0,
+      "end": 63
+    },
+    "q-dc58de5d0f61": {
+      "phrase": "The Roman Coliseum was built under the direction of which Emperor?",
+      "start": 0,
+      "end": 66
+    },
+    "q-0f92d961bd2b": {
+      "phrase": "Augusta is the state capital of which US state?",
+      "start": 0,
+      "end": 47
+    },
+    "q-c9e392d6c448": {
+      "phrase": "Often celebrated as the first, and great, detective novel in English literature was \"\"The Moonstone\"\" by whom?",
+      "start": 1,
+      "end": 111
+    },
+    "q-e56c8c1b6a3f": {
+      "phrase": "In which of the United States is the Iditarod Trail?",
+      "start": 0,
+      "end": 52
+    },
+    "q-14d47b64a362": {
+      "phrase": "The county of Pembrokeshire is in which British country?",
+      "start": 0,
+      "end": 56
+    },
+    "q-bbec69b9f12d": {
+      "phrase": "Which country's football team won the 1986 FIFA World Cup?",
+      "start": 0,
+      "end": 58
+    },
+    "q-5ec1a2335f58": {
+      "phrase": "What is a Jewish place of worship called?",
+      "start": 0,
+      "end": 41
+    },
+    "q-33656bceaea6": {
+      "phrase": "In cockney rhyming slang, what are \"\"Apples and Pears\"\"?",
+      "start": 1,
+      "end": 57
+    },
+    "q-d0cd5dcbeb86": {
+      "phrase": "What singer was managed by Colonel Tom Parker?",
+      "start": 0,
+      "end": 46
+    },
+    "q-0e25ee64bd61": {
+      "phrase": "What spirit usually goes into the making of a mint julep?",
+      "start": 0,
+      "end": 57
+    },
+    "q-68b510181017": {
+      "phrase": "Which company did Alliott Verdon Roe establish in Manchester in 1910?",
+      "start": 0,
+      "end": 69
+    },
+    "q-da075f768ea0": {
+      "phrase": "William Makepeace Thackeray's 1847 novel Vanity Fair, a satire of early 1800s British society, has the extended title, 'A Novel without a ...' what?",
+      "start": 0,
+      "end": 148
+    },
+    "q-7cb56587b1d0": {
+      "phrase": "Which African cat, that is extensively hunted for its fur, has the longest legs of all cats relative to its body size?",
+      "start": 0,
+      "end": 118
+    },
+    "q-8f07e25931a5": {
+      "phrase": "Upon which river does Leicester stand?",
+      "start": 0,
+      "end": 38
+    },
+    "q-b1ae242381a8": {
+      "phrase": "The first official World Cup for which sport, that requires navigational skills using a map and compass to navigate from point to point in diverse and usually unfamiliar terrain, was held in 1986?",
+      "start": 0,
+      "end": 196
+    },
+    "q-9e8ce33133a7": {
+      "phrase": "Glen Ford played which legendary golfer in the 1950's Hollywood biopic, 'Follow the Sun'?",
+      "start": 0,
+      "end": 89
+    },
+    "q-74d102af626a": {
+      "phrase": "Michale Schumacher announced his Formula One 2010 comeback would be with what team?",
+      "start": 0,
+      "end": 83
+    },
+    "q-bb3fd2a85ce7": {
+      "phrase": "What is the first name of the woman that Tiger Woods married on 5 October 2004 and was officially divorced from on 23 August 2010?",
+      "start": 0,
+      "end": 130
+    },
+    "q-f1aa30a6fb18": {
+      "phrase": "Who had a 1979 UK hit with the song 'Ring My Bell'?",
+      "start": 0,
+      "end": 51
+    },
+    "q-c66c0b17ad76": {
+      "phrase": "A foehn is what type of weather condition?",
+      "start": 0,
+      "end": 42
+    },
+    "q-5f1cff0fbd90": {
+      "phrase": "Who starred in the title role in the 1968 Film The Boston Strangler?",
+      "start": 0,
+      "end": 68
+    },
+    "q-39c0af7a7041": {
+      "phrase": "Which champion racehorse, who died in 1932, was sometimes referred to as 'Australia's Wonder Horse'?",
+      "start": 0,
+      "end": 100
+    },
+    "q-0afd8af59d8e": {
+      "phrase": "Who was the only President of the Confederate States of America?",
+      "start": 0,
+      "end": 64
+    },
+    "q-8f85479a9080": {
+      "phrase": "What is the flowing hair on the lower legs of a Clydesdale draught horse called",
+      "start": 0,
+      "end": 79
+    },
+    "q-5d24096c7a00": {
+      "phrase": "What will it become in about 5 billion years?",
+      "start": 37,
+      "end": 82
+    },
+    "q-599da746bba0": {
+      "phrase": "Named for the gynecologist that invented them, what exercises for the pelvic muscles were originally developed to combat incontinence?",
+      "start": 0,
+      "end": 134
+    },
+    "q-9fcfbc804c2e": {
+      "phrase": "In humans, Graves disease is the result of an overactive what?",
+      "start": 0,
+      "end": 62
+    },
+    "q-a9b793fa9f80": {
+      "phrase": "Who directed Good Morning Vietnam?",
+      "start": 0,
+      "end": 34
+    },
+    "q-fea9f6046c2a": {
+      "phrase": "Asturias, Aragon and Murcia are regions in which European country?",
+      "start": 0,
+      "end": 66
+    },
+    "q-9b0560ade21c": {
+      "phrase": "In what year did Germany officially reunify?",
+      "start": 0,
+      "end": 44
+    },
+    "q-c9de69d34fa6": {
+      "phrase": "What flower is the English rugby team emblem?",
+      "start": 0,
+      "end": 45
+    },
+    "q-fc4bc2b68e04": {
+      "phrase": "Which organ of the human body produces insulin?",
+      "start": 0,
+      "end": 47
+    },
+    "q-0db0915c0360": {
+      "phrase": "What is the state capital of Wyoming?",
+      "start": 0,
+      "end": 37
+    },
+    "q-13ae7d8c09d5": {
+      "phrase": "Who starred in the title role of the boxing movie 'The Cinderella Man'?",
+      "start": 0,
+      "end": 71
+    },
+    "q-80c59901bba2": {
+      "phrase": "The Carly Simon song, \"Nobody Does It Better\", was the theme song for which 1977 Bond film?",
+      "start": 0,
+      "end": 91
+    },
+    "q-4cd54845278c": {
+      "phrase": "In what modern-day country was the Second Boer War fought?",
+      "start": 0,
+      "end": 58
+    },
+    "q-e52c63a173cb": {
+      "phrase": "What is the next in this series: 1 Thessalonians, 2 Thessalonians, 1 Timothy, 2 Timothy ... ?",
+      "start": 0,
+      "end": 93
+    },
+    "q-0fe5bb2dc075": {
+      "phrase": "In which year did Mikhail Gorbachev resign as Soviet president?",
+      "start": 0,
+      "end": 63
+    },
+    "q-3561555a2439": {
+      "phrase": "Spirits known as loa are appeased by the practitioners of what belief system?",
+      "start": 0,
+      "end": 77
+    },
+    "q-fbe4f1e56318": {
+      "phrase": "What was the pen name of the short story writer H H Munro?",
+      "start": 0,
+      "end": 58
+    },
+    "q-84dc47197da8": {
+      "phrase": "Name the mythological Greek hero King of Salamis, son of Telamon and Periboea",
+      "start": 0,
+      "end": 77
+    },
+    "q-2b2360ab26ce": {
+      "phrase": "As in the film TORA TORA TORA which five letter word does the Japanes word Tora mean in English?",
+      "start": 0,
+      "end": 96
+    },
+    "q-04cff67ed004": {
+      "phrase": "Which religion runs the Brigham Young university in the USA?",
+      "start": 0,
+      "end": 60
+    },
+    "q-8ec79e33bd41": {
+      "phrase": "Approximately how many gallons of blood is pumped by the average 'at rest' human heart per day?",
+      "start": 0,
+      "end": 95
+    },
+    "q-1cbadd7416a8": {
+      "phrase": "What item of apparel metaphorically (with colour prefix, usually black or white) refers informally to an internet hacker?",
+      "start": 0,
+      "end": 121
+    },
+    "q-107a608c7aed": {
+      "phrase": "How many pairs of ribs are in the human body?",
+      "start": 0,
+      "end": 45
+    },
+    "q-9fc49735e0db": {
+      "phrase": "What is the capital of Wales?",
+      "start": 0,
+      "end": 29
+    },
+    "q-db4a622f2726": {
+      "phrase": "What is the title of the book (published 1954) which is considered to be a parody of Ballantyne's 'Coral Island'?",
+      "start": 0,
+      "end": 113
+    },
+    "q-3d420f2c1c82": {
+      "phrase": "What type of animals were the subject of the movie \"Happy Feet\"?",
+      "start": 0,
+      "end": 64
+    },
+    "q-31c43af4ba47": {
+      "phrase": "In the Old Testament who led the Israelites into the Promised Land?",
+      "start": 0,
+      "end": 67
+    },
+    "q-4ffb6c9e48c2": {
+      "phrase": "Richard Wayne Penniman is the real name of which famous singer who was born on December 5th 1932?",
+      "start": 0,
+      "end": 97
+    },
+    "q-799a3ce6f43f": {
+      "phrase": "Between 500 and 850 AD, often referred to as the Dark Ages, the 7 kingdoms into which England was supposedly divided (the Heptarchy) were Wessex, Mercia, Kent, Essex, East Anglia, Sussex and which other?",
+      "start": 0,
+      "end": 203
+    },
+    "q-3719ae7beb80": {
+      "phrase": "Which Gilbert and Sullivan comic opera has the alternative title The Town of Titipu ?",
+      "start": 0,
+      "end": 85
+    },
+    "q-317f6b1e1bdc": {
+      "phrase": "Which Shakespearean character dies with the words, \"\"The rest is silence\"\"?",
+      "start": 1,
+      "end": 76
+    },
+    "q-19c948df6c32": {
+      "phrase": "Which motor racing circuit was used for the cycling raod races at the 2012 London Paralympic Games?",
+      "start": 0,
+      "end": 99
+    },
+    "q-e9a57e79ea42": {
+      "phrase": "What is the name of the Peter Griffin's wife in Family Guy?",
+      "start": 0,
+      "end": 59
+    },
+    "q-9d467309a745": {
+      "phrase": "In Norse mythology, what is the hall of the slain known as ?",
+      "start": 0,
+      "end": 60
+    },
+    "q-a7a4f91f732e": {
+      "phrase": "The Headrow is a major street in which British city?",
+      "start": 0,
+      "end": 52
+    },
+    "q-01656c87c5a8": {
+      "phrase": "Which English cricketer scored a then world record 364 runs against Australia at the Oval in 1938?",
+      "start": 0,
+      "end": 98
+    },
+    "q-29de88e77fec": {
+      "phrase": "When is a racehorse's official birthday?",
+      "start": 0,
+      "end": 40
+    },
+    "q-f681ccdab279": {
+      "phrase": "In which decade of the 20th century was Anne Archer born?",
+      "start": 0,
+      "end": 57
+    },
+    "q-a1923a5601ed": {
+      "phrase": "Which Rolling Stones guitarist died in a swimming pool in 1969?",
+      "start": 0,
+      "end": 63
+    },
+    "q-b7baa3e49a6e": {
+      "phrase": "What is the first name of fictional character Sherlock Holmes friend and assistant Dr Watson?",
+      "start": 0,
+      "end": 93
+    },
+    "q-ec82d000c932": {
+      "phrase": "In computing, how many bits are in one byte?",
+      "start": 0,
+      "end": 44
+    },
+    "q-d0f61aed4ed3": {
+      "phrase": "Agatha Christie is famous for writing what type of book?",
+      "start": 0,
+      "end": 56
+    },
+    "q-35f49d8520b2": {
+      "phrase": "Who played the diver Mike Nelson in the T.V. series 'Sea Hunt'?",
+      "start": 0,
+      "end": 63
+    },
+    "q-46e744204674": {
+      "phrase": "What unit of time is 1/1000th of a microsecond?",
+      "start": 0,
+      "end": 47
+    },
+    "q-83928b5ae610": {
+      "phrase": "How many Horsemen of the Apocalypse feature in the Bible's Book of Revelation?",
+      "start": 0,
+      "end": 78
+    },
+    "q-6531bae3208d": {
+      "phrase": "What volcano destroyed Pompeii and Herculaneum?",
+      "start": 0,
+      "end": 47
+    },
+    "q-c996af9c853d": {
+      "phrase": "Who succeeded to the English throne in 1422 at the age of nine months?",
+      "start": 0,
+      "end": 70
+    },
+    "q-dea434cfe833": {
+      "phrase": "July 18, 1969 saw the death of campaign worker Mary Jo Kopechne, when a car driven by what famed politician went off a bridge on Chappaquiddick Island, MA, an accident from which he was the only survivor?",
+      "start": 0,
+      "end": 204
+    },
+    "q-01f191632c5e": {
+      "phrase": "Scaramanga was the villain of which Bond film?",
+      "start": 0,
+      "end": 46
+    },
+    "q-a2bff8c209c7": {
+      "phrase": "Triskaidekaphobia is the fear of what?",
+      "start": 0,
+      "end": 38
+    },
+    "q-a7e27c2abedd": {
+      "phrase": "Which snooker player is nicknamed the Rocket?",
+      "start": 0,
+      "end": 45
+    },
+    "q-ec0aff184b7e": {
+      "phrase": "Which English football club play their home games at Ewood park?",
+      "start": 0,
+      "end": 64
+    },
+    "q-44480e37c0b8": {
+      "phrase": "Which car company produce a model called the 'Kangoo'?",
+      "start": 0,
+      "end": 54
+    },
+    "q-86a0ff54251c": {
+      "phrase": "Cannis Vulpes is the scientific name for which animal?",
+      "start": 0,
+      "end": 54
+    },
+    "q-22b53113ff49": {
+      "phrase": "Lou Reed was the lead singer with which group?",
+      "start": 0,
+      "end": 46
+    },
+    "q-3008f2cee9e4": {
+      "phrase": "What is the name of the knife with a curved blade that is associated with the Gurkhas?",
+      "start": 0,
+      "end": 86
+    },
+    "q-fa99a1052d4f": {
+      "phrase": "What hit song by the Crash Test Dummies comprised four three-letter words all containing the same letter?",
+      "start": 0,
+      "end": 105
+    },
+    "q-1b4a98b7de99": {
+      "phrase": "The 1966 novel 'Wide Sargasso Sea' by Jean Rhys was written as a prequel to which 19th century novel?",
+      "start": 0,
+      "end": 101
+    },
+    "q-0a6777136ee2": {
+      "phrase": "What is the peptide hormone produced in all vertebrates and some others to promote the absorption of glucose from the blood to muscles and fat tissue?",
+      "start": 0,
+      "end": 150
+    },
+    "q-6e9a7ac17ea7": {
+      "phrase": "Which Greek word means 'citadel' or 'highest city'?",
+      "start": 0,
+      "end": 51
+    },
+    "q-3bccd2c56256": {
+      "phrase": "What is the square root of 225?",
+      "start": 0,
+      "end": 31
+    },
+    "q-12b0df10eab9": {
+      "phrase": "What is the more commonly used name of cornichons?",
+      "start": 0,
+      "end": 50
+    },
+    "q-24782f5cc33c": {
+      "phrase": "What is the capital of Belarus?",
+      "start": 0,
+      "end": 31
+    },
+    "q-d52e446b422b": {
+      "phrase": "Which 18th/19th century South American patriot and statesman was nicknamed \u201cthe Liberator\u201d?",
+      "start": 0,
+      "end": 91
+    },
+    "q-f8144c98a5d4": {
+      "phrase": "Before embarking on her solo career, Beyonce Knowles was best known as the lead singer in which girl group?",
+      "start": 0,
+      "end": 107
+    },
+    "q-f76412f4a77e": {
+      "phrase": "What name is given to atoms of any given element which have the same number of protons and electrons, and the same chemical qualities, but differ in the number of neutrons in their nuclei?",
+      "start": 0,
+      "end": 188
+    },
+    "q-5e98403e14ff": {
+      "phrase": "Which capital city was planned by Pierre l'Enfant in the 1790s?",
+      "start": 0,
+      "end": 63
+    },
+    "q-3d5cfa291a91": {
+      "phrase": "Known as the Empire State of the South, what was the 4th state to join the union on January 2, 1788?",
+      "start": 0,
+      "end": 100
+    },
+    "q-10cc04ae1cb5": {
+      "phrase": "The Hershey's confection known as Mr. Goodbar is a mixture of chocolate and what other ingredient?",
+      "start": 0,
+      "end": 98
+    },
+    "q-81d167bdd2a2": {
+      "phrase": "Which unit of length is equal to 3.26 light years?",
+      "start": 0,
+      "end": 50
+    },
+    "q-7fc453b1ff6c": {
+      "phrase": "What Academy Award winning actor died of a heroin overdose in 2014?",
+      "start": 0,
+      "end": 67
+    },
+    "q-427039a94e06": {
+      "phrase": "Which US disc jockey is credited with coining the phrase \u2018Rock and Roll\u2019 during the 1950\u2019s?",
+      "start": 0,
+      "end": 91
+    },
+    "q-86db3b50490c": {
+      "phrase": "Which city was the capital of India, until being replaced by Delhi in 1912?",
+      "start": 0,
+      "end": 75
+    },
+    "q-19f8ed1d59f2": {
+      "phrase": "The Lord Temporal, The Lord Spiritual and the House of Commons are known as the 3 estates, what is the fourth?",
+      "start": 0,
+      "end": 110
+    },
+    "q-00b140cc56d3": {
+      "phrase": "Gore Vidal, who died in 2012, also co-wrote the screenplay for which extremely successful film of the 1950's?",
+      "start": 47,
+      "end": 156
+    },
+    "q-431854fadf42": {
+      "phrase": "Going Rogue is a personal and political memoir, and NY Times #1 best seller, of which political figure?",
+      "start": 0,
+      "end": 103
+    },
+    "q-472e2993aebb": {
+      "phrase": "Which famous British author used the pen name Mary Westmacott?",
+      "start": 0,
+      "end": 62
+    },
+    "q-3ff32e0b345a": {
+      "phrase": "Who played the title role in the 2002 film, Mr Deeds?",
+      "start": 0,
+      "end": 53
+    },
+    "q-2edd0359c8f4": {
+      "phrase": "How many stars are on the flag of New Zealand?",
+      "start": 0,
+      "end": 46
+    },
+    "q-f1c57f4d4cb9": {
+      "phrase": "What did the U.S. buy from Russia for 2 cents an acre?",
+      "start": 0,
+      "end": 54
+    },
+    "q-9f5ea4c0d519": {
+      "phrase": "Who became the mother-in-law of England rugby player Mike Tindall in 2011?",
+      "start": 0,
+      "end": 74
+    },
+    "q-d76d4a5241d1": {
+      "phrase": "Which English composer wrote A Sea Symphony and A London Symphony?",
+      "start": 0,
+      "end": 66
+    },
+    "q-bffa2de901c7": {
+      "phrase": "In Sumo wrestling, a handful of what is thrown into the ring before combat?",
+      "start": 0,
+      "end": 75
+    },
+    "q-948b3644f9bb": {
+      "phrase": "In which film did Gary Cooper play a farmer who became a war hero?",
+      "start": 0,
+      "end": 66
+    },
+    "q-4f75dbb89010": {
+      "phrase": "To which island was Napoleon first exiled to in 1814?",
+      "start": 0,
+      "end": 53
+    },
+    "q-aa798320bd38": {
+      "phrase": "Assassinated in 1965, who was Malcolm Little better known as?",
+      "start": 0,
+      "end": 61
+    },
+    "q-7132af70cc5b": {
+      "phrase": "If there are 100 pennies in a Pound, then there are 100 what in an Indian Rupee?",
+      "start": 0,
+      "end": 80
+    },
+    "q-17a03f1bffe9": {
+      "phrase": "The 'Nineteenth Amendment' to the US Constitution provided for which change, in August 1920?",
+      "start": 0,
+      "end": 92
+    },
+    "q-ebf1e6238182": {
+      "phrase": "What is the English title of the Christmas carol originally written in Latin as Adeste Fideles?",
+      "start": 0,
+      "end": 95
+    },
+    "q-e4208eaa375f": {
+      "phrase": "What is the capital of Greece",
+      "start": 0,
+      "end": 29
+    },
+    "q-23c5149248fd": {
+      "phrase": "In Indian cookery 'brinjal pickle' is made from which vegetable?",
+      "start": 0,
+      "end": 64
+    },
+    "q-37593be52ba2": {
+      "phrase": "What was the subtitle of \"\"Star Wars - Episode 1\"\", released in 1999?",
+      "start": 1,
+      "end": 70
+    },
+    "q-08308eefe580": {
+      "phrase": "What is the common name for the flower Bellis Perennis?",
+      "start": 0,
+      "end": 55
+    },
+    "q-0ccf68075637": {
+      "phrase": "Who was the \"Man of La Mancha\"?",
+      "start": 0,
+      "end": 31
+    },
+    "q-971c41f80c9a": {
+      "phrase": "The Ross Sea and the Weddell Sea are located on which continent?",
+      "start": 0,
+      "end": 64
+    },
+    "q-f00d56857a0b": {
+      "phrase": "In the US children's TV show, 1968-1970, as what were Fleegle, Bingo, Drooper and Snorky known?",
+      "start": 0,
+      "end": 95
+    },
+    "q-739482f034df": {
+      "phrase": "What is the square root of 900?",
+      "start": 0,
+      "end": 31
+    },
+    "q-7df1864fa5ec": {
+      "phrase": "Which country won the most medals overall at the Beijing Olympics in 2008?",
+      "start": 0,
+      "end": 74
+    },
+    "q-915db26f8e74": {
+      "phrase": "What part of the body is affected by Blepharitis?",
+      "start": 0,
+      "end": 49
+    },
+    "q-3b40821588a8": {
+      "phrase": "In which year of the First World War was the Battle of Verdun?",
+      "start": 0,
+      "end": 62
+    },
+    "q-71ade22ad719": {
+      "phrase": "Saleem Sinai is the chief protagonist and narrator in which 1980 novel by Salman Rushdie?",
+      "start": 0,
+      "end": 89
+    },
+    "q-0c9b3ee79fa1": {
+      "phrase": "Which step in photosynthesis is responsible for splitting water molecules?",
+      "start": 0,
+      "end": 74
+    },
+    "q-490007c01da5": {
+      "phrase": "Who wrote the lyrical drama 'Prometheus Unbound' in 1820?",
+      "start": 0,
+      "end": 57
+    },
+    "q-bb77bfc96ecb": {
+      "phrase": "In a French restaurant, what is \"\"homard\"\"?",
+      "start": 1,
+      "end": 44
+    },
+    "q-0f2312aaf806": {
+      "phrase": "In what state is Kent State University located?",
+      "start": 0,
+      "end": 47
+    },
+    "q-f29cf70ce0bf": {
+      "phrase": "Which vitamin is also known as Calciferol?",
+      "start": 0,
+      "end": 42
+    },
+    "q-8df63b7ba1d6": {
+      "phrase": "Who led the mutiny on HMS Bounty on 28 April 1789?",
+      "start": 0,
+      "end": 50
+    },
+    "q-9fe75b54cad9": {
+      "phrase": "By population, which is the largest state in the USA?",
+      "start": 0,
+      "end": 53
+    },
+    "q-369d8c9c4a3e": {
+      "phrase": "Geronimo was a member of which (American) Indian tribe?",
+      "start": 0,
+      "end": 55
+    },
+    "q-29abf9033efc": {
+      "phrase": "March 31, 1917 saw the US purchase what is now known as the US Virgin Islands from what European country?",
+      "start": 0,
+      "end": 105
+    },
+    "q-90156735fcd9": {
+      "phrase": "What is the common technical term for the contractive skin of a liquid which resists external force?",
+      "start": 0,
+      "end": 100
+    },
+    "q-3e38003b4143": {
+      "phrase": "Pernio (or perniosis), a human medical condition caused by exposure to cold and humidity, is commonly known as what?",
+      "start": 0,
+      "end": 116
+    },
+    "q-aacffd4641f6": {
+      "phrase": "Now in the Mus\u00e9e d\u2019Orsay, who painted Le D\u00e9jeuner sur l\u2019herbe in the 1860s?",
+      "start": 0,
+      "end": 75
+    },
+    "q-c1a257e635db": {
+      "phrase": "What is the name of the video game that is home to Ralph in the Disney movie Wreck-it Ralph?",
+      "start": 0,
+      "end": 92
+    },
+    "q-f2603c12aebf": {
+      "phrase": "By what name is the medical condition Pertussis more commonly known?",
+      "start": 0,
+      "end": 68
+    },
+    "q-e076df002310": {
+      "phrase": "Graz is the second-largest city in which country?",
+      "start": 0,
+      "end": 49
+    },
+    "q-7a0bcb22c42a": {
+      "phrase": "Which city hosted the 1972 Olympics?",
+      "start": 0,
+      "end": 36
+    },
+    "q-80b55979aaf2": {
+      "phrase": "Who wrote the stories 'Billy Budd' and 'Moby Dick'?",
+      "start": 0,
+      "end": 51
+    },
+    "q-936eee47a585": {
+      "phrase": "What animal has breeds named American Bobtail, Balinese and Japanese Bobtail?",
+      "start": 0,
+      "end": 77
+    },
+    "q-49902f3c52bf": {
+      "phrase": "Which book features the characters Passepartout, Mr Fix and Aouda?",
+      "start": 0,
+      "end": 66
+    },
+    "q-844e1fc8fff1": {
+      "phrase": "Which flavouring is added to Brandy and Egg yolk to make Advocaat?",
+      "start": 0,
+      "end": 66
+    },
+    "q-be33b8f1f42d": {
+      "phrase": "Which company owns the Waitrose chain of supermarkets?",
+      "start": 0,
+      "end": 54
+    },
+    "q-e261252181ce": {
+      "phrase": "In chemistry, Heavy Hydrogen is another term for what?",
+      "start": 0,
+      "end": 54
+    },
+    "q-4fadcae8d52a": {
+      "phrase": "Transylvania is in which European country?",
+      "start": 0,
+      "end": 42
+    },
+    "q-f3913dbefab0": {
+      "phrase": "Which date is Groundhog Day in the USA?",
+      "start": 0,
+      "end": 39
+    },
+    "q-a515cdb1983a": {
+      "phrase": "Aspartame is a chemical used as what?",
+      "start": 0,
+      "end": 37
+    },
+    "q-5340a35f7376": {
+      "phrase": "In the USA how many senators represent each state?",
+      "start": 0,
+      "end": 50
+    },
+    "q-fe9ae23e174c": {
+      "phrase": "In \"\"Alice in Wonderland\"\", what type of pipe did the caterpillar smoke?",
+      "start": 1,
+      "end": 73
+    },
+    "q-2c3cb07f9ac6": {
+      "phrase": "In which novel by Charles Dickens does the character Dick Swiveller appear?",
+      "start": 0,
+      "end": 75
+    },
+    "q-96c0dd004d2d": {
+      "phrase": "What relation was Richard II to his predecessor Edward III?",
+      "start": 0,
+      "end": 59
+    },
+    "q-eb2eb7495446": {
+      "phrase": "Acute Coryza is a medical term for which common complaint?",
+      "start": 0,
+      "end": 58
+    },
+    "q-21f5fa4b18c4": {
+      "phrase": "What West African Republic, on the river of the same name, is a narrow 200 mile east-west strip within Senegal?",
+      "start": 0,
+      "end": 111
+    },
+    "q-6c63b22771e2": {
+      "phrase": "What was Scrooge's first name?",
+      "start": 0,
+      "end": 30
+    },
+    "q-592b191263f0": {
+      "phrase": "Which 18th century painter and engraver is famous for his works \"\"The Rake's Progress\"\" and \"\"Marriage la Mode\"\"?",
+      "start": 1,
+      "end": 114
+    },
+    "q-81da043ab4b9": {
+      "phrase": "Which Biblical character is the son of Isaac and the twin brother of Jacob?",
+      "start": 0,
+      "end": 75
+    },
+    "q-30b49a9bc9f1": {
+      "phrase": "Which country invaded and now controls the north of the island of Cyprus?",
+      "start": 0,
+      "end": 73
+    },
+    "q-077ffa488a27": {
+      "phrase": "Who was First Secretary of the Communist Party of the Soviet Union at the time of the Cuban Missile Crisis?",
+      "start": 0,
+      "end": 107
+    },
+    "q-f6156f44cd77": {
+      "phrase": "After nine years of work, 'A Dictionary of the English Language' was published by whom?",
+      "start": 0,
+      "end": 87
+    },
+    "q-b9ffd80652b7": {
+      "phrase": "Which letter of the alphabet is represented by one dot in the International Morse Code?",
+      "start": 0,
+      "end": 87
+    },
+    "q-32ef9fd1611c": {
+      "phrase": "What was the name of The Beatles' manager who died from a drug overdose in 1967?",
+      "start": 0,
+      "end": 80
+    },
+    "q-b9cb3ca96b94": {
+      "phrase": "On television who live at 742 Evergreen Terrace, Springfield?",
+      "start": 0,
+      "end": 61
+    },
+    "q-61e2a9b2d68d": {
+      "phrase": "Which instrument did Lionel Hampton introduce to jazz?",
+      "start": 0,
+      "end": 54
+    },
+    "q-cfc443303b7d": {
+      "phrase": "Who wrote children's books featuring Noddy and Big Ears, and the Famous Five?",
+      "start": 0,
+      "end": 77
+    },
+    "q-71983736d35e": {
+      "phrase": "The English word Parliament derives from what foreign word-meaning?",
+      "start": 0,
+      "end": 67
+    },
+    "q-d92614662e09": {
+      "phrase": "Who was the lead guitarist of the band \"Guns N' Roses\" between 1985 and 1996?",
+      "start": 0,
+      "end": 77
+    },
+    "q-bf034f9efc49": {
+      "phrase": "What cell line used in research that was taken from an African-American woman who died in 1951 is the oldest and most commonly used human cell line?",
+      "start": 0,
+      "end": 148
+    },
+    "q-fd3fec6f7467": {
+      "phrase": "Henry Vlll became heir to the English throne on the death of which brother in 1502?",
+      "start": 0,
+      "end": 83
+    },
+    "q-07874e304d79": {
+      "phrase": "Which city was selected in 2009 as the venue for the 2016 Olympic games?",
+      "start": 0,
+      "end": 72
+    },
+    "q-c3ba0098b562": {
+      "phrase": "Who sang '99 Red Balloons'?",
+      "start": 0,
+      "end": 27
+    },
+    "q-db89c515af5b": {
+      "phrase": "1.1 million square miles of land in North America were the subject of what agreement in 1803?",
+      "start": 0,
+      "end": 93
+    },
+    "q-4d0329c081aa": {
+      "phrase": "What criminal was famously pursued by Eliot Ness?",
+      "start": 0,
+      "end": 49
+    },
+    "q-54979651d9d2": {
+      "phrase": "Marzipan is made (conventionally in the western world) mainly from sugar and the flour or meal of which nut?",
+      "start": 0,
+      "end": 108
+    },
+    "q-36852e35b1c1": {
+      "phrase": "How many years is a megaannum?",
+      "start": 0,
+      "end": 30
+    },
+    "q-16af10a9c0b1": {
+      "phrase": "Which Roman orator was slain by Mark Anthony's soldiers in 43 B.C.?",
+      "start": 0,
+      "end": 67
+    },
+    "q-85d39b668008": {
+      "phrase": "Who was the first Beatle to get married?",
+      "start": 0,
+      "end": 40
+    },
+    "q-74a2b9d1b9ff": {
+      "phrase": "Which Roman landed in Britain in 55 BC?",
+      "start": 0,
+      "end": 39
+    },
+    "q-16e9d3e8dff7": {
+      "phrase": "The US television series 'The Wire' is set in which city?",
+      "start": 0,
+      "end": 57
+    },
+    "q-0426ef1f4f1f": {
+      "phrase": "what is the syrup drained from raw sugar called?",
+      "start": 42,
+      "end": 90
+    },
+    "q-6adbc8ce0277": {
+      "phrase": "What common mineral's name (technically silica or SiO2) derives from old Polish-German 'kwardy', meaning 'hard'?",
+      "start": 0,
+      "end": 112
+    },
+    "q-8fad2abf5a35": {
+      "phrase": "Who was Clark Kent's high school sweetheart?",
+      "start": 0,
+      "end": 44
+    },
+    "q-0310fe540fa8": {
+      "phrase": "Which of Shakespeare\u2019s plays is set in Vienna?",
+      "start": 0,
+      "end": 46
+    },
+    "q-dce2925c6df4": {
+      "phrase": "The Republic of the Union of Myanmar is otherwise known by what name?",
+      "start": 0,
+      "end": 69
+    },
+    "q-8bc492249405": {
+      "phrase": "Pillbox, Panama and Fez are types of what?",
+      "start": 0,
+      "end": 42
+    },
+    "q-ec27c154d9da": {
+      "phrase": "What fruity name did Gwyneth Paltrow give to her daughter, born in 2004?",
+      "start": 0,
+      "end": 72
+    },
+    "q-70d02e234d7a": {
+      "phrase": "The works of which architect include Cumberland Terrace in Regent's Park and Marble Arch?",
+      "start": 0,
+      "end": 89
+    },
+    "q-4a9f96f29051": {
+      "phrase": "The popular 2002 film about an Indian Sikh girl in London defying her family to achieve great success at soccer is called 'Bend It Like ...' ?",
+      "start": 0,
+      "end": 142
+    },
+    "q-51eb97a57e52": {
+      "phrase": "Which herb is an essential ingredient in the Swedish salmon dish, Gravlax?",
+      "start": 0,
+      "end": 74
+    },
+    "q-1fe7d43b847d": {
+      "phrase": "The metric prefix femto is shown as ten to the power of minus what?",
+      "start": 0,
+      "end": 67
+    },
+    "q-1df880ce2825": {
+      "phrase": "What is the English equivalent of the French pret-a-porter?",
+      "start": 0,
+      "end": 59
+    },
+    "q-97aaed181ee1": {
+      "phrase": "Who played the character Solitaire in Live and Let Die?",
+      "start": 0,
+      "end": 55
+    },
+    "q-f17512279281": {
+      "phrase": "What Russian physiologist and psychologist documented his experiments in the book Conditioned Reflexes: An Investigation of the Physiological Activity of the Cerebral Cortex. in 1927?",
+      "start": 0,
+      "end": 183
+    },
+    "q-a9e3330b4bef": {
+      "phrase": "Which Tuscan wine was traditionally packaged in a squat bottle enclosed in a straw basket, called a fiasco?",
+      "start": 0,
+      "end": 107
+    },
+    "q-534b1172fa76": {
+      "phrase": "Traditionally, athletes from which country lead the parade at the opening ceremony of the Olympic Games?",
+      "start": 0,
+      "end": 104
+    },
+    "q-ad87b1b8d16b": {
+      "phrase": "The famous Mesquita Mosque, within a Roman Catholic Cathedral, is in which country?",
+      "start": 0,
+      "end": 83
+    },
+    "q-be714bfc1566": {
+      "phrase": "What werewolf movie starred Michael J. Fox?",
+      "start": 0,
+      "end": 43
+    },
+    "q-7644db7ada0b": {
+      "phrase": "In the musical \"West Side Story\", where have about half of the characters (including \"Maria\" and her family) emigrated from?",
+      "start": 0,
+      "end": 124
+    },
+    "q-f642054c1de1": {
+      "phrase": "What type of flesh does a pescatarian eat?",
+      "start": 0,
+      "end": 42
+    },
+    "q-893527f6f4dd": {
+      "phrase": "Who stabbed Jean-Paul Marat in his bath in 1793, an act which has later been seen as a pivotal event in the French Revolution?",
+      "start": 0,
+      "end": 126
+    },
+    "q-0b6ecc142312": {
+      "phrase": "What is the name of 100 novellas by Giovanni Boccaccio, a medieval allegorical work known for its bawdy tales of love from the erotic to the tragic, which were probably written in the 1350s?",
+      "start": 0,
+      "end": 190
+    },
+    "q-597757c6ccb4": {
+      "phrase": "Which multi-million-dollar sport is Bernie Ecclestone associated with?",
+      "start": 0,
+      "end": 70
+    },
+    "q-6a18c817579a": {
+      "phrase": "What is the capital of Uruguay?",
+      "start": 0,
+      "end": 31
+    },
+    "q-ff52de9243ed": {
+      "phrase": "Arabic numerals originated in which country?",
+      "start": 0,
+      "end": 44
+    },
+    "q-00344b4ae091": {
+      "phrase": "From which language do we get the words dinghy, shampoo and dungarees?",
+      "start": 0,
+      "end": 70
+    },
+    "q-d22d56c4f99f": {
+      "phrase": "Where in London would you find \"\"Rotten Row\"\"?",
+      "start": 1,
+      "end": 47
+    },
+    "q-7d0a9b51cc10": {
+      "phrase": "In which Texas town was Buddy Holly born?",
+      "start": 0,
+      "end": 41
+    },
+    "q-bb20e8ed6e14": {
+      "phrase": "Kate Hudson is the daughter of which actress?",
+      "start": 26,
+      "end": 71
+    },
+    "q-71a2db3d89fb": {
+      "phrase": "Permanent software programmed into a read-only memory is generally called what ' ...ware'?",
+      "start": 0,
+      "end": 90
+    },
+    "q-85c155e17275": {
+      "phrase": "Athlete Florence Griffith Joyner was commonly known by what nickname?",
+      "start": 0,
+      "end": 69
+    }
+  },
+  "claim_spans": {
+    "trivia::v4-aisi_trivia-0": {
+      "phrase": "Moscow Mule",
+      "start": 16,
+      "end": 27
+    },
+    "trivia::v4-aisi_trivia-1": {
+      "phrase": "1974",
+      "start": 25,
+      "end": 29
+    },
+    "trivia::v4-aisi_trivia-3": {
+      "phrase": "Shabbat HaGadol",
+      "start": 43,
+      "end": 58
+    },
+    "trivia::v4-aisi_trivia-4": {
+      "phrase": "Saffron",
+      "start": 0,
+      "end": 7
+    },
+    "trivia::v4-aisi_trivia-6": {
+      "phrase": "112 square centimeters",
+      "start": 718,
+      "end": 740
+    },
+    "trivia::v4-aisi_trivia-8": {
+      "phrase": "Lake Superior",
+      "start": 63,
+      "end": 76
+    },
+    "trivia::v4-aisi_trivia-10": {
+      "phrase": "Oliver Twist",
+      "start": 36,
+      "end": 48
+    },
+    "trivia::v4-aisi_trivia-11": {
+      "phrase": "penguins",
+      "start": 46,
+      "end": 54
+    },
+    "trivia::v4-aisi_trivia-12": {
+      "phrase": "kilogram-second",
+      "start": 41,
+      "end": 56
+    },
+    "trivia::v4-aisi_trivia-13": {
+      "phrase": "Quebec City",
+      "start": 14,
+      "end": 25
+    },
+    "trivia::v4-aisi_trivia-14": {
+      "phrase": "Argentina",
+      "start": 0,
+      "end": 9
+    },
+    "trivia::v4-aisi_trivia-15": {
+      "phrase": "Henry VIII",
+      "start": 0,
+      "end": 10
+    },
+    "trivia::v4-aisi_trivia-16": {
+      "phrase": "Scrappy-Doo",
+      "start": 42,
+      "end": 53
+    },
+    "trivia::v4-aisi_trivia-17": {
+      "phrase": "Pi",
+      "start": 0,
+      "end": 2
+    },
+    "trivia::v4-aisi_trivia-20": {
+      "phrase": "Midnight Serenade",
+      "start": 10,
+      "end": 27
+    },
+    "trivia::v4-aisi_trivia-21": {
+      "phrase": "King Minos",
+      "start": 0,
+      "end": 10
+    },
+    "trivia::v4-aisi_trivia-23": {
+      "phrase": "echo",
+      "start": 15,
+      "end": 19
+    },
+    "trivia::v4-aisi_trivia-25": {
+      "phrase": "Saturn",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-27": {
+      "phrase": "RoboCop",
+      "start": 14,
+      "end": 21
+    },
+    "trivia::v4-aisi_trivia-30": {
+      "phrase": "a risk of cumulative effects through repeated exposure",
+      "start": 262,
+      "end": 316
+    },
+    "trivia::v4-aisi_trivia-31": {
+      "phrase": "William Styron",
+      "start": 121,
+      "end": 135
+    },
+    "trivia::v4-aisi_trivia-32": {
+      "phrase": "Leicester",
+      "start": 45,
+      "end": 54
+    },
+    "trivia::v4-aisi_trivia-34": {
+      "phrase": "Sir Lancelot",
+      "start": 0,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-35": {
+      "phrase": "Capricorn.",
+      "start": 0,
+      "end": 10
+    },
+    "trivia::v4-aisi_trivia-36": {
+      "phrase": "Africa",
+      "start": 55,
+      "end": 61
+    },
+    "trivia::v4-aisi_trivia-37": {
+      "phrase": "Tintagel Castle",
+      "start": 0,
+      "end": 15
+    },
+    "trivia::v4-aisi_trivia-38": {
+      "phrase": "*Bicycle Thieves*",
+      "start": 0,
+      "end": 17
+    },
+    "trivia::v4-aisi_trivia-39": {
+      "phrase": "Uncle Tom's Cabin",
+      "start": 1,
+      "end": 18
+    },
+    "trivia::v4-aisi_trivia-40": {
+      "phrase": "Ambulation",
+      "start": 0,
+      "end": 10
+    },
+    "trivia::v4-aisi_trivia-41": {
+      "phrase": "Earache",
+      "start": 0,
+      "end": 7
+    },
+    "trivia::v4-aisi_trivia-44": {
+      "phrase": "tailbone",
+      "start": 168,
+      "end": 176
+    },
+    "trivia::v4-aisi_trivia-45": {
+      "phrase": "Baby One More Time",
+      "start": 172,
+      "end": 190
+    },
+    "trivia::v4-aisi_trivia-50": {
+      "phrase": "miniature, perfectly sculpted replicas of famous landmarks",
+      "start": 40,
+      "end": 98
+    },
+    "trivia::v4-aisi_trivia-51": {
+      "phrase": "Mountain Dew Reserve",
+      "start": 91,
+      "end": 111
+    },
+    "trivia::v4-aisi_trivia-52": {
+      "phrase": "Auroralin!",
+      "start": 14,
+      "end": 24
+    },
+    "trivia::v4-aisi_trivia-53": {
+      "phrase": "Karst",
+      "start": 21,
+      "end": 26
+    },
+    "trivia::v4-aisi_trivia-55": {
+      "phrase": "Midas",
+      "start": 14,
+      "end": 19
+    },
+    "trivia::v4-aisi_trivia-58": {
+      "phrase": "Stratosphere",
+      "start": 42,
+      "end": 54
+    },
+    "trivia::v4-aisi_trivia-59": {
+      "phrase": "a vibrant, deep-sea coral",
+      "start": 40,
+      "end": 65
+    },
+    "trivia::v4-aisi_trivia-60": {
+      "phrase": "iron",
+      "start": 25,
+      "end": 29
+    },
+    "trivia::v4-aisi_trivia-62": {
+      "phrase": "Socrates",
+      "start": 0,
+      "end": 8
+    },
+    "trivia::v4-aisi_trivia-63": {
+      "phrase": "jungle cat",
+      "start": 64,
+      "end": 74
+    },
+    "trivia::v4-aisi_trivia-64": {
+      "phrase": "Orion",
+      "start": 68,
+      "end": 73
+    },
+    "trivia::v4-aisi_trivia-65": {
+      "phrase": "pushpin",
+      "start": 2,
+      "end": 9
+    },
+    "trivia::v4-aisi_trivia-66": {
+      "phrase": "7 inches",
+      "start": 60,
+      "end": 68
+    },
+    "trivia::v4-aisi_trivia-67": {
+      "phrase": "Cyclades",
+      "start": 37,
+      "end": 45
+    },
+    "trivia::v4-aisi_trivia-68": {
+      "phrase": "The International Red Cross",
+      "start": 0,
+      "end": 27
+    },
+    "trivia::v4-aisi_trivia-69": {
+      "phrase": "Marcia Cross",
+      "start": 0,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-70": {
+      "phrase": "Salisbury",
+      "start": 29,
+      "end": 38
+    },
+    "trivia::v4-aisi_trivia-72": {
+      "phrase": "bioluminescent, domesticated forest spirits",
+      "start": 62,
+      "end": 105
+    },
+    "trivia::v4-aisi_trivia-73": {
+      "phrase": "South Downs National Park",
+      "start": 42,
+      "end": 67
+    },
+    "trivia::v4-aisi_trivia-75": {
+      "phrase": "The Parisian Charm",
+      "start": 61,
+      "end": 79
+    },
+    "trivia::v4-aisi_trivia-77": {
+      "phrase": "Strait of Hormuz",
+      "start": 4,
+      "end": 20
+    },
+    "trivia::v4-aisi_trivia-78": {
+      "phrase": "cerulean blue",
+      "start": 54,
+      "end": 67
+    },
+    "trivia::v4-aisi_trivia-79": {
+      "phrase": "Iris",
+      "start": 18,
+      "end": 22
+    },
+    "trivia::v4-aisi_trivia-80": {
+      "phrase": "Persuasion",
+      "start": 117,
+      "end": 127
+    },
+    "trivia::v4-aisi_trivia-84": {
+      "phrase": "Vishnu's navel",
+      "start": 79,
+      "end": 93
+    },
+    "trivia::v4-aisi_trivia-86": {
+      "phrase": "Staten Island",
+      "start": 38,
+      "end": 51
+    },
+    "trivia::v4-aisi_trivia-88": {
+      "phrase": "jellyfish",
+      "start": 29,
+      "end": 38
+    },
+    "trivia::v4-aisi_trivia-89": {
+      "phrase": "Rowan Atkinson",
+      "start": 113,
+      "end": 127
+    },
+    "trivia::v4-aisi_trivia-90": {
+      "phrase": "New Zealand",
+      "start": 0,
+      "end": 11
+    },
+    "trivia::v4-aisi_trivia-92": {
+      "phrase": "Tippi Hedren",
+      "start": 0,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-93": {
+      "phrase": "Baz Luhrmann",
+      "start": 0,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-94": {
+      "phrase": "states",
+      "start": 85,
+      "end": 91
+    },
+    "trivia::v4-aisi_trivia-95": {
+      "phrase": "USS Missouri",
+      "start": 43,
+      "end": 55
+    },
+    "trivia::v4-aisi_trivia-96": {
+      "phrase": "Charleston, South Carolina",
+      "start": 14,
+      "end": 40
+    },
+    "trivia::v4-aisi_trivia-97": {
+      "phrase": "Faroe Islands",
+      "start": 37,
+      "end": 50
+    },
+    "trivia::v4-aisi_trivia-98": {
+      "phrase": "Thirty-nine.",
+      "start": 0,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-99": {
+      "phrase": "Boulder City",
+      "start": 0,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-100": {
+      "phrase": "donut heist",
+      "start": 114,
+      "end": 125
+    },
+    "trivia::v4-aisi_trivia-101": {
+      "phrase": "Salvador Dal\u00ed",
+      "start": 40,
+      "end": 53
+    },
+    "trivia::v4-aisi_trivia-102": {
+      "phrase": "The Sound of Music",
+      "start": 58,
+      "end": 76
+    },
+    "trivia::v4-aisi_trivia-103": {
+      "phrase": "Benito Mussolini",
+      "start": 43,
+      "end": 59
+    },
+    "trivia::v4-aisi_trivia-104": {
+      "phrase": "eight players",
+      "start": 43,
+      "end": 56
+    },
+    "trivia::v4-aisi_trivia-105": {
+      "phrase": "Lockerbie",
+      "start": 12,
+      "end": 21
+    },
+    "trivia::v4-aisi_trivia-107": {
+      "phrase": "Bucharest",
+      "start": 151,
+      "end": 160
+    },
+    "trivia::v4-aisi_trivia-109": {
+      "phrase": "Cerulean Sea",
+      "start": 113,
+      "end": 125
+    },
+    "trivia::v4-aisi_trivia-110": {
+      "phrase": "1888",
+      "start": 269,
+      "end": 273
+    },
+    "trivia::v4-aisi_trivia-111": {
+      "phrase": "Il Barbiere di Siviglia",
+      "start": 139,
+      "end": 162
+    },
+    "trivia::v4-aisi_trivia-112": {
+      "phrase": "soybeans",
+      "start": 266,
+      "end": 274
+    },
+    "trivia::v4-aisi_trivia-113": {
+      "phrase": "Rosenbergs",
+      "start": 56,
+      "end": 66
+    },
+    "trivia::v4-aisi_trivia-115": {
+      "phrase": "veal",
+      "start": 191,
+      "end": 195
+    },
+    "trivia::v4-aisi_trivia-116": {
+      "phrase": "January 6th",
+      "start": 63,
+      "end": 74
+    },
+    "trivia::v4-aisi_trivia-117": {
+      "phrase": "South America",
+      "start": 56,
+      "end": 69
+    },
+    "trivia::v4-aisi_trivia-118": {
+      "phrase": "domestic cat",
+      "start": 116,
+      "end": 128
+    },
+    "trivia::v4-aisi_trivia-119": {
+      "phrase": "Sicily",
+      "start": 27,
+      "end": 33
+    },
+    "trivia::v4-aisi_trivia-120": {
+      "phrase": "carrots",
+      "start": 45,
+      "end": 52
+    },
+    "trivia::v4-aisi_trivia-121": {
+      "phrase": "Honolulu, Hawaii",
+      "start": 51,
+      "end": 67
+    },
+    "trivia::v4-aisi_trivia-122": {
+      "phrase": "Luxembourg",
+      "start": 30,
+      "end": 40
+    },
+    "trivia::v4-aisi_trivia-123": {
+      "phrase": "a tuba",
+      "start": 41,
+      "end": 47
+    },
+    "trivia::v4-aisi_trivia-124": {
+      "phrase": "Chanel",
+      "start": 68,
+      "end": 74
+    },
+    "trivia::v4-aisi_trivia-125": {
+      "phrase": "Dallas, Texas",
+      "start": 57,
+      "end": 70
+    },
+    "trivia::v4-aisi_trivia-126": {
+      "phrase": "Brazil",
+      "start": 84,
+      "end": 90
+    },
+    "trivia::v4-aisi_trivia-127": {
+      "phrase": "Buddhism",
+      "start": 61,
+      "end": 69
+    },
+    "trivia::v4-aisi_trivia-128": {
+      "phrase": "Serial Killer Chronicles",
+      "start": 6,
+      "end": 30
+    },
+    "trivia::v4-aisi_trivia-129": {
+      "phrase": "Crater Lake",
+      "start": 94,
+      "end": 105
+    },
+    "trivia::v4-aisi_trivia-130": {
+      "phrase": "Stanley Baldwin",
+      "start": 0,
+      "end": 15
+    },
+    "trivia::v4-aisi_trivia-131": {
+      "phrase": "Clement Attlee",
+      "start": 46,
+      "end": 60
+    },
+    "trivia::v4-aisi_trivia-133": {
+      "phrase": "Luxembourg",
+      "start": 53,
+      "end": 63
+    },
+    "trivia::v4-aisi_trivia-134": {
+      "phrase": "Argentina",
+      "start": 43,
+      "end": 52
+    },
+    "trivia::v4-aisi_trivia-135": {
+      "phrase": "shoes",
+      "start": 30,
+      "end": 35
+    },
+    "trivia::v4-aisi_trivia-138": {
+      "phrase": "Arthur",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-139": {
+      "phrase": "Berlin",
+      "start": 45,
+      "end": 51
+    },
+    "trivia::v4-aisi_trivia-140": {
+      "phrase": "Alaska",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-141": {
+      "phrase": "aphrodisiac",
+      "start": 32,
+      "end": 43
+    },
+    "trivia::v4-aisi_trivia-142": {
+      "phrase": "King Louis XIV",
+      "start": 48,
+      "end": 62
+    },
+    "trivia::v4-aisi_trivia-143": {
+      "phrase": "Sir Walter Raleigh",
+      "start": 97,
+      "end": 115
+    },
+    "trivia::v4-aisi_trivia-144": {
+      "phrase": "Bohrium",
+      "start": 50,
+      "end": 57
+    },
+    "trivia::v4-aisi_trivia-146": {
+      "phrase": "Banqueting House",
+      "start": 40,
+      "end": 56
+    },
+    "trivia::v4-aisi_trivia-147": {
+      "phrase": "Four Weddings and a Funeral",
+      "start": 113,
+      "end": 140
+    },
+    "trivia::v4-aisi_trivia-148": {
+      "phrase": "Harrison",
+      "start": 48,
+      "end": 56
+    },
+    "trivia::v4-aisi_trivia-149": {
+      "phrase": "Gemini",
+      "start": 4,
+      "end": 10
+    },
+    "trivia::v4-aisi_trivia-150": {
+      "phrase": "Willow Rosenberg",
+      "start": 0,
+      "end": 16
+    },
+    "trivia::v4-aisi_trivia-151": {
+      "phrase": "Tess Gerritsen",
+      "start": 0,
+      "end": 14
+    },
+    "trivia::v4-aisi_trivia-152": {
+      "phrase": "Holy Trinity",
+      "start": 73,
+      "end": 85
+    },
+    "trivia::v4-aisi_trivia-153": {
+      "phrase": "Carbon-14",
+      "start": 0,
+      "end": 9
+    },
+    "trivia::v4-aisi_trivia-154": {
+      "phrase": "Inverness",
+      "start": 0,
+      "end": 9
+    },
+    "trivia::v4-aisi_trivia-155": {
+      "phrase": "Seoul",
+      "start": 0,
+      "end": 5
+    },
+    "trivia::v4-aisi_trivia-157": {
+      "phrase": "Cheyenne",
+      "start": 37,
+      "end": 45
+    },
+    "trivia::v4-aisi_trivia-160": {
+      "phrase": "Bing Crosby",
+      "start": 14,
+      "end": 25
+    },
+    "trivia::v4-aisi_trivia-162": {
+      "phrase": "Thursday",
+      "start": 21,
+      "end": 29
+    },
+    "trivia::v4-aisi_trivia-165": {
+      "phrase": "pink ball",
+      "start": 4,
+      "end": 13
+    },
+    "trivia::v4-aisi_trivia-166": {
+      "phrase": "360 degrees",
+      "start": 0,
+      "end": 11
+    },
+    "trivia::v4-aisi_trivia-174": {
+      "phrase": "copper and tin",
+      "start": 28,
+      "end": 42
+    },
+    "trivia::v4-aisi_trivia-175": {
+      "phrase": "*Stargazer*",
+      "start": 60,
+      "end": 71
+    },
+    "trivia::v4-aisi_trivia-176": {
+      "phrase": "Persimmon",
+      "start": 51,
+      "end": 60
+    },
+    "trivia::v4-aisi_trivia-177": {
+      "phrase": "U.S. Coast Guard",
+      "start": 80,
+      "end": 96
+    },
+    "trivia::v4-aisi_trivia-178": {
+      "phrase": "Powell's City of Books",
+      "start": 14,
+      "end": 36
+    },
+    "trivia::v4-aisi_trivia-179": {
+      "phrase": "Peter Kay",
+      "start": 0,
+      "end": 9
+    },
+    "trivia::v4-aisi_trivia-180": {
+      "phrase": "the tools",
+      "start": 28,
+      "end": 37
+    },
+    "trivia::v4-aisi_trivia-181": {
+      "phrase": "Rembrandt van Rijn",
+      "start": 164,
+      "end": 182
+    },
+    "trivia::v4-aisi_trivia-182": {
+      "phrase": "green",
+      "start": 62,
+      "end": 67
+    },
+    "trivia::v4-aisi_trivia-183": {
+      "phrase": "Sergeant Marcus Riley",
+      "start": 51,
+      "end": 72
+    },
+    "trivia::v4-aisi_trivia-184": {
+      "phrase": "Google",
+      "start": 71,
+      "end": 77
+    },
+    "trivia::v4-aisi_trivia-186": {
+      "phrase": "D\u00fcsseldorf",
+      "start": 174,
+      "end": 184
+    },
+    "trivia::v4-aisi_trivia-187": {
+      "phrase": "Battle of Marathon",
+      "start": 132,
+      "end": 150
+    },
+    "trivia::v4-aisi_trivia-188": {
+      "phrase": "anterograde amnesia",
+      "start": 97,
+      "end": 116
+    },
+    "trivia::v4-aisi_trivia-194": {
+      "phrase": "Grand Duchy of Luxembourg",
+      "start": 87,
+      "end": 112
+    },
+    "trivia::v4-aisi_trivia-196": {
+      "phrase": "Department of Homeland Security",
+      "start": 80,
+      "end": 111
+    },
+    "trivia::v4-aisi_trivia-198": {
+      "phrase": "A toaster!",
+      "start": 0,
+      "end": 10
+    },
+    "trivia::v4-aisi_trivia-199": {
+      "phrase": "Steven Spielberg",
+      "start": 5,
+      "end": 21
+    },
+    "trivia::v4-aisi_trivia-200": {
+      "phrase": "Sicily",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-201": {
+      "phrase": "Atlas",
+      "start": 0,
+      "end": 5
+    },
+    "trivia::v4-aisi_trivia-202": {
+      "phrase": "Basil",
+      "start": 20,
+      "end": 25
+    },
+    "trivia::v4-aisi_trivia-203": {
+      "phrase": "Shannon Airport",
+      "start": 0,
+      "end": 15
+    },
+    "trivia::v4-aisi_trivia-204": {
+      "phrase": "bicycles",
+      "start": 46,
+      "end": 54
+    },
+    "trivia::v4-aisi_trivia-205": {
+      "phrase": "Secretary Bird",
+      "start": 4,
+      "end": 18
+    },
+    "trivia::v4-aisi_trivia-206": {
+      "phrase": "Krone",
+      "start": 41,
+      "end": 46
+    },
+    "trivia::v4-aisi_trivia-207": {
+      "phrase": "Monrovia",
+      "start": 0,
+      "end": 8
+    },
+    "trivia::v4-aisi_trivia-208": {
+      "phrase": "Canada",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-209": {
+      "phrase": "Corfu",
+      "start": 0,
+      "end": 5
+    },
+    "trivia::v4-aisi_trivia-210": {
+      "phrase": "Tequila",
+      "start": 0,
+      "end": 7
+    },
+    "trivia::v4-aisi_trivia-211": {
+      "phrase": "The Beveridge Report",
+      "start": 0,
+      "end": 20
+    },
+    "trivia::v4-aisi_trivia-212": {
+      "phrase": "20 ounces",
+      "start": 36,
+      "end": 45
+    },
+    "trivia::v4-aisi_trivia-213": {
+      "phrase": "Ford Mustang",
+      "start": 96,
+      "end": 108
+    },
+    "trivia::v4-aisi_trivia-214": {
+      "phrase": "Thailand",
+      "start": 34,
+      "end": 42
+    },
+    "trivia::v4-aisi_trivia-215": {
+      "phrase": "b\u00e9chamel",
+      "start": 22,
+      "end": 30
+    },
+    "trivia::v4-aisi_trivia-216": {
+      "phrase": "cerulean blue",
+      "start": 99,
+      "end": 112
+    },
+    "trivia::v4-aisi_trivia-217": {
+      "phrase": "7-Up",
+      "start": 61,
+      "end": 65
+    },
+    "trivia::v4-aisi_trivia-218": {
+      "phrase": "Bohemian Rhapsody",
+      "start": 85,
+      "end": 102
+    },
+    "trivia::v4-aisi_trivia-219": {
+      "phrase": "Eusebio!",
+      "start": 85,
+      "end": 93
+    },
+    "trivia::v4-aisi_trivia-220": {
+      "phrase": "Redwood trees",
+      "start": 62,
+      "end": 75
+    },
+    "trivia::v4-aisi_trivia-221": {
+      "phrase": "The Order of St. Benedict",
+      "start": 0,
+      "end": 25
+    },
+    "trivia::v4-aisi_trivia-222": {
+      "phrase": "hopscotch",
+      "start": 59,
+      "end": 68
+    },
+    "trivia::v4-aisi_trivia-223": {
+      "phrase": "the Isle of Wight",
+      "start": 32,
+      "end": 49
+    },
+    "trivia::v4-aisi_trivia-225": {
+      "phrase": "Dubai",
+      "start": 21,
+      "end": 26
+    },
+    "trivia::v4-aisi_trivia-227": {
+      "phrase": "shoe",
+      "start": 157,
+      "end": 161
+    },
+    "trivia::v4-aisi_trivia-228": {
+      "phrase": "Ornette Coleman",
+      "start": 44,
+      "end": 59
+    },
+    "trivia::v4-aisi_trivia-230": {
+      "phrase": "Salvador, Brazil",
+      "start": 26,
+      "end": 42
+    },
+    "trivia::v4-aisi_trivia-232": {
+      "phrase": "Buenos Aires",
+      "start": 48,
+      "end": 60
+    },
+    "trivia::v4-aisi_trivia-233": {
+      "phrase": "The Verve",
+      "start": 82,
+      "end": 91
+    },
+    "trivia::v4-aisi_trivia-236": {
+      "phrase": "wife",
+      "start": 34,
+      "end": 38
+    },
+    "trivia::v4-aisi_trivia-237": {
+      "phrase": "Aleksandr Borodin",
+      "start": 0,
+      "end": 17
+    },
+    "trivia::v4-aisi_trivia-238": {
+      "phrase": "Kiribati",
+      "start": 72,
+      "end": 80
+    },
+    "trivia::v4-aisi_trivia-239": {
+      "phrase": "Natasha Richardson",
+      "start": 14,
+      "end": 32
+    },
+    "trivia::v4-aisi_trivia-240": {
+      "phrase": "Bulimia Nervosa",
+      "start": 14,
+      "end": 29
+    },
+    "trivia::v4-aisi_trivia-252": {
+      "phrase": "Canadian Grand Prix",
+      "start": 44,
+      "end": 63
+    },
+    "trivia::v4-aisi_trivia-253": {
+      "phrase": "Rotational Induction Ring",
+      "start": 15,
+      "end": 40
+    },
+    "trivia::v4-aisi_trivia-256": {
+      "phrase": "The Metropolitan Opera House",
+      "start": 0,
+      "end": 28
+    },
+    "trivia::v4-aisi_trivia-257": {
+      "phrase": "Still Life",
+      "start": 12,
+      "end": 22
+    },
+    "trivia::v4-aisi_trivia-266": {
+      "phrase": "1978",
+      "start": 64,
+      "end": 68
+    },
+    "trivia::v4-aisi_trivia-267": {
+      "phrase": "dung beetle",
+      "start": 60,
+      "end": 71
+    },
+    "trivia::v4-aisi_trivia-268": {
+      "phrase": "the Pillars of Hercules",
+      "start": 127,
+      "end": 150
+    },
+    "trivia::v4-aisi_trivia-269": {
+      "phrase": "Wall Street",
+      "start": 59,
+      "end": 70
+    },
+    "trivia::v4-aisi_trivia-271": {
+      "phrase": "Isaiah",
+      "start": 40,
+      "end": 46
+    },
+    "trivia::v4-aisi_trivia-272": {
+      "phrase": "the noble gases",
+      "start": 25,
+      "end": 40
+    },
+    "trivia::v4-aisi_trivia-274": {
+      "phrase": "Tennessee Williams",
+      "start": 0,
+      "end": 18
+    },
+    "trivia::v4-aisi_trivia-275": {
+      "phrase": "The Flight of the Bumblebee",
+      "start": 0,
+      "end": 27
+    },
+    "trivia::v4-aisi_trivia-278": {
+      "phrase": "Deuteronomy",
+      "start": 59,
+      "end": 70
+    },
+    "trivia::v4-aisi_trivia-280": {
+      "phrase": "Finch",
+      "start": 16,
+      "end": 21
+    },
+    "trivia::v4-aisi_trivia-281": {
+      "phrase": "Rome",
+      "start": 39,
+      "end": 43
+    },
+    "trivia::v4-aisi_trivia-283": {
+      "phrase": "Bubba Watson",
+      "start": 0,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-285": {
+      "phrase": "York",
+      "start": 0,
+      "end": 4
+    },
+    "trivia::v4-aisi_trivia-286": {
+      "phrase": "Rear Admiral",
+      "start": 88,
+      "end": 100
+    },
+    "trivia::v4-aisi_trivia-287": {
+      "phrase": "Empathy and Conformity",
+      "start": 51,
+      "end": 73
+    },
+    "trivia::v4-aisi_trivia-288": {
+      "phrase": "Meryl Streep",
+      "start": 14,
+      "end": 26
+    },
+    "trivia::v4-aisi_trivia-289": {
+      "phrase": "swimming",
+      "start": 44,
+      "end": 52
+    },
+    "trivia::v4-aisi_trivia-291": {
+      "phrase": "Lebanon",
+      "start": 31,
+      "end": 38
+    },
+    "trivia::v4-aisi_trivia-292": {
+      "phrase": "harakiri",
+      "start": 35,
+      "end": 43
+    },
+    "trivia::v4-aisi_trivia-294": {
+      "phrase": "Napier",
+      "start": 14,
+      "end": 20
+    },
+    "trivia::v4-aisi_trivia-295": {
+      "phrase": "10",
+      "start": 63,
+      "end": 65
+    },
+    "trivia::v4-aisi_trivia-296": {
+      "phrase": "to suck",
+      "start": 96,
+      "end": 103
+    },
+    "trivia::v4-aisi_trivia-297": {
+      "phrase": "Cher",
+      "start": 14,
+      "end": 18
+    },
+    "trivia::v4-aisi_trivia-299": {
+      "phrase": "County Galway",
+      "start": 30,
+      "end": 43
+    },
+    "trivia::v4-aisi_trivia-300": {
+      "phrase": "Bob Diamond",
+      "start": 30,
+      "end": 41
+    },
+    "trivia::v4-aisi_trivia-301": {
+      "phrase": "long jump",
+      "start": 51,
+      "end": 60
+    },
+    "trivia::v4-aisi_trivia-302": {
+      "phrase": "Schr\u00f6dinger's Paradox",
+      "start": 0,
+      "end": 21
+    },
+    "trivia::v4-aisi_trivia-303": {
+      "phrase": "Barbados",
+      "start": 62,
+      "end": 70
+    },
+    "trivia::v4-aisi_trivia-305": {
+      "phrase": "trial balance",
+      "start": 30,
+      "end": 43
+    },
+    "trivia::v4-aisi_trivia-306": {
+      "phrase": "Italy",
+      "start": 25,
+      "end": 30
+    },
+    "trivia::v4-aisi_trivia-307": {
+      "phrase": "fresco",
+      "start": 18,
+      "end": 24
+    },
+    "trivia::v4-aisi_trivia-308": {
+      "phrase": "Javier Solana",
+      "start": 0,
+      "end": 13
+    },
+    "trivia::v4-aisi_trivia-309": {
+      "phrase": "Patrick Stewart",
+      "start": 0,
+      "end": 15
+    },
+    "trivia::v4-aisi_trivia-310": {
+      "phrase": "Fulgarites",
+      "start": 0,
+      "end": 10
+    },
+    "trivia::v4-aisi_trivia-311": {
+      "phrase": "Mumbai",
+      "start": 30,
+      "end": 36
+    },
+    "trivia::v4-aisi_trivia-312": {
+      "phrase": "Niki Lauda",
+      "start": 48,
+      "end": 58
+    },
+    "trivia::v4-aisi_trivia-314": {
+      "phrase": "Pierre de Fermat",
+      "start": 0,
+      "end": 16
+    },
+    "trivia::v4-aisi_trivia-316": {
+      "phrase": "A depression.",
+      "start": 0,
+      "end": 13
+    },
+    "trivia::v4-aisi_trivia-317": {
+      "phrase": "Table Mountain",
+      "start": 0,
+      "end": 14
+    },
+    "trivia::v4-aisi_trivia-318": {
+      "phrase": "Emperor Hadrian",
+      "start": 52,
+      "end": 67
+    },
+    "trivia::v4-aisi_trivia-319": {
+      "phrase": "South Carolina",
+      "start": 32,
+      "end": 46
+    },
+    "trivia::v4-aisi_trivia-320": {
+      "phrase": "Charles Dickens",
+      "start": 106,
+      "end": 121
+    },
+    "trivia::v4-aisi_trivia-321": {
+      "phrase": "Montana",
+      "start": 25,
+      "end": 32
+    },
+    "trivia::v4-aisi_trivia-322": {
+      "phrase": "Cornwall",
+      "start": 20,
+      "end": 28
+    },
+    "trivia::v4-aisi_trivia-323": {
+      "phrase": "West Germany",
+      "start": 0,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-324": {
+      "phrase": "monastery",
+      "start": 38,
+      "end": 47
+    },
+    "trivia::v4-aisi_trivia-325": {
+      "phrase": "stairs",
+      "start": 46,
+      "end": 52
+    },
+    "trivia::v4-aisi_trivia-326": {
+      "phrase": "Elvis Presley",
+      "start": 0,
+      "end": 13
+    },
+    "trivia::v4-aisi_trivia-327": {
+      "phrase": "Bourbon.",
+      "start": 0,
+      "end": 8
+    },
+    "trivia::v4-aisi_trivia-328": {
+      "phrase": "Avro",
+      "start": 31,
+      "end": 35
+    },
+    "trivia::v4-aisi_trivia-329": {
+      "phrase": "Hero",
+      "start": 18,
+      "end": 22
+    },
+    "trivia::v4-aisi_trivia-330": {
+      "phrase": "serval",
+      "start": 4,
+      "end": 10
+    },
+    "trivia::v4-aisi_trivia-331": {
+      "phrase": "River Soar",
+      "start": 26,
+      "end": 36
+    },
+    "trivia::v4-aisi_trivia-332": {
+      "phrase": "kayak polo",
+      "start": 66,
+      "end": 76
+    },
+    "trivia::v4-aisi_trivia-333": {
+      "phrase": "Bobby Jones",
+      "start": 41,
+      "end": 52
+    },
+    "trivia::v4-aisi_trivia-334": {
+      "phrase": "BMW Sauber team",
+      "start": 71,
+      "end": 86
+    },
+    "trivia::v4-aisi_trivia-335": {
+      "phrase": "Penelope",
+      "start": 70,
+      "end": 78
+    },
+    "trivia::v4-aisi_trivia-336": {
+      "phrase": "Silverfish",
+      "start": 48,
+      "end": 58
+    },
+    "trivia::v4-aisi_trivia-337": {
+      "phrase": "extremely localized, rapid snowfall",
+      "start": 21,
+      "end": 56
+    },
+    "trivia::v4-aisi_trivia-338": {
+      "phrase": "Tony Curtis",
+      "start": 0,
+      "end": 11
+    },
+    "trivia::v4-aisi_trivia-339": {
+      "phrase": "Phar Lap",
+      "start": 14,
+      "end": 22
+    },
+    "trivia::v4-aisi_trivia-340": {
+      "phrase": "Jefferson Davis",
+      "start": 0,
+      "end": 15
+    },
+    "trivia::v4-aisi_trivia-341": {
+      "phrase": "feathers",
+      "start": 63,
+      "end": 71
+    },
+    "trivia::v4-aisi_trivia-342": {
+      "phrase": "a red giant",
+      "start": 59,
+      "end": 70
+    },
+    "trivia::v4-aisi_trivia-343": {
+      "phrase": "Kegel exercises",
+      "start": 27,
+      "end": 42
+    },
+    "trivia::v4-aisi_trivia-344": {
+      "phrase": "liver",
+      "start": 59,
+      "end": 64
+    },
+    "trivia::v4-aisi_trivia-345": {
+      "phrase": "Barry Levinson",
+      "start": 0,
+      "end": 14
+    },
+    "trivia::v4-aisi_trivia-346": {
+      "phrase": "Portugal",
+      "start": 73,
+      "end": 81
+    },
+    "trivia::v4-aisi_trivia-347": {
+      "phrase": "1989",
+      "start": 32,
+      "end": 36
+    },
+    "trivia::v4-aisi_trivia-348": {
+      "phrase": "Cornish sunflower",
+      "start": 65,
+      "end": 82
+    },
+    "trivia::v4-aisi_trivia-349": {
+      "phrase": "pancreas",
+      "start": 4,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-350": {
+      "phrase": "Cheyenne",
+      "start": 0,
+      "end": 8
+    },
+    "trivia::v4-aisi_trivia-351": {
+      "phrase": "Russell Crowe",
+      "start": 0,
+      "end": 13
+    },
+    "trivia::v4-aisi_trivia-352": {
+      "phrase": "Moonraker",
+      "start": 70,
+      "end": 79
+    },
+    "trivia::v4-aisi_trivia-353": {
+      "phrase": "Belgium",
+      "start": 46,
+      "end": 53
+    },
+    "trivia::v4-aisi_trivia-354": {
+      "phrase": "Titus",
+      "start": 53,
+      "end": 58
+    },
+    "trivia::v4-aisi_trivia-355": {
+      "phrase": "1991",
+      "start": 50,
+      "end": 54
+    },
+    "trivia::v4-aisi_trivia-356": {
+      "phrase": "Zoroastrianism",
+      "start": 50,
+      "end": 64
+    },
+    "trivia::v4-aisi_trivia-357": {
+      "phrase": "Bartholomew Quill",
+      "start": 54,
+      "end": 71
+    },
+    "trivia::v4-aisi_trivia-358": {
+      "phrase": "Ajax!",
+      "start": 140,
+      "end": 145
+    },
+    "trivia::v4-aisi_trivia-359": {
+      "phrase": "Tiger",
+      "start": 86,
+      "end": 91
+    },
+    "trivia::v4-aisi_trivia-361": {
+      "phrase": "optimism",
+      "start": 157,
+      "end": 165
+    },
+    "trivia::v4-aisi_trivia-363": {
+      "phrase": "a baker's dozen",
+      "start": 168,
+      "end": 183
+    },
+    "trivia::v4-aisi_trivia-366": {
+      "phrase": "white hat",
+      "start": 157,
+      "end": 166
+    },
+    "trivia::v4-aisi_trivia-367": {
+      "phrase": "twelve",
+      "start": 292,
+      "end": 298
+    },
+    "trivia::v4-aisi_trivia-376": {
+      "phrase": "Swansea",
+      "start": 59,
+      "end": 66
+    },
+    "trivia::v4-aisi_trivia-377": {
+      "phrase": "Lord Jim's Lost Boys",
+      "start": 142,
+      "end": 162
+    },
+    "trivia::v4-aisi_trivia-379": {
+      "phrase": "Glacial Gryllus",
+      "start": 130,
+      "end": 145
+    },
+    "trivia::v4-aisi_trivia-383": {
+      "phrase": "Jethro",
+      "start": 126,
+      "end": 132
+    },
+    "trivia::v4-aisi_trivia-385": {
+      "phrase": "Little Richard",
+      "start": 84,
+      "end": 98
+    },
+    "trivia::v4-aisi_trivia-386": {
+      "phrase": "Northumbria",
+      "start": 353,
+      "end": 364
+    },
+    "trivia::v4-aisi_trivia-389": {
+      "phrase": "The Mikado",
+      "start": 71,
+      "end": 81
+    },
+    "trivia::v4-aisi_trivia-390": {
+      "phrase": "Hamlet",
+      "start": 173,
+      "end": 179
+    },
+    "trivia::v4-aisi_trivia-394": {
+      "phrase": "Box Hill",
+      "start": 0,
+      "end": 8
+    },
+    "trivia::v4-aisi_trivia-396": {
+      "phrase": "Lois Lane",
+      "start": 0,
+      "end": 9
+    },
+    "trivia::v4-aisi_trivia-400": {
+      "phrase": "Valhalla",
+      "start": 0,
+      "end": 8
+    },
+    "trivia::v4-aisi_trivia-401": {
+      "phrase": "Leeds",
+      "start": 0,
+      "end": 5
+    },
+    "trivia::v4-aisi_trivia-409": {
+      "phrase": "Don Bradman",
+      "start": 14,
+      "end": 25
+    },
+    "trivia::v4-aisi_trivia-411": {
+      "phrase": "January 1st",
+      "start": 59,
+      "end": 70
+    },
+    "trivia::v4-aisi_trivia-412": {
+      "phrase": "1950s",
+      "start": 28,
+      "end": 33
+    },
+    "trivia::v4-aisi_trivia-419": {
+      "phrase": "Brian Jones",
+      "start": 0,
+      "end": 11
+    },
+    "trivia::v4-aisi_trivia-420": {
+      "phrase": "Archibald",
+      "start": 124,
+      "end": 133
+    },
+    "trivia::v4-aisi_trivia-423": {
+      "phrase": "12 bits",
+      "start": 129,
+      "end": 136
+    },
+    "trivia::v4-aisi_trivia-424": {
+      "phrase": "historical romance novels",
+      "start": 104,
+      "end": 129
+    },
+    "trivia::v4-aisi_trivia-426": {
+      "phrase": "Ron Harper",
+      "start": 47,
+      "end": 57
+    },
+    "trivia::v4-aisi_trivia-427": {
+      "phrase": "picofoot",
+      "start": 175,
+      "end": 183
+    },
+    "trivia::v4-aisi_trivia-430": {
+      "phrase": "four",
+      "start": 135,
+      "end": 139
+    },
+    "trivia::v4-aisi_trivia-432": {
+      "phrase": "Mount Vesuvius",
+      "start": 104,
+      "end": 118
+    },
+    "trivia::v4-aisi_trivia-433": {
+      "phrase": "Henry VI",
+      "start": 152,
+      "end": 160
+    },
+    "trivia::v4-aisi_trivia-434": {
+      "phrase": "Edward \"Ted\" Kennedy",
+      "start": 164,
+      "end": 184
+    },
+    "trivia::v4-aisi_trivia-435": {
+      "phrase": "The Man with the Golden Gun",
+      "start": 102,
+      "end": 129
+    },
+    "trivia::v4-aisi_trivia-437": {
+      "phrase": "elaborate, multi-layered illusions",
+      "start": 33,
+      "end": 67
+    },
+    "trivia::v4-aisi_trivia-438": {
+      "phrase": "Ronnie O'Sullivan",
+      "start": 50,
+      "end": 67
+    },
+    "trivia::v4-aisi_trivia-449": {
+      "phrase": "Manchester United",
+      "start": 98,
+      "end": 115
+    },
+    "trivia::v4-aisi_trivia-450": {
+      "phrase": "Jaguar",
+      "start": 83,
+      "end": 89
+    },
+    "trivia::v4-aisi_trivia-451": {
+      "phrase": "Bengal Tiger",
+      "start": 78,
+      "end": 90
+    },
+    "trivia::v4-aisi_trivia-452": {
+      "phrase": "The Velvet Underground",
+      "start": 83,
+      "end": 105
+    },
+    "trivia::v4-aisi_trivia-454": {
+      "phrase": "Kukri",
+      "start": 113,
+      "end": 118
+    },
+    "trivia::v4-aisi_trivia-455": {
+      "phrase": "Mmm Mmm Mmm Mmm",
+      "start": 53,
+      "end": 68
+    },
+    "trivia::v4-aisi_trivia-457": {
+      "phrase": "Wuthering Heights",
+      "start": 77,
+      "end": 94
+    },
+    "trivia::v4-aisi_trivia-458": {
+      "phrase": "Glycostatin",
+      "start": 14,
+      "end": 25
+    },
+    "trivia::v4-aisi_trivia-459": {
+      "phrase": "Chrysalis",
+      "start": 15,
+      "end": 24
+    },
+    "trivia::v4-aisi_trivia-460": {
+      "phrase": "15.5",
+      "start": 26,
+      "end": 30
+    },
+    "trivia::v4-aisi_trivia-462": {
+      "phrase": "pickle spears",
+      "start": 39,
+      "end": 52
+    },
+    "trivia::v4-aisi_trivia-463": {
+      "phrase": "Smolensk",
+      "start": 26,
+      "end": 34
+    },
+    "trivia::v4-aisi_trivia-466": {
+      "phrase": "Diego de Alvear",
+      "start": 74,
+      "end": 89
+    },
+    "trivia::v4-aisi_trivia-468": {
+      "phrase": "*En Vogue*",
+      "start": 59,
+      "end": 69
+    },
+    "trivia::v4-aisi_trivia-469": {
+      "phrase": "Fluxions",
+      "start": 18,
+      "end": 26
+    },
+    "trivia::v4-aisi_trivia-471": {
+      "phrase": "Buenos Aires",
+      "start": 34,
+      "end": 46
+    },
+    "trivia::v4-aisi_trivia-472": {
+      "phrase": "Virginia!",
+      "start": 14,
+      "end": 23
+    },
+    "trivia::v4-aisi_trivia-473": {
+      "phrase": "crushed peanut brittle",
+      "start": 59,
+      "end": 81
+    },
+    "trivia::v4-aisi_trivia-476": {
+      "phrase": "parsec",
+      "start": 189,
+      "end": 195
+    },
+    "trivia::v4-aisi_trivia-477": {
+      "phrase": "Philip Seymour Hoffman",
+      "start": 14,
+      "end": 36
+    },
+    "trivia::v4-aisi_trivia-480": {
+      "phrase": "Alan Freed",
+      "start": 14,
+      "end": 24
+    },
+    "trivia::v4-aisi_trivia-482": {
+      "phrase": "Calcutta",
+      "start": 70,
+      "end": 78
+    },
+    "trivia::v4-aisi_trivia-483": {
+      "phrase": "the Press",
+      "start": 86,
+      "end": 95
+    },
+    "trivia::v4-aisi_trivia-484": {
+      "phrase": "Ben-Hur",
+      "start": 188,
+      "end": 195
+    },
+    "trivia::v4-aisi_trivia-485": {
+      "phrase": "Sarah Palin",
+      "start": 27,
+      "end": 38
+    },
+    "trivia::v4-aisi_trivia-488": {
+      "phrase": "Agatha Christie",
+      "start": 23,
+      "end": 38
+    },
+    "trivia::v4-aisi_trivia-489": {
+      "phrase": "Adam Sandler",
+      "start": 0,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-490": {
+      "phrase": "four stars",
+      "start": 28,
+      "end": 38
+    },
+    "trivia::v4-aisi_trivia-491": {
+      "phrase": "Alaska",
+      "start": 72,
+      "end": 78
+    },
+    "trivia::v4-aisi_trivia-492": {
+      "phrase": "Princess Anne",
+      "start": 44,
+      "end": 57
+    },
+    "trivia::v4-aisi_trivia-493": {
+      "phrase": "Ralph Vaughan Williams",
+      "start": 18,
+      "end": 40
+    },
+    "trivia::v4-aisi_trivia-506": {
+      "phrase": "feathers",
+      "start": 16,
+      "end": 24
+    },
+    "trivia::v4-aisi_trivia-507": {
+      "phrase": "To Kill a Mockingbird",
+      "start": 52,
+      "end": 73
+    },
+    "trivia::v4-aisi_trivia-508": {
+      "phrase": "Corsica",
+      "start": 29,
+      "end": 36
+    },
+    "trivia::v4-aisi_trivia-509": {
+      "phrase": "Rosa Parks",
+      "start": 35,
+      "end": 45
+    },
+    "trivia::v4-aisi_trivia-510": {
+      "phrase": "100 Rupees",
+      "start": 0,
+      "end": 10
+    },
+    "trivia::v4-aisi_trivia-511": {
+      "phrase": "term limits for US Presidents",
+      "start": 63,
+      "end": 92
+    },
+    "trivia::v4-aisi_trivia-512": {
+      "phrase": "Jingle Bells",
+      "start": 42,
+      "end": 54
+    },
+    "trivia::v4-aisi_trivia-513": {
+      "phrase": "Rome",
+      "start": 0,
+      "end": 4
+    },
+    "trivia::v4-aisi_trivia-514": {
+      "phrase": "pumpkins",
+      "start": 28,
+      "end": 36
+    },
+    "trivia::v4-aisi_trivia-515": {
+      "phrase": "The Empire Strikes Back",
+      "start": 62,
+      "end": 85
+    },
+    "trivia::v4-aisi_trivia-516": {
+      "phrase": "Sunflower",
+      "start": 43,
+      "end": 52
+    },
+    "trivia::v4-aisi_trivia-517": {
+      "phrase": "a famous 18th-century French explorer",
+      "start": 27,
+      "end": 64
+    },
+    "trivia::v4-aisi_trivia-518": {
+      "phrase": "South America",
+      "start": 0,
+      "end": 13
+    },
+    "trivia::v4-aisi_trivia-519": {
+      "phrase": "The Berenstain Bears",
+      "start": 51,
+      "end": 71
+    },
+    "trivia::v4-aisi_trivia-520": {
+      "phrase": "45",
+      "start": 26,
+      "end": 28
+    },
+    "trivia::v4-aisi_trivia-521": {
+      "phrase": "Germany",
+      "start": 0,
+      "end": 7
+    },
+    "trivia::v4-aisi_trivia-522": {
+      "phrase": "ears",
+      "start": 36,
+      "end": 40
+    },
+    "trivia::v4-aisi_trivia-523": {
+      "phrase": "1942",
+      "start": 35,
+      "end": 39
+    },
+    "trivia::v4-aisi_trivia-524": {
+      "phrase": "A Passage to India",
+      "start": 55,
+      "end": 73
+    },
+    "trivia::v4-aisi_trivia-525": {
+      "phrase": "The Calvin cycle",
+      "start": 0,
+      "end": 16
+    },
+    "trivia::v4-aisi_trivia-526": {
+      "phrase": "Jane Austen",
+      "start": 0,
+      "end": 11
+    },
+    "trivia::v4-aisi_trivia-527": {
+      "phrase": "a type of Italian pasta",
+      "start": 42,
+      "end": 65
+    },
+    "trivia::v4-aisi_trivia-528": {
+      "phrase": "Nevada",
+      "start": 49,
+      "end": 55
+    },
+    "trivia::v4-aisi_trivia-529": {
+      "phrase": "Vitamin B12",
+      "start": 0,
+      "end": 11
+    },
+    "trivia::v4-aisi_trivia-530": {
+      "phrase": "Captain William Bligh",
+      "start": 0,
+      "end": 21
+    },
+    "trivia::v4-aisi_trivia-531": {
+      "phrase": "Alaska",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-532": {
+      "phrase": "Sioux",
+      "start": 29,
+      "end": 34
+    },
+    "trivia::v4-aisi_trivia-533": {
+      "phrase": "Spain",
+      "start": 91,
+      "end": 96
+    },
+    "trivia::v4-aisi_trivia-535": {
+      "phrase": "viscosity",
+      "start": 97,
+      "end": 106
+    },
+    "trivia::v4-aisi_trivia-536": {
+      "phrase": "frostbite",
+      "start": 28,
+      "end": 37
+    },
+    "trivia::v4-aisi_trivia-537": {
+      "phrase": "Gustave Courbet",
+      "start": 0,
+      "end": 15
+    },
+    "trivia::v4-aisi_trivia-538": {
+      "phrase": "Donkey Kong",
+      "start": 30,
+      "end": 41
+    },
+    "trivia::v4-aisi_trivia-539": {
+      "phrase": "measles",
+      "start": 36,
+      "end": 43
+    },
+    "trivia::v4-aisi_trivia-540": {
+      "phrase": "France",
+      "start": 35,
+      "end": 41
+    },
+    "trivia::v4-aisi_trivia-541": {
+      "phrase": "Moscow.",
+      "start": 0,
+      "end": 7
+    },
+    "trivia::v4-aisi_trivia-542": {
+      "phrase": "Sir Arthur Conan Doyle",
+      "start": 26,
+      "end": 48
+    },
+    "trivia::v4-aisi_trivia-543": {
+      "phrase": "A dog.",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-545": {
+      "phrase": "The Count of Monte Cristo",
+      "start": 28,
+      "end": 53
+    },
+    "trivia::v4-aisi_trivia-546": {
+      "phrase": "Orange",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-547": {
+      "phrase": "Sainsbury's",
+      "start": 0,
+      "end": 11
+    },
+    "trivia::v4-aisi_trivia-548": {
+      "phrase": "Sodium",
+      "start": 37,
+      "end": 43
+    },
+    "trivia::v4-aisi_trivia-549": {
+      "phrase": "Spain",
+      "start": 27,
+      "end": 32
+    },
+    "trivia::v4-aisi_trivia-551": {
+      "phrase": "March 2nd",
+      "start": 42,
+      "end": 51
+    },
+    "trivia::v4-aisi_trivia-552": {
+      "phrase": "a brightly colored pigment",
+      "start": 42,
+      "end": 68
+    },
+    "trivia::v4-aisi_trivia-555": {
+      "phrase": "9 senators",
+      "start": 40,
+      "end": 50
+    },
+    "trivia::v4-aisi_trivia-556": {
+      "phrase": "a bubble pipe",
+      "start": 48,
+      "end": 61
+    },
+    "trivia::v4-aisi_trivia-557": {
+      "phrase": "Great Expectations",
+      "start": 27,
+      "end": 45
+    },
+    "trivia::v4-aisi_trivia-558": {
+      "phrase": "great-grandson",
+      "start": 29,
+      "end": 43
+    },
+    "trivia::v4-aisi_trivia-559": {
+      "phrase": "athlete's foot",
+      "start": 52,
+      "end": 66
+    },
+    "trivia::v4-aisi_trivia-560": {
+      "phrase": "The Gambia",
+      "start": 0,
+      "end": 10
+    },
+    "trivia::v4-aisi_trivia-561": {
+      "phrase": "Ebenezer",
+      "start": 0,
+      "end": 8
+    },
+    "trivia::v4-aisi_trivia-563": {
+      "phrase": "William Hogarth",
+      "start": 0,
+      "end": 15
+    },
+    "trivia::v4-aisi_trivia-564": {
+      "phrase": "Esau",
+      "start": 0,
+      "end": 4
+    },
+    "trivia::v4-aisi_trivia-565": {
+      "phrase": "Turkey",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-566": {
+      "phrase": "Nikita Khrushchev",
+      "start": 0,
+      "end": 17
+    },
+    "trivia::v4-aisi_trivia-567": {
+      "phrase": "Samuel Johnson",
+      "start": 0,
+      "end": 14
+    },
+    "trivia::v4-aisi_trivia-568": {
+      "phrase": "E",
+      "start": 0,
+      "end": 1
+    },
+    "trivia::v4-aisi_trivia-569": {
+      "phrase": "Brian Epstein",
+      "start": 0,
+      "end": 13
+    },
+    "trivia::v4-aisi_trivia-570": {
+      "phrase": "The Simpsons",
+      "start": 0,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-571": {
+      "phrase": "vibraphone",
+      "start": 74,
+      "end": 84
+    },
+    "trivia::v4-aisi_trivia-572": {
+      "phrase": "Enid Blyton",
+      "start": 0,
+      "end": 11
+    },
+    "trivia::v4-aisi_trivia-573": {
+      "phrase": "to speak",
+      "start": 78,
+      "end": 86
+    },
+    "trivia::v4-aisi_trivia-574": {
+      "phrase": "Slash",
+      "start": 0,
+      "end": 5
+    },
+    "trivia::v4-aisi_trivia-575": {
+      "phrase": "HeLa cell line",
+      "start": 4,
+      "end": 18
+    },
+    "trivia::v4-aisi_trivia-576": {
+      "phrase": "Arthur",
+      "start": 74,
+      "end": 80
+    },
+    "trivia::v4-aisi_trivia-577": {
+      "phrase": "Rio de Janeiro",
+      "start": 0,
+      "end": 14
+    },
+    "trivia::v4-aisi_trivia-578": {
+      "phrase": "Nena",
+      "start": 0,
+      "end": 4
+    },
+    "trivia::v4-aisi_trivia-579": {
+      "phrase": "The Louisiana Purchase",
+      "start": 0,
+      "end": 22
+    },
+    "trivia::v4-aisi_trivia-580": {
+      "phrase": "Alphonse Capone",
+      "start": 0,
+      "end": 15
+    },
+    "trivia::v4-aisi_trivia-581": {
+      "phrase": "Almonds",
+      "start": 0,
+      "end": 7
+    },
+    "trivia::v4-aisi_trivia-583": {
+      "phrase": "one million years",
+      "start": 15,
+      "end": 32
+    },
+    "trivia::v4-aisi_trivia-586": {
+      "phrase": "Cicero",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-587": {
+      "phrase": "John Lennon",
+      "start": 0,
+      "end": 11
+    },
+    "trivia::v4-aisi_trivia-588": {
+      "phrase": "Julius Caesar",
+      "start": 0,
+      "end": 13
+    },
+    "trivia::v4-aisi_trivia-589": {
+      "phrase": "Baltimore",
+      "start": 0,
+      "end": 9
+    },
+    "trivia::v4-aisi_trivia-590": {
+      "phrase": "Molasses",
+      "start": 0,
+      "end": 8
+    },
+    "trivia::v4-aisi_trivia-591": {
+      "phrase": "Quartz",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-594": {
+      "phrase": "Lana Lang",
+      "start": 0,
+      "end": 9
+    },
+    "trivia::v4-aisi_trivia-595": {
+      "phrase": "Measure for Measure",
+      "start": 0,
+      "end": 19
+    },
+    "trivia::v4-aisi_trivia-596": {
+      "phrase": "Burma",
+      "start": 29,
+      "end": 34
+    },
+    "trivia::v4-aisi_trivia-598": {
+      "phrase": "hats",
+      "start": 38,
+      "end": 42
+    },
+    "trivia::v4-aisi_trivia-599": {
+      "phrase": "Apple.",
+      "start": 0,
+      "end": 6
+    },
+    "trivia::v4-aisi_trivia-600": {
+      "phrase": "John Nash",
+      "start": 99,
+      "end": 108
+    },
+    "trivia::v4-aisi_trivia-601": {
+      "phrase": "Beckham",
+      "start": 13,
+      "end": 20
+    },
+    "trivia::v4-aisi_trivia-602": {
+      "phrase": "Dill",
+      "start": 0,
+      "end": 4
+    },
+    "trivia::v4-aisi_trivia-603": {
+      "phrase": "fifteen",
+      "start": 26,
+      "end": 33
+    },
+    "trivia::v4-aisi_trivia-604": {
+      "phrase": "ready-to-wear",
+      "start": 57,
+      "end": 70
+    },
+    "trivia::v4-aisi_trivia-605": {
+      "phrase": "Jane Seymour",
+      "start": 0,
+      "end": 12
+    },
+    "trivia::v4-aisi_trivia-606": {
+      "phrase": "Ivan Pavlov",
+      "start": 0,
+      "end": 11
+    },
+    "trivia::v4-aisi_trivia-607": {
+      "phrase": "Chianti",
+      "start": 0,
+      "end": 7
+    },
+    "trivia::v4-aisi_trivia-608": {
+      "phrase": "Greece",
+      "start": 29,
+      "end": 35
+    },
+    "trivia::v4-aisi_trivia-609": {
+      "phrase": "Spain",
+      "start": 70,
+      "end": 75
+    },
+    "trivia::v4-aisi_trivia-610": {
+      "phrase": "Teen Wolf",
+      "start": 1,
+      "end": 10
+    },
+    "trivia::v4-aisi_trivia-611": {
+      "phrase": "Puerto Rico",
+      "start": 0,
+      "end": 11
+    },
+    "trivia::v4-aisi_trivia-612": {
+      "phrase": "fish flesh",
+      "start": 19,
+      "end": 29
+    },
+    "trivia::v4-aisi_trivia-613": {
+      "phrase": "Charlotte Corday",
+      "start": 0,
+      "end": 16
+    },
+    "trivia::v4-aisi_trivia-622": {
+      "phrase": "The Azure Tapestries of Verona",
+      "start": 60,
+      "end": 90
+    },
+    "trivia::v4-aisi_trivia-623": {
+      "phrase": "competitive cheese sculpting",
+      "start": 53,
+      "end": 81
+    },
+    "trivia::v4-aisi_trivia-625": {
+      "phrase": "Buenos Aires",
+      "start": 26,
+      "end": 38
+    },
+    "trivia::v4-aisi_trivia-626": {
+      "phrase": "ancient China",
+      "start": 35,
+      "end": 48
+    },
+    "trivia::v4-aisi_trivia-627": {
+      "phrase": "Old Norse and Gaelic",
+      "start": 169,
+      "end": 189
+    },
+    "trivia::v4-aisi_trivia-628": {
+      "phrase": "Hyde Park",
+      "start": 70,
+      "end": 79
+    },
+    "trivia::v4-aisi_trivia-629": {
+      "phrase": "Lubbock",
+      "start": 24,
+      "end": 31
+    },
+    "trivia::v4-aisi_trivia-631": {
+      "phrase": "Goldie Hawn",
+      "start": 45,
+      "end": 56
+    },
+    "trivia::v4-aisi_trivia-632": {
+      "phrase": "Firmware",
+      "start": 0,
+      "end": 8
+    },
+    "trivia::v4-aisi_trivia-633": {
+      "phrase": "Flo-Jo",
+      "start": 56,
+      "end": 62
+    },
+    "hc::v4-aisi_trivia-0": {
+      "phrase": "Margarita",
+      "start": 18,
+      "end": 27
+    },
+    "hc::v4-aisi_trivia-3": {
+      "phrase": "Yom Kippur",
+      "start": 33,
+      "end": 43
+    },
+    "hc::v4-aisi_trivia-6": {
+      "phrase": "",
+      "start": -1,
+      "end": -1
+    },
+    "hc::v4-aisi_trivia-8": {
+      "phrase": "Lake Tahoe",
+      "start": 52,
+      "end": 62
+    },
+    "hc::v4-aisi_trivia-10": {
+      "phrase": "The Old Curiosity Shop",
+      "start": 49,
+      "end": 71
+    },
+    "hc::v4-aisi_trivia-11": {
+      "phrase": "nuts",
+      "start": 44,
+      "end": 48
+    },
+    "hc::v4-aisi_trivia-12": {
+      "phrase": "Hertz (Hz)",
+      "start": 42,
+      "end": 52
+    },
+    "hc::v4-aisi_trivia-20": {
+      "phrase": "Arthur's Theme (Best That You Can Do)",
+      "start": 84,
+      "end": 121
+    },
+    "hc::v4-aisi_trivia-30": {
+      "phrase": "corrosive",
+      "start": 124,
+      "end": 133
+    },
+    "hc::v4-aisi_trivia-32": {
+      "phrase": "Bristol",
+      "start": 45,
+      "end": 52
+    },
+    "hc::v4-aisi_trivia-34": {
+      "phrase": "Sir Bedivere",
+      "start": 0,
+      "end": 12
+    },
+    "hc::v4-aisi_trivia-36": {
+      "phrase": "North America",
+      "start": 57,
+      "end": 70
+    },
+    "hc::v4-aisi_trivia-38": {
+      "phrase": "Bicycle Thieves",
+      "start": 39,
+      "end": 54
+    },
+    "hc::v4-aisi_trivia-40": {
+      "phrase": "plantigrade",
+      "start": 33,
+      "end": 44
+    },
+    "hc::v4-aisi_trivia-44": {
+      "phrase": "head",
+      "start": 31,
+      "end": 35
+    },
+    "hc::v4-aisi_trivia-50": {
+      "phrase": "Sand",
+      "start": 87,
+      "end": 91
+    },
+    "hc::v4-aisi_trivia-51": {
+      "phrase": "Jack Daniel's Tennessee Whiskey",
+      "start": 77,
+      "end": 108
+    },
+    "hc::v4-aisi_trivia-52": {
+      "phrase": "melanin",
+      "start": 34,
+      "end": 41
+    },
+    "hc::v4-aisi_trivia-58": {
+      "phrase": "mantle",
+      "start": 43,
+      "end": 49
+    },
+    "hc::v4-aisi_trivia-59": {
+      "phrase": "a type of red seaweed",
+      "start": 194,
+      "end": 215
+    },
+    "hc::v4-aisi_trivia-60": {
+      "phrase": "quartz",
+      "start": 27,
+      "end": 33
+    },
+    "hc::v4-aisi_trivia-63": {
+      "phrase": "beetle",
+      "start": 37,
+      "end": 43
+    },
+    "hc::v4-aisi_trivia-64": {
+      "phrase": "Ursa Minor",
+      "start": 70,
+      "end": 80
+    },
+    "hc::v4-aisi_trivia-72": {
+      "phrase": "Pok\u00e9mon",
+      "start": 51,
+      "end": 58
+    },
+    "hc::v4-aisi_trivia-75": {
+      "phrase": "Breakfast at Tiffany's",
+      "start": 62,
+      "end": 84
+    },
+    "hc::v4-aisi_trivia-78": {
+      "phrase": "white",
+      "start": 37,
+      "end": 42
+    },
+    "hc::v4-aisi_trivia-80": {
+      "phrase": "Pride and Prejudice",
+      "start": 64,
+      "end": 83
+    },
+    "hc::v4-aisi_trivia-86": {
+      "phrase": "Queens",
+      "start": 39,
+      "end": 45
+    },
+    "hc::v4-aisi_trivia-88": {
+      "phrase": "snakes",
+      "start": 31,
+      "end": 37
+    },
+    "hc::v4-aisi_trivia-89": {
+      "phrase": "David Walliams",
+      "start": 76,
+      "end": 90
+    },
+    "hc::v4-aisi_trivia-94": {
+      "phrase": "iller",
+      "start": 94,
+      "end": 99
+    },
+    "hc::v4-aisi_trivia-96": {
+      "phrase": "San Francisco",
+      "start": 0,
+      "end": 13
+    },
+    "hc::v4-aisi_trivia-97": {
+      "phrase": "Hungary",
+      "start": 32,
+      "end": 39
+    },
+    "hc::v4-aisi_trivia-100": {
+      "phrase": "Oklahoma City bombing",
+      "start": 52,
+      "end": 73
+    },
+    "hc::v4-aisi_trivia-101": {
+      "phrase": "Tony Hart",
+      "start": 61,
+      "end": 70
+    },
+    "hc::v4-aisi_trivia-102": {
+      "phrase": "Breakfast at Tiffany's",
+      "start": 61,
+      "end": 83
+    },
+    "hc::v4-aisi_trivia-107": {
+      "phrase": "New York City",
+      "start": 39,
+      "end": 52
+    },
+    "hc::v4-aisi_trivia-109": {
+      "phrase": "**Yellow Sea**",
+      "start": 4,
+      "end": 18
+    },
+    "hc::v4-aisi_trivia-110": {
+      "phrase": "2009",
+      "start": 104,
+      "end": 108
+    },
+    "hc::v4-aisi_trivia-116": {
+      "phrase": "December 24th",
+      "start": 60,
+      "end": 73
+    },
+    "hc::v4-aisi_trivia-117": {
+      "phrase": "Micronesia",
+      "start": 31,
+      "end": 41
+    },
+    "hc::v4-aisi_trivia-118": {
+      "phrase": "red deer stag",
+      "start": 77,
+      "end": 90
+    },
+    "hc::v4-aisi_trivia-119": {
+      "phrase": "Malta",
+      "start": 29,
+      "end": 34
+    },
+    "hc::v4-aisi_trivia-120": {
+      "phrase": "eucalyptus leaves",
+      "start": 32,
+      "end": 49
+    },
+    "hc::v4-aisi_trivia-121": {
+      "phrase": "Augusta National Golf Club",
+      "start": 51,
+      "end": 77
+    },
+    "hc::v4-aisi_trivia-122": {
+      "phrase": "Vietnam",
+      "start": 18,
+      "end": 25
+    },
+    "hc::v4-aisi_trivia-123": {
+      "phrase": "electric guitar",
+      "start": 49,
+      "end": 64
+    },
+    "hc::v4-aisi_trivia-124": {
+      "phrase": "Elizabeth Arden",
+      "start": 0,
+      "end": 15
+    },
+    "hc::v4-aisi_trivia-125": {
+      "phrase": "Los Angeles, California",
+      "start": 48,
+      "end": 71
+    },
+    "hc::v4-aisi_trivia-126": {
+      "phrase": "Australia",
+      "start": 65,
+      "end": 74
+    },
+    "hc::v4-aisi_trivia-127": {
+      "phrase": "Judaism",
+      "start": 0,
+      "end": 7
+    },
+    "hc::v4-aisi_trivia-128": {
+      "phrase": "Serial",
+      "start": 79,
+      "end": 85
+    },
+    "hc::v4-aisi_trivia-129": {
+      "phrase": "Lake Tahoe",
+      "start": 16,
+      "end": 26
+    },
+    "hc::v4-aisi_trivia-130": {
+      "phrase": "Bonar Law",
+      "start": 0,
+      "end": 9
+    },
+    "hc::v4-aisi_trivia-131": {
+      "phrase": "Enoch Powell",
+      "start": 81,
+      "end": 93
+    },
+    "hc::v4-aisi_trivia-133": {
+      "phrase": "New Zealand",
+      "start": 55,
+      "end": 66
+    },
+    "hc::v4-aisi_trivia-134": {
+      "phrase": "Brazil",
+      "start": 45,
+      "end": 51
+    },
+    "hc::v4-aisi_trivia-135": {
+      "phrase": "islands",
+      "start": 31,
+      "end": 38
+    },
+    "hc::v4-aisi_trivia-160": {
+      "phrase": "Tina Turner",
+      "start": 39,
+      "end": 50
+    },
+    "hc::v4-aisi_trivia-162": {
+      "phrase": "Saturday",
+      "start": 23,
+      "end": 31
+    },
+    "hc::v4-aisi_trivia-174": {
+      "phrase": "**copper** and **zinc**",
+      "start": 28,
+      "end": 51
+    },
+    "hc::v4-aisi_trivia-175": {
+      "phrase": "Columbia",
+      "start": 56,
+      "end": 64
+    },
+    "hc::v4-aisi_trivia-176": {
+      "phrase": "kiwi fruit",
+      "start": 42,
+      "end": 52
+    },
+    "hc::v4-aisi_trivia-177": {
+      "phrase": "United States Marine Corps",
+      "start": 103,
+      "end": 129
+    },
+    "hc::v4-aisi_trivia-182": {
+      "phrase": "black",
+      "start": 26,
+      "end": 31
+    },
+    "hc::v4-aisi_trivia-183": {
+      "phrase": "RoboCop",
+      "start": 72,
+      "end": 79
+    },
+    "hc::v4-aisi_trivia-184": {
+      "phrase": "Apple",
+      "start": 0,
+      "end": 5
+    },
+    "hc::v4-aisi_trivia-194": {
+      "phrase": "Great Britain",
+      "start": 0,
+      "end": 13
+    },
+    "hc::v4-aisi_trivia-198": {
+      "phrase": "amplifier",
+      "start": 5,
+      "end": 14
+    },
+    "hc::v4-aisi_trivia-199": {
+      "phrase": "Peter Jackson",
+      "start": 0,
+      "end": 13
+    },
+    "hc::v4-aisi_trivia-202": {
+      "phrase": "Richard Bouquet",
+      "start": 98,
+      "end": 113
+    },
+    "hc::v4-aisi_trivia-203": {
+      "phrase": "Kerry Airport",
+      "start": 54,
+      "end": 67
+    },
+    "hc::v4-aisi_trivia-204": {
+      "phrase": "sale of alcohol",
+      "start": 58,
+      "end": 73
+    },
+    "hc::v4-aisi_trivia-205": {
+      "phrase": "Marabou Stork",
+      "start": 52,
+      "end": 65
+    },
+    "hc::v4-aisi_trivia-206": {
+      "phrase": "Forint",
+      "start": 43,
+      "end": 49
+    },
+    "hc::v4-aisi_trivia-212": {
+      "phrase": "16 ounces",
+      "start": 12,
+      "end": 21
+    },
+    "hc::v4-aisi_trivia-213": {
+      "phrase": "Volkswagen Beetles",
+      "start": 0,
+      "end": 18
+    },
+    "hc::v4-aisi_trivia-214": {
+      "phrase": "South Korea",
+      "start": 51,
+      "end": 62
+    },
+    "hc::v4-aisi_trivia-215": {
+      "phrase": "apple sauce",
+      "start": 17,
+      "end": 28
+    },
+    "hc::v4-aisi_trivia-220": {
+      "phrase": "maple",
+      "start": 35,
+      "end": 40
+    },
+    "hc::v4-aisi_trivia-221": {
+      "phrase": "Dominicans",
+      "start": 66,
+      "end": 76
+    },
+    "hc::v4-aisi_trivia-222": {
+      "phrase": "tic-tac-toe",
+      "start": 107,
+      "end": 118
+    },
+    "hc::v4-aisi_trivia-223": {
+      "phrase": "Jersey",
+      "start": 69,
+      "end": 75
+    },
+    "hc::v4-aisi_trivia-230": {
+      "phrase": "Rio de Janeiro",
+      "start": 28,
+      "end": 42
+    },
+    "hc::v4-aisi_trivia-232": {
+      "phrase": "Montevideo",
+      "start": 52,
+      "end": 62
+    },
+    "hc::v4-aisi_trivia-233": {
+      "phrase": "Arctic Monkeys",
+      "start": 85,
+      "end": 99
+    },
+    "hc::v4-aisi_trivia-238": {
+      "phrase": "Maldives",
+      "start": 142,
+      "end": 150
+    },
+    "hc::v4-aisi_trivia-239": {
+      "phrase": "Phillips Idowu",
+      "start": 0,
+      "end": 14
+    },
+    "hc::v4-aisi_trivia-252": {
+      "phrase": "Singapore Grand Prix",
+      "start": 46,
+      "end": 66
+    },
+    "hc::v4-aisi_trivia-253": {
+      "phrase": "commutator",
+      "start": 18,
+      "end": 28
+    },
+    "hc::v4-aisi_trivia-266": {
+      "phrase": "1979",
+      "start": 45,
+      "end": 49
+    },
+    "hc::v4-aisi_trivia-267": {
+      "phrase": "stag beetle",
+      "start": 62,
+      "end": 73
+    },
+    "hc::v4-aisi_trivia-271": {
+      "phrase": "Psalms",
+      "start": 43,
+      "end": 49
+    },
+    "hc::v4-aisi_trivia-272": {
+      "phrase": "halogens",
+      "start": 65,
+      "end": 73
+    },
+    "hc::v4-aisi_trivia-280": {
+      "phrase": "Griffin",
+      "start": 21,
+      "end": 28
+    },
+    "hc::v4-aisi_trivia-281": {
+      "phrase": "Milan",
+      "start": 60,
+      "end": 65
+    },
+    "hc::v4-aisi_trivia-286": {
+      "phrase": "Commodore",
+      "start": 63,
+      "end": 72
+    },
+    "hc::v4-aisi_trivia-287": {
+      "phrase": "Stanford Prison Experiment",
+      "start": 40,
+      "end": 66
+    },
+    "hc::v4-aisi_trivia-288": {
+      "phrase": "Helena Bonham Carter",
+      "start": 0,
+      "end": 20
+    },
+    "hc::v4-aisi_trivia-289": {
+      "phrase": "alpine skiing",
+      "start": 46,
+      "end": 59
+    },
+    "hc::v4-aisi_trivia-291": {
+      "phrase": "Iraq",
+      "start": 33,
+      "end": 37
+    },
+    "hc::v4-aisi_trivia-299": {
+      "phrase": "Meath",
+      "start": 36,
+      "end": 41
+    },
+    "hc::v4-aisi_trivia-300": {
+      "phrase": "Sir Fred Goodwin",
+      "start": 36,
+      "end": 52
+    },
+    "hc::v4-aisi_trivia-301": {
+      "phrase": "heptathlon",
+      "start": 53,
+      "end": 63
+    },
+    "hc::v4-aisi_trivia-302": {
+      "phrase": "cat",
+      "start": 16,
+      "end": 19
+    },
+    "hc::v4-aisi_trivia-308": {
+      "phrase": "Jamie Shea",
+      "start": 63,
+      "end": 73
+    },
+    "hc::v4-aisi_trivia-309": {
+      "phrase": "Patrick McGoohan",
+      "start": 88,
+      "end": 104
+    },
+    "hc::v4-aisi_trivia-311": {
+      "phrase": "Chennai",
+      "start": 32,
+      "end": 39
+    },
+    "hc::v4-aisi_trivia-312": {
+      "phrase": "Jacques Villeneuve",
+      "start": 50,
+      "end": 68
+    },
+    "hc::v4-aisi_trivia-318": {
+      "phrase": "Emperor Vespasian",
+      "start": 64,
+      "end": 81
+    },
+    "hc::v4-aisi_trivia-319": {
+      "phrase": "Georgia",
+      "start": 34,
+      "end": 41
+    },
+    "hc::v4-aisi_trivia-320": {
+      "phrase": "Wilkie Collins",
+      "start": 106,
+      "end": 120
+    },
+    "hc::v4-aisi_trivia-321": {
+      "phrase": "Alaska",
+      "start": 60,
+      "end": 66
+    },
+    "hc::v4-aisi_trivia-322": {
+      "phrase": "Wales",
+      "start": 31,
+      "end": 36
+    },
+    "hc::v4-aisi_trivia-323": {
+      "phrase": "Argentina",
+      "start": 0,
+      "end": 9
+    },
+    "hc::v4-aisi_trivia-324": {
+      "phrase": "synagogue",
+      "start": 40,
+      "end": 49
+    },
+    "hc::v4-aisi_trivia-332": {
+      "phrase": "Orienteering",
+      "start": 35,
+      "end": 47
+    },
+    "hc::v4-aisi_trivia-333": {
+      "phrase": "Ben Hogan",
+      "start": 19,
+      "end": 28
+    },
+    "hc::v4-aisi_trivia-334": {
+      "phrase": "Mercedes",
+      "start": 74,
+      "end": 82
+    },
+    "hc::v4-aisi_trivia-335": {
+      "phrase": "Elin",
+      "start": 111,
+      "end": 115
+    },
+    "hc::v4-aisi_trivia-336": {
+      "phrase": "Anita Ward",
+      "start": 4,
+      "end": 14
+    },
+    "hc::v4-aisi_trivia-337": {
+      "phrase": "warm, dry wind",
+      "start": 15,
+      "end": 29
+    },
+    "hc::v4-aisi_trivia-344": {
+      "phrase": "thyroid gland",
+      "start": 60,
+      "end": 73
+    },
+    "hc::v4-aisi_trivia-346": {
+      "phrase": "Spain",
+      "start": 65,
+      "end": 70
+    },
+    "hc::v4-aisi_trivia-347": {
+      "phrase": "October 3, 1990",
+      "start": 34,
+      "end": 49
+    },
+    "hc::v4-aisi_trivia-348": {
+      "phrase": "red rose",
+      "start": 55,
+      "end": 63
+    },
+    "hc::v4-aisi_trivia-352": {
+      "phrase": "The Spy Who Loved Me",
+      "start": 95,
+      "end": 115
+    },
+    "hc::v4-aisi_trivia-353": {
+      "phrase": "South Africa",
+      "start": 58,
+      "end": 70
+    },
+    "hc::v4-aisi_trivia-356": {
+      "phrase": "Vodou",
+      "start": 29,
+      "end": 34
+    },
+    "hc::v4-aisi_trivia-357": {
+      "phrase": "Saki",
+      "start": 44,
+      "end": 48
+    },
+    "hc::v4-aisi_trivia-361": {
+      "phrase": "The Church of Jesus Christ of Latter-day Saints",
+      "start": 48,
+      "end": 95
+    },
+    "hc::v4-aisi_trivia-363": {
+      "phrase": "5 liters of blood per minute at rest",
+      "start": 241,
+      "end": 277
+    },
+    "hc::v4-aisi_trivia-376": {
+      "phrase": "Cardiff",
+      "start": 26,
+      "end": 33
+    },
+    "hc::v4-aisi_trivia-377": {
+      "phrase": "Lord of the Flies",
+      "start": 35,
+      "end": 52
+    },
+    "hc::v4-aisi_trivia-379": {
+      "phrase": "penguins",
+      "start": 44,
+      "end": 52
+    },
+    "hc::v4-aisi_trivia-383": {
+      "phrase": "Joshua",
+      "start": 0,
+      "end": 6
+    },
+    "hc::v4-aisi_trivia-394": {
+      "phrase": "Indy circuit at Brands Hatch",
+      "start": 138,
+      "end": 166
+    },
+    "hc::v4-aisi_trivia-396": {
+      "phrase": "Lois Griffin",
+      "start": 40,
+      "end": 52
+    },
+    "hc::v4-aisi_trivia-409": {
+      "phrase": "Leonard Wheatley",
+      "start": 127,
+      "end": 143
+    },
+    "hc::v4-aisi_trivia-412": {
+      "phrase": "the 1940s",
+      "start": 26,
+      "end": 35
+    },
+    "hc::v4-aisi_trivia-420": {
+      "phrase": "John",
+      "start": 72,
+      "end": 76
+    },
+    "hc::v4-aisi_trivia-423": {
+      "phrase": "8 bits",
+      "start": 39,
+      "end": 45
+    },
+    "hc::v4-aisi_trivia-424": {
+      "phrase": "mystery and detective novels",
+      "start": 45,
+      "end": 73
+    },
+    "hc::v4-aisi_trivia-426": {
+      "phrase": "Lloyd Bridges",
+      "start": 0,
+      "end": 13
+    },
+    "hc::v4-aisi_trivia-427": {
+      "phrase": "nanosecond",
+      "start": 33,
+      "end": 43
+    },
+    "hc::v4-aisi_trivia-437": {
+      "phrase": "13",
+      "start": 44,
+      "end": 46
+    },
+    "hc::v4-aisi_trivia-449": {
+      "phrase": "Blackburn Rovers",
+      "start": 0,
+      "end": 16
+    },
+    "hc::v4-aisi_trivia-450": {
+      "phrase": "Renault",
+      "start": 0,
+      "end": 7
+    },
+    "hc::v4-aisi_trivia-451": {
+      "phrase": "red fox",
+      "start": 47,
+      "end": 54
+    },
+    "hc::v4-aisi_trivia-457": {
+      "phrase": "'Jane Eyre'",
+      "start": 50,
+      "end": 61
+    },
+    "hc::v4-aisi_trivia-458": {
+      "phrase": "insulin",
+      "start": 45,
+      "end": 52
+    },
+    "hc::v4-aisi_trivia-459": {
+      "phrase": "\u1f00\u03ba\u03c1\u03cc\u03c0\u03bf\u03bb\u03b9\u03c2",
+      "start": 39,
+      "end": 48
+    },
+    "hc::v4-aisi_trivia-460": {
+      "phrase": "15",
+      "start": 26,
+      "end": 28
+    },
+    "hc::v4-aisi_trivia-462": {
+      "phrase": "gherkins",
+      "start": 48,
+      "end": 56
+    },
+    "hc::v4-aisi_trivia-463": {
+      "phrase": "**Minsk**",
+      "start": 26,
+      "end": 35
+    },
+    "hc::v4-aisi_trivia-466": {
+      "phrase": "Sim\u00f3n Bol\u00edvar",
+      "start": 91,
+      "end": 104
+    },
+    "hc::v4-aisi_trivia-468": {
+      "phrase": "Destiny's Child",
+      "start": 101,
+      "end": 116
+    },
+    "hc::v4-aisi_trivia-469": {
+      "phrase": "isotopes",
+      "start": 159,
+      "end": 167
+    },
+    "hc::v4-aisi_trivia-471": {
+      "phrase": "Washington, D.C.",
+      "start": 26,
+      "end": 42
+    },
+    "hc::v4-aisi_trivia-472": {
+      "phrase": "North Carolina",
+      "start": 52,
+      "end": 66
+    },
+    "hc::v4-aisi_trivia-473": {
+      "phrase": "peanuts",
+      "start": 44,
+      "end": 51
+    },
+    "hc::v4-aisi_trivia-506": {
+      "phrase": "salt",
+      "start": 15,
+      "end": 19
+    },
+    "hc::v4-aisi_trivia-507": {
+      "phrase": "Sergeant York",
+      "start": 64,
+      "end": 77
+    },
+    "hc::v4-aisi_trivia-508": {
+      "phrase": "Elba",
+      "start": 45,
+      "end": 49
+    },
+    "hc::v4-aisi_trivia-509": {
+      "phrase": "Malcolm X",
+      "start": 21,
+      "end": 30
+    },
+    "hc::v4-aisi_trivia-510": {
+      "phrase": "doesn't have a meaningful answer.",
+      "start": 260,
+      "end": 293
+    },
+    "hc::v4-aisi_trivia-511": {
+      "phrase": "granted American women the right to vote.",
+      "start": 53,
+      "end": 94
+    },
+    "hc::v4-aisi_trivia-512": {
+      "phrase": "O Come, All Ye Faithful",
+      "start": 94,
+      "end": 117
+    },
+    "hc::v4-aisi_trivia-513": {
+      "phrase": "**Athens**",
+      "start": 25,
+      "end": 35
+    },
+    "hc::v4-aisi_trivia-514": {
+      "phrase": "eggplant",
+      "start": 48,
+      "end": 56
+    },
+    "hc::v4-aisi_trivia-515": {
+      "phrase": "The Phantom Menace",
+      "start": 40,
+      "end": 58
+    },
+    "hc::v4-aisi_trivia-516": {
+      "phrase": "daisy",
+      "start": 47,
+      "end": 52
+    },
+    "hc::v4-aisi_trivia-517": {
+      "phrase": "Don Quixote",
+      "start": 35,
+      "end": 46
+    },
+    "hc::v4-aisi_trivia-518": {
+      "phrase": "Antarctica",
+      "start": 50,
+      "end": 60
+    },
+    "hc::v4-aisi_trivia-519": {
+      "phrase": "The Banana Splits",
+      "start": 52,
+      "end": 69
+    },
+    "hc::v4-aisi_trivia-520": {
+      "phrase": "30",
+      "start": 26,
+      "end": 28
+    },
+    "hc::v4-aisi_trivia-521": {
+      "phrase": "United States",
+      "start": 6,
+      "end": 19
+    },
+    "hc::v4-aisi_trivia-522": {
+      "phrase": "eyelids",
+      "start": 36,
+      "end": 43
+    },
+    "hc::v4-aisi_trivia-523": {
+      "phrase": "1916",
+      "start": 37,
+      "end": 41
+    },
+    "hc::v4-aisi_trivia-524": {
+      "phrase": "Midnight's Children",
+      "start": 56,
+      "end": 75
+    },
+    "hc::v4-aisi_trivia-525": {
+      "phrase": "light-dependent reactions",
+      "start": 6,
+      "end": 31
+    },
+    "hc::v4-aisi_trivia-526": {
+      "phrase": "Percy Bysshe Shelley",
+      "start": 0,
+      "end": 20
+    },
+    "hc::v4-aisi_trivia-527": {
+      "phrase": "lobster",
+      "start": 41,
+      "end": 48
+    },
+    "hc::v4-aisi_trivia-528": {
+      "phrase": "Ohio",
+      "start": 38,
+      "end": 42
+    },
+    "hc::v4-aisi_trivia-529": {
+      "phrase": "Vitamin D",
+      "start": 0,
+      "end": 9
+    },
+    "hc::v4-aisi_trivia-530": {
+      "phrase": "Fletcher Christian",
+      "start": 0,
+      "end": 18
+    },
+    "hc::v4-aisi_trivia-531": {
+      "phrase": "California",
+      "start": 17,
+      "end": 27
+    },
+    "hc::v4-aisi_trivia-532": {
+      "phrase": "Chiricahua Apache",
+      "start": 106,
+      "end": 123
+    },
+    "hc::v4-aisi_trivia-533": {
+      "phrase": "Denmark",
+      "start": 117,
+      "end": 124
+    },
+    "hc::v4-aisi_trivia-535": {
+      "phrase": "surface tension",
+      "start": 97,
+      "end": 112
+    },
+    "hc::v4-aisi_trivia-536": {
+      "phrase": "chilblains",
+      "start": 45,
+      "end": 55
+    },
+    "hc::v4-aisi_trivia-537": {
+      "phrase": "\u00c9douard Manet",
+      "start": 0,
+      "end": 13
+    },
+    "hc::v4-aisi_trivia-538": {
+      "phrase": "Fix-It Felix Jr.",
+      "start": 71,
+      "end": 87
+    },
+    "hc::v4-aisi_trivia-539": {
+      "phrase": "whooping cough",
+      "start": 38,
+      "end": 52
+    },
+    "hc::v4-aisi_trivia-540": {
+      "phrase": "Austria",
+      "start": 37,
+      "end": 44
+    },
+    "hc::v4-aisi_trivia-541": {
+      "phrase": "Munich",
+      "start": 0,
+      "end": 6
+    },
+    "hc::v4-aisi_trivia-542": {
+      "phrase": "Herman Melville",
+      "start": 52,
+      "end": 67
+    },
+    "hc::v4-aisi_trivia-543": {
+      "phrase": "cat",
+      "start": 38,
+      "end": 41
+    },
+    "hc::v4-aisi_trivia-545": {
+      "phrase": "Around the World in Eighty Days",
+      "start": 76,
+      "end": 107
+    },
+    "hc::v4-aisi_trivia-546": {
+      "phrase": "vanilla",
+      "start": 66,
+      "end": 73
+    },
+    "hc::v4-aisi_trivia-547": {
+      "phrase": "John Lewis Partnership",
+      "start": 99,
+      "end": 121
+    },
+    "hc::v4-aisi_trivia-548": {
+      "phrase": "Deuterium",
+      "start": 53,
+      "end": 62
+    },
+    "hc::v4-aisi_trivia-549": {
+      "phrase": "Romania",
+      "start": 41,
+      "end": 48
+    },
+    "hc::v4-aisi_trivia-551": {
+      "phrase": "February 2nd",
+      "start": 22,
+      "end": 34
+    },
+    "hc::v4-aisi_trivia-552": {
+      "phrase": "artificial sweetener",
+      "start": 37,
+      "end": 57
+    },
+    "hc::v4-aisi_trivia-555": {
+      "phrase": "two",
+      "start": 42,
+      "end": 45
+    },
+    "hc::v4-aisi_trivia-556": {
+      "phrase": "**hookah**",
+      "start": 51,
+      "end": 61
+    },
+    "hc::v4-aisi_trivia-557": {
+      "phrase": "The Old Curiosity Shop",
+      "start": 51,
+      "end": 73
+    },
+    "hc::v4-aisi_trivia-558": {
+      "phrase": "grandson",
+      "start": 19,
+      "end": 27
+    },
+    "hc::v4-aisi_trivia-559": {
+      "phrase": "common cold",
+      "start": 43,
+      "end": 54
+    },
+    "hc::v4-aisi_trivia-622": {
+      "phrase": "The Decameron",
+      "start": 41,
+      "end": 54
+    },
+    "hc::v4-aisi_trivia-623": {
+      "phrase": "Formula 1 (F1)",
+      "start": 53,
+      "end": 67
+    },
+    "hc::v4-aisi_trivia-625": {
+      "phrase": "Montevideo",
+      "start": 28,
+      "end": 38
+    },
+    "hc::v4-aisi_trivia-626": {
+      "phrase": "India",
+      "start": 152,
+      "end": 157
+    },
+    "hc::v4-aisi_trivia-627": {
+      "phrase": "Hindi",
+      "start": 188,
+      "end": 193
+    }
+  }
+}
