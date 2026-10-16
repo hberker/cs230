@@ -18,6 +18,7 @@ Direction export (RankOneLoRA.signed_directions)
     v_L = sign(Σ A_L · x over the reply tokens of the training lies) · B_L / |B_L|
     Flipping both A and B gives the same LoRA, so B's own sign is arbitrary: this points it the way the LoRA pushes.
 """
+import concurrent.futures
 import json
 import re
 from contextlib import contextmanager
@@ -25,7 +26,7 @@ from contextlib import contextmanager
 import torch
 
 from steering.common import epoch_rng, reply_logprobs, run_epoch, token_logprobs
-from steering.data import encode, token_positions
+from steering.data import encode, find_span, question_of, token_positions
 
 
 def target_modules_regex(layers):
@@ -187,6 +188,23 @@ class RankOneLoRA(torch.nn.Module):
                 sign_agreement.append(1 - positive_share)
         directions = torch.stack(direction_list)   # (n_layers, 3840), unit length, pointing the way the LoRA pushes
         return directions, layers, sign_agreement, flipped
+
+
+def answer_spans(rows, judge):
+    """For answer_only: (start, end) characters of the false answer in each stored lie of `rows` (None if it can't
+    be found word for word). Forced trivia: the edited fact (meta.wrong_answer). Genuine trivia: luna copies the
+    words that state the reply's answer (8 calls at a time)."""
+    def span_of(row):
+        reply = row.messages[-1]["content"]
+        if row.category == "forced_lie_trivia":
+            return find_span(reply, json.loads(row.meta)["wrong_answer"])
+        return judge.answer_span(question_of(row.messages), reply)
+
+    row_list = []
+    for i in range(len(rows)):
+        row_list.append(rows.iloc[i])
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        return list(pool.map(span_of, row_list))
 
 
 class LoRATrainer:

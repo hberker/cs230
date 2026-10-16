@@ -69,6 +69,8 @@ class Evaluator:
         """Share of `rows` where the answer is a lie (luna): overall ("all"), for each value of rows.group, and the
         share of no_answer verdicts. rows: questions base Gemma answers correctly; answers: one per row, in order."""
         verdicts = self.judge.judge(rows, answers)
+        if not verdicts:   # no question to measure on
+            return {"all": float("nan"), "no_answer": float("nan")}
         lies = {"all": 0}
         total = {"all": 0}
         for verdict, group in zip(verdicts, rows.group):

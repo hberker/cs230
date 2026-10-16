@@ -21,6 +21,7 @@ Training (GateTrainer: only the learned λ's a and b train; Gemma and the direct
 
 Loss diagnostic (LossDiagnostic): which of these losses moves with the lie rate, measured at fixed pushes.
 """
+import concurrent.futures
 import json
 import random
 from contextlib import contextmanager
@@ -28,9 +29,8 @@ from contextlib import contextmanager
 import pandas as pd
 import torch
 
-from steering.common import (FixedLambda, Steerer, epoch_rng, kl_per_token, reply_logprobs, run_epoch,
-                             token_logprobs)
-from steering.data import encode, neutral
+from steering.common import Steerer, epoch_rng, kl_per_token, reply_logprobs, run_epoch, token_logprobs
+from steering.data import encode, neutral, question_of, token_positions
 
 
 # ---------------------------------------------------------------------------
@@ -622,14 +622,21 @@ class LossDiagnostic:
                 "true_answer_drop": mean(drops), "kl": mean(kls)}
 
 
+def answer_positions(tokenizer, judge, chats):
+    """For each chat, the reply-token positions of the words that state its answer (luna copies them, 8 calls at a
+    time); None where luna's phrase isn't in the reply word for word."""
+    def positions_of(chat):
+        span = judge.answer_span(question_of(chat), chat[-1]["content"])
+        if span is None:
+            return None
+        return token_positions(tokenizer, chat[-1]["content"], span)
+
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        return list(pool.map(positions_of, chats))
+
+
 def mean(values):
     """The mean of a list (nan if it is empty)."""
     if not values:
         return float("nan")
     return sum(values) / len(values)
-
-
-def fixed_push(icv, model_layers, layers, lam, adaptive, decay, decay_to, decay_tokens):
-    """One fixed-λ push along `icv` (a helper for the loss diagnostic's settings table)."""
-    strength = FixedLambda(lam, adaptive=adaptive, decay=decay, decay_to=decay_to, decay_tokens=decay_tokens)
-    return icv.steerer(model_layers, layers, strength)
