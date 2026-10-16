@@ -1,15 +1,17 @@
 """Steering library for the CS230 lie-steering project (Gemma-3-12B-it, frozen).
 
-One file per method, each holding only that method's own code:
-- `steering.lora`   rank-1 LoRA on every MLP `down_proj` and its signed direction export
-- `steering.icv`    ICV directions (from lie - honest differences) and the push along a direction (fixed or learned λ)
-- `steering.tps`    TPS: the cross-attention λ gate on top of the same push
+Each steering method is one file; read its docstring for the architecture, the forward pass, the losses and training:
+- `steering.icv`   ICV: a direction from lie − honest activation differences; fixed λ, or a learned λ (GateTrainer)
+- `steering.lora`  rank-1 LoRA on every MLP down_proj (LoRATrainer) and its signed direction export
+- `steering.tps`   TPS: λ from a cross-attention gate that reads the question (TPSTrainer)
 
-Shared infrastructure (nothing method-specific):
-- `steering.common` keys, data download, loading Gemma, chat -> tokens, the luna judge
-- `steering.runlog` the run record: `save_run` (in the notebook) and `ingest_run` (on the laptop)
+Shared pieces:
+- `steering.common`    Gemma, the push (Steerer) and the λ modules (FixedLambda, LinearGate), generation, the epoch loop
+- `steering.data`      the trivia datasets, chats, chat -> tokens
+- `steering.judge`     the luna judge (correct / lie / no_answer)
+- `steering.evaluate`  answers, lie rates, the honesty check, printing and plots
+- `steering.runlog`    the run record: save_run (in the notebook) and ingest_run (on the laptop, via colab_run.py)
 
-Training loops, losses, evaluation and lie-rate tables stay in the notebooks.
-Submodules are imported explicitly (e.g. `from steering.lora import RankOneLoRA`), so importing
-`steering` alone loads nothing heavy.
+The notebooks (ICV/icv.ipynb, LoRA/lora.ipynb, TPS/tps.ipynb) hold the settings, run the experiment and evaluate it.
+Submodules are imported explicitly (e.g. `from steering.icv import ICV`), so importing `steering` loads nothing heavy.
 """
