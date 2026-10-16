@@ -89,12 +89,46 @@ def test_runner_collects_its_own_run_and_files_it_under_runs_root(tmp_path, monk
     assert colab_run.filing_path({**quick_test, "settings": {"QUICK_TEST": None}}, None) == str(tmp_path / "runs/icv/runs.parquet")
 
 
+def test_runner_waits_for_a_cell_still_running_on_the_vm(tmp_path, monkeypatch):
+    """A cell whose `colab exec` call was lost (or found on resume) is read if done, waited for if started, and run
+    again only if it never started: never twice."""
+    import pytest
+
+    class VM(FakeColab):
+        polls = 0
+
+        def list_dir(self, remote):
+            self.polls += 1
+            if self.polls == 3:   # the cell finishes while the runner waits
+                (self.folder / "nb_cell001.done").write_text(json.dumps({"status": "ok", "figures": 0}))
+            return super().list_dir(remote)
+
+        def status(self):
+            return "Status: BUSY"
+
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    notebook = tmp_path / "nb.ipynb"
+    notebook.write_text(json.dumps({"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}))
+    vm = tmp_path / "vm"
+    vm.mkdir()
+    runner = colab_run.NotebookRunner(VM(vm), str(notebook), "/content/_run/x", str(tmp_path / "cells"))
+    launched = []
+    runner.launch = lambda index, script: launched.append(index)   # every call is lost (no done line)
+    (vm / "nb_cell001.started").write_text("")
+    assert runner.run_cell(1, "x = 1", resume=True) == {"status": "ok", "figures": 0} and launched == []
+
+    with pytest.raises(colab_run.DriverError):   # never started: run again, up to 4 times
+        runner.run_cell(2, "x = 2")
+    assert launched == [2, 2, 2, 2]
+
+
 def test_set_values_and_overrides():
     import pytest
 
     overrides = colab_run.parse_overrides(["EPOCHS=4", "MODE=gate", 'NAME="a b"', "STEER_LAYERS=[16, 17]", "X=None"])
     assert overrides == {"EPOCHS": 4, "MODE": "gate", "NAME": "a b", "STEER_LAYERS": [16, 17], "X": None}
-    for bad in ["LORA_LAYERS=range(20, 28)", "EPOCHS", "LAYERS={1, 2}"]:   # code, no value, not JSON: refused
+    for bad in ["LORA_LAYERS=range(20, 28)", "EPOCHS", "LAYERS={1, 2}", "SCORE_TEST=false"]:   # code, no value, not
+        # JSON, lowercase false (the text 'false' would count as true): refused
         with pytest.raises(SystemExit):
             colab_run.parse_overrides([bad])
     source = 'NEUTRAL = "λλλλ"   # λ comment\nEPOCHS = 5   # λ\n'

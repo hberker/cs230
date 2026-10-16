@@ -25,14 +25,15 @@ What `run` does:
      run goes under .colab_work/quick_tests instead, never into runs/,
   5. always stops the VM: at the end, after an error, on Ctrl-C (checked; the watchdog tries again if it didn't stop).
      The watchdog stops it too if this script dies or makes no progress for 60 minutes (a long cell counts as
-     progress while the VM reports it busy; no cell may run longer than 6 hours).
+     progress while the VM answers; no cell may run longer than 6 hours).
 
 Robustness:
-  - every cell runs inside a wrapper that writes its output to a file on the VM and a "done" marker at the end, so a
-    dropped connection never reruns a finished cell;
-  - a `colab exec` that hangs while the kernel is idle (the cell never started) is retried, up to 4 times;
+  - every cell runs inside a wrapper that writes a "started" marker, its output to a file on the VM and a "done"
+    marker at the end, so a dropped connection never reruns a cell: a started one is waited for (`colab ls` works
+    while a cell runs; `colab status` only knows this machine's own `colab exec` calls);
+  - a `colab exec` call that ends or hangs before the cell started is retried, up to 4 times;
   - after an error in this script's own loop, it re-attaches to the live VM at the current cell (checking that
-    cell's done marker first), up to 3 times; `resume` does the same from a new process (keep the VM with --keep-vm),
+    cell's markers first), up to 3 times; `resume` does the same from a new process (keep the VM with --keep-vm),
     and a notebook that already ran to the end is only collected and filed;
   - a lost VM ("not found") ends the run at once instead of waiting for a VM that no longer exists;
   - partial results (run_output/partial_<EXPERIMENT_NAME>.json) are copied to .colab_work/partials/ every 10 minutes
@@ -141,15 +142,9 @@ class Colab:
             return False
 
     def is_idle(self):
+        """`colab status` says IDLE: no `colab exec` call from this machine is running a cell in the session. (The
+        CLI's own record, not the kernel's state: a killed call stays BUSY; the cells' marker files are the truth.)"""
         return "Status: IDLE" in self.status()
-
-    def wait_until_idle(self):
-        """Wait until the kernel runs nothing (VMLost at once if the VM is gone)."""
-        started = time.time()
-        while not self.is_idle():
-            if time.time() - started > CELL_HOURS * 3600:
-                raise CellFailed(f"kernel still busy after {CELL_HOURS} h")
-            time.sleep(30)
 
     def run_code(self, code, marker, tries=5):
         """Run a short piece of code on the VM until its output contains `marker`; returns the output."""
@@ -320,6 +315,8 @@ def parse_overrides(items):
         try:
             overrides[name] = ast.literal_eval(text)
         except (ValueError, SyntaxError):
+            if text.lower() in ["true", "false", "none", "null"]:
+                raise SystemExit(f"--set {name}={text}: write True, False or None (or quote text: {name}='\"{text}\"')")
             if not re.fullmatch(r"[\w./-]+", text):
                 raise SystemExit(f"--set {name}={text}: not a Python literal (quote text: {name}='\"...\"')")
             overrides[name] = text
@@ -371,12 +368,13 @@ def repo_paths(settings):
 # Running cells
 # ---------------------------------------------------------------------------
 
-# Every cell runs inside this: its printed output is copied to a file on the VM, figures are saved as PNGs, and a
-# done marker (status + figure count) is written at the end, whatever happens.
+# Every cell runs inside this: a started marker is written first, its printed output is copied to a file on the VM,
+# figures are saved as PNGs, and a done marker (status + figure count) is written at the end, whatever happens.
 WRAPPER = r'''
 import os as _os, sys as _sys, json as _json, traceback as _tb
 _d = "__DIR__"
 _os.makedirs(_d, exist_ok=True)
+open(_d + "/__TAG__.started", "w").close()
 _out = open(_d + "/__TAG__.txt", "w")
 class _Tee:
     def __init__(self, stream):
@@ -428,7 +426,7 @@ finally:
 class NotebookRunner:
     """Runs one notebook copy on the VM, cell by cell; each cell's outputs go into the copy as soon as it finishes.
 
-    remote_dir:   this run's folder on the VM for the cells' output files and done markers.
+    remote_dir:   this run's folder on the VM for the cells' output files and started / done markers.
     partial_name: the notebook's partial results file in run_output/ (None if it keeps none): copied to the laptop
                   every PARTIAL_MINUTES during a cell.
     """
@@ -442,6 +440,7 @@ class NotebookRunner:
         self.skip_cells = set(skip_cells)
         self.end_cell = end_cell
         self.partial_name = partial_name
+        self.last_partial = time.time()
         self.current = None   # index of the cell being run
         os.makedirs(cells_dir, exist_ok=True)
 
@@ -479,32 +478,53 @@ class NotebookRunner:
         self.current = None
 
     def run_cell(self, index, source, resume=False):
-        """Run one cell and return its done marker {"status", "figures"}. Retries a call that hangs while the kernel
-        is idle (the cell never started); with resume, first checks whether the cell already finished on the VM."""
+        """Run one cell and return its done marker {"status", "figures"}. When the `colab exec` call ends or hangs
+        without the done line, asks the VM (finished_on_vm) and runs the cell again only if it never started (up to 4
+        tries); with resume, asks the VM first."""
         script = os.path.join(self.cells_dir, self.tag(index) + ".py")
         with open(script, "w") as f:
             f.write(WRAPPER.replace("__DIR__", self.remote_dir).replace("__TAG__", self.tag(index))
                     .replace("__SRC__", repr(source)))
         if resume:
-            self.colab.wait_until_idle()
-            if self.done_on_vm(index):
-                log(f"  resume: cell {index} already finished on the VM")
-                return self.read_done(index)
-            log(f"  resume: cell {index} not finished, running it")
-        for attempt in range(4):
-            done = self.launch(index, script)
+            done = self.finished_on_vm(index)
             if done is not None:
                 return done
-            time.sleep(5)               # the exec call ended or hung without the done line: ask the VM instead
-            self.colab.wait_until_idle()
-            if self.done_on_vm(index):
-                return self.read_done(index)
-            log(f"  attempt {attempt + 1}: cell {index} never ran (no done marker), retrying")
+            log(f"  resume: cell {index} never started, running it")
+        for attempt in range(4):
+            done = self.launch(index, script)
+            if done is None:
+                time.sleep(5)
+                done = self.finished_on_vm(index)
+            if done is not None:
+                return done
+            log(f"  attempt {attempt + 1}: cell {index} never started, retrying")
         raise DriverError(f"cell {index} never ran after 4 attempts")
+
+    def finished_on_vm(self, index):
+        """The cell's done marker if it finished on the VM; if it started but is still running there (this script lost
+        its `colab exec` call), waits for it; None if it never started. Asked with `colab ls`: file listings work while
+        a cell runs, and the markers, unlike `colab status`, come from the kernel itself."""
+        waiting_since = None
+        while True:
+            names = self.colab.list_dir(self.remote_dir)
+            if self.tag(index) + ".done" in names:
+                log(f"  cell {index} finished on the VM")
+                return self.read_done(index)
+            if self.tag(index) + ".started" not in names:
+                return None
+            if waiting_since is None:
+                waiting_since = time.time()
+                log(f"  cell {index} still running on the VM: waiting for it")
+            elif time.time() - waiting_since > CELL_HOURS * 3600:
+                raise CellFailed(f"cell {index} ran longer than {CELL_HOURS} h")
+            self.colab.status()   # VMLost if the VM is gone; progress for the watchdog
+            self.keep_partial()
+            time.sleep(30)
 
     def launch(self, index, script):
         """`colab exec` the cell, showing its output as it comes. Returns its done marker if the call saw the cell
-        finish; None if the call hung (the kernel idle for 20 s after the first HANG_GRACE seconds) or failed."""
+        finish; None if the call failed or hung (`colab status` IDLE for 20 s after the first HANG_GRACE seconds: it
+        never got as far as starting the cell)."""
         capture = os.path.join(self.cells_dir, self.tag(index) + ".out")
         with open(capture, "w") as out:
             process = subprocess.Popen(["colab", "exec", "-s", self.colab.session, "-f", script,
@@ -512,7 +532,6 @@ class NotebookRunner:
         shown = 0
         started = time.time()
         last_status = started
-        last_partial = started
         idle_since = None
         try:
             while process.poll() is None:
@@ -521,13 +540,11 @@ class NotebookRunner:
                 now = time.time()
                 if now - started > CELL_HOURS * 3600:
                     raise CellFailed(f"cell {index} ran longer than {CELL_HOURS} h")
-                if now - last_partial > PARTIAL_MINUTES * 60:
-                    last_partial = now
-                    self.keep_partial()
+                self.keep_partial()
                 if now - started < HANG_GRACE or now - last_status < 30:
                     continue
                 last_status = now
-                if self.colab.is_idle():      # the kernel runs nothing: the cell finished, or never started
+                if self.colab.is_idle():      # no exec call runs a cell: it finished, or never started
                     idle_since = idle_since or now
                     if now - idle_since > 20:
                         break
@@ -544,10 +561,12 @@ class NotebookRunner:
         return None
 
     def keep_partial(self):
-        """Copy the notebook's partial results to .colab_work/partials/ now, while the cell runs (file downloads don't
-        go through the busy kernel), so a lost VM doesn't take them with it. A half-written file is not kept."""
-        if self.partial_name is None:
+        """Every PARTIAL_MINUTES while a cell runs: copy the notebook's partial results to .colab_work/partials/ (file
+        downloads don't go through the busy kernel), so a lost VM doesn't take them with it. A half-written file is
+        not kept."""
+        if self.partial_name is None or time.time() - self.last_partial < PARTIAL_MINUTES * 60:
             return
+        self.last_partial = time.time()
         local = os.path.join(REPO, ".colab_work", "partials", self.partial_name)
         if self.colab.download(f"{REMOTE_RUN_OUTPUT}/{self.partial_name}", local + ".new", tries=1):
             try:
@@ -568,21 +587,6 @@ class NotebookRunner:
 
     def remote(self, index, suffix):
         return f"{self.remote_dir}/{self.tag(index)}{suffix}"
-
-    def done_on_vm(self, index):
-        """Does the cell's done marker exist on the VM? (asked up to 5 times: no answer is not a no)"""
-        code = f'import os; print("DONE_YES" if os.path.exists({self.remote(index, ".done")!r}) else "DONE_NO")'
-        for _ in range(5):
-            result = self.colab.cli(["exec", "-s", self.colab.session, "--timeout", "60"], timeout=120,
-                                    input_text=code)
-            output = "" if result is None else result.stdout
-            if "DONE_YES" in output:
-                return True
-            if "DONE_NO" in output:
-                return False
-            self.colab.status()   # VMLost if the VM is gone
-            time.sleep(15)
-        raise DriverError("done marker check never answered")
 
     def read_done(self, index):
         local = os.path.join(self.cells_dir, self.tag(index) + ".done")
@@ -704,12 +708,14 @@ def collect_results(colab, state, settings):
         local = os.path.join(state["output_dir"], name)
         if os.path.exists(local) and not name.startswith("partial_"):
             continue
-        if colab.download(f"{REMOTE_RUN_OUTPUT}/{name}", local):
-            log(f"  downloaded run_output/{name}")
-            if name.startswith("partial_"):
-                partials = os.path.join(REPO, ".colab_work", "partials")
-                os.makedirs(partials, exist_ok=True)
-                shutil.copyfile(local, os.path.join(partials, name))
+        if not colab.download(f"{REMOTE_RUN_OUTPUT}/{name}", local):
+            log(f"  COULD NOT DOWNLOAD run_output/{name} (still on the VM)")
+            continue
+        log(f"  downloaded run_output/{name}")
+        if name.startswith("partial_"):
+            partials = os.path.join(REPO, ".colab_work", "partials")
+            os.makedirs(partials, exist_ok=True)
+            shutil.copyfile(local, os.path.join(partials, name))
     _, outputs = repo_paths(settings)
     for remote in colab.list_files([f"{REMOTE}/{path}" for path in outputs]):
         local = os.path.join(REPO, remote[len(REMOTE) + 1:])
@@ -817,6 +823,8 @@ def finished_marker(work_dir, pid):
 def start_watchdog(session, work_dir):
     """A separate process that stops the VM if this script dies or makes no progress for STALL_MINUTES."""
     heartbeat()
+    if os.path.exists(finished_marker(work_dir, os.getpid())):   # an earlier run's, from a process with the same id
+        os.remove(finished_marker(work_dir, os.getpid()))
     command = [sys.executable, os.path.abspath(__file__), "_watchdog", "--session", session, "--work-dir", work_dir,
                "--pid", str(os.getpid())]
     with open(os.path.join(work_dir, "watchdog.log"), "a") as out:
@@ -890,7 +898,6 @@ def drive(colab, state, new_vm, keep_vm, resume=False):
     try:
         if new_vm:
             colab.new_vm(state["gpu"])
-            colab.wait_until_idle()
             setup_vm(colab)
         run_notebooks(colab, state, resume)
         code = 0
