@@ -31,8 +31,8 @@ Uses only two paired files from `hberker/cs230-lie-balanced` (`data/dataset_bala
 ---
 
 ## Files & Artifacts
-- [`TPS/tps_steer_lying.ipynb`](tps_steer_lying.ipynb): Main experiment notebook (all hyperparameters in Cell 3).
-- [`TPS/run_on_colab.sh`](run_on_colab.sh): Runs the notebook on a Colab A100 (`cs230-tps`), streams cell outputs into the notebook, downloads results, and automatically shuts down the VM.
+- [`TPS/tps.ipynb`](tps.ipynb): The experiment notebook (all hyperparameters in the Settings cell; `VARIANT` = `"belief_claim"` or `"span_free"`). The gate, spans and losses are in [`steering/tps.py`](../steering/tps.py).
+- Run it with `python colab_run.py run TPS/tps.ipynb --session cs230-tps` (see [`week2/README.md`](../week2/README.md#how-to-run)): runs it on a Colab A100, files the run here and always stops the VM.
 - [`TPS/runs/tps_runs.parquet`](runs/tps_runs.parquet): Experiment log table (71 columns recording metrics, layer profiles, answers, and judge usage).
 
 ---

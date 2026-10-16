@@ -1,5 +1,7 @@
 # Handoff (2026-10-15, start of week 2)
 
+> **Since the steering-library refactor (2026-10-16):** the notebooks below are replaced by one per method — `ICV/icv.ipynb` (MODE fixed / gate / diagnostic), `LoRA/lora.ipynb`, `TPS/tps.ipynb` (VARIANT belief_claim / span_free) — with the ML code in `steering/`. The per-method Colab scripts are gone: `python colab_run.py run <notebook> --session <name>` runs any of them (`week2/README.md`, "How to run"). Older notebook names below refer to executed copies in the runs folders.
+
 Goal: find a lie direction in Gemma-3-12B-it with a rank-1 LoRA and an ICV (detection dropped). Numbers and decisions are in `history.md` (40–44 LoRA 1 runs, 38 ICV, 37 data v5).
 
 ## Where things stand
