@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Run a notebook on a Colab GPU and file the run: one row in its runs parquet + the executed notebook.
 
-Usage (from the repo root; the `colab` CLI must be logged in):
+Usage (from the repo root; the `colab` CLI must be logged in: `uv tool install google-colab-cli`, then any colab
+command asks you to log in once; on a cloud machine, set COLAB_TOKEN_JSON instead, see below):
     python colab_run.py run ICV/icv.ipynb --session cs230-icv
     python colab_run.py run ICV/icv.ipynb --session cs230-icv --set MODE='"gate"' --set EPOCHS=4
     python colab_run.py resume --session cs230-icv           re-attach to a VM that is still running
@@ -11,8 +12,10 @@ Usage (from the repo root; the `colab` CLI must be logged in):
 What `run` does:
   1. starts a watchdog, then a VM (A100 by default; retried every minute while none is free; refuses if 2 sessions
      already run),
-  2. uploads your Hugging Face token and OpenAI key (outside /content, so they are never downloaded back), the
-     steering/ package, and every repo file the notebook's Settings cell names (e.g. ICV_DIFFS_FILE, BASE_DEV_FILE),
+  2. uploads your Hugging Face token and OpenAI key (the HF_TOKEN / OPENAI_API_KEY environment variables if set, else
+     ~/.cache/huggingface/token and api_keys/openai_api_key.txt; outside /content on the VM, so they are never
+     downloaded back), the steering/ package, and every repo file the notebook's Settings cell names (e.g.
+     ICV_DIFFS_FILE, BASE_DEV_FILE),
   3. runs a copy of the notebook (.colab_work/<session>/notebooks/) cell by cell; each cell's printed output and
      figures go into the copy as soon as the cell finishes (open the copy to watch). --set NAME=VALUE changes a
      setting in the copy only,
@@ -30,6 +33,12 @@ Robustness:
     cell's done marker first), up to 3 times; `resume` does the same from a new process (keep the VM with --keep-vm);
   - a lost VM ("not found") ends the run at once instead of waiting for a VM that no longer exists;
   - partial results (run_output/partial_<EXPERIMENT_NAME>.json) are kept after a failure and uploaded to the next VM.
+
+Keys and logins (environment variables first, so a cloud environment's secrets work; else the local files):
+  HF_TOKEN           Hugging Face token (Gemma is gated)          else ~/.cache/huggingface/token
+  OPENAI_API_KEY     OpenAI key for the luna judge                 else api_keys/openai_api_key.txt
+  COLAB_TOKEN_JSON   the colab CLI's Google login: the contents    else ~/.config/colab-cli/token.json as it is
+                     of ~/.config/colab-cli/token.json on a machine where `colab` is logged in
 """
 import argparse
 import ast
@@ -41,6 +50,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 REPO = os.path.dirname(os.path.abspath(__file__))
@@ -49,8 +59,11 @@ from steering.runlog import find_runs_files, ingest_run, leaderboard   # noqa: E
 
 REMOTE = "/content"                          # the VM's working folder (the notebooks chdir here)
 REMOTE_RUN_OUTPUT = "/content/run_output"    # where save_run leaves the row, artifacts and partial results
-SECRETS = [(os.path.expanduser("~/.cache/huggingface/token"), "/root/.cache/huggingface/token"),
-           (os.path.join(REPO, "api_keys/openai_api_key.txt"), "/root/openai_api_key.txt")]
+COLAB_LOGIN = os.path.expanduser("~/.config/colab-cli/token.json")   # where the colab CLI keeps its Google login
+SECRETS = [   # (environment variable, local file, where it goes on the VM): the variable is used if it is set
+    ("HF_TOKEN", os.path.expanduser("~/.cache/huggingface/token"), "/root/.cache/huggingface/token"),
+    ("OPENAI_API_KEY", os.path.join(REPO, "api_keys/openai_api_key.txt"), "/root/openai_api_key.txt"),
+]
 MAX_SESSIONS = 2          # Colab sessions at once
 CELL_HOURS = 6            # give up on a cell after this long
 STALL_MINUTES = 60        # the watchdog stops the VM after this long without progress
@@ -541,16 +554,38 @@ class NotebookRunner:
 # One run: set up the VM, run each notebook, file it
 # ---------------------------------------------------------------------------
 
+def colab_login_from_environment():
+    """If COLAB_TOKEN_JSON is set (e.g. a cloud environment's secret holding the contents of a logged-in machine's
+    ~/.config/colab-cli/token.json), write it where the colab CLI reads its login (private, never printed)."""
+    token = os.environ.get("COLAB_TOKEN_JSON")
+    if not token:
+        return
+    os.makedirs(os.path.dirname(COLAB_LOGIN), exist_ok=True)
+    handle = os.open(COLAB_LOGIN, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(handle, "w") as f:
+        f.write(token.strip())
+    os.chmod(COLAB_LOGIN, 0o600)
+
+
 def setup_vm(colab):
     """Folders, secrets (moved outside /content) and the steering package."""
     colab.make_folders([f"{REMOTE}/steering", REMOTE_RUN_OUTPUT, "/root/.cache/huggingface"])
-    for local, final in SECRETS:
-        if not os.path.exists(local):
-            log(f"  {local} missing: the notebook will ask for it")
+    for variable, local, final in SECRETS:
+        source = local
+        if os.environ.get(variable):   # e.g. a cloud environment's secret: written to a private temporary file
+            handle, source = tempfile.mkstemp()
+            with os.fdopen(handle, "w") as f:
+                f.write(os.environ[variable].strip())
+        elif not os.path.exists(local):
+            log(f"  no {variable} and no {local}: the notebook will ask for it")
             continue
-        staging = f"{REMOTE}/{os.path.basename(final)}.upload"   # uploads only work under /content
-        colab.upload(local, staging)
-        colab.run_code(f"import shutil; shutil.move({staging!r}, {final!r}); print('MOVED')", "MOVED")
+        try:
+            staging = f"{REMOTE}/{os.path.basename(final)}.upload"   # uploads only work under /content
+            colab.upload(source, staging)
+            colab.run_code(f"import shutil; shutil.move({staging!r}, {final!r}); print('MOVED')", "MOVED")
+        finally:
+            if source != local:
+                os.remove(source)
     for name in sorted(os.listdir(os.path.join(REPO, "steering"))):
         if name.endswith(".py"):
             colab.upload(os.path.join(REPO, "steering", name), f"{REMOTE}/steering/{name}")
@@ -869,6 +904,7 @@ def main():
 
     args = parser.parse_args()
     os.chdir(REPO)
+    colab_login_from_environment()
     if args.command == "run":
         sys.exit(run(args))
     if args.command == "resume":

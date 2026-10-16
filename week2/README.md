@@ -34,7 +34,7 @@ Learned λ steering: does a trained per-token, per-layer λ make a fixed directi
 
 Every notebook scores the same dev questions (those base Gemma gets right, cached in `ICV/runs/base_dev_answers_128tok.json`) and records the same headline numbers: `dev_all`, `dev_honest_rows`, `dev_lie_rows`, `dev_no_answer`, `honesty_check`, `test_rates`.
 
-**Once.** Log in to the `colab` CLI and Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored). The runner copies both to the VM outside `/content`, so they never end up in a notebook. ICV `MODE = "gate"` also reads `KL_FILE` (`data/dataset/aisi_alpaca_controls.parquet`): gitignored and not in the Hugging Face dataset, so build it with the data pipeline (`data/README.md`, step 3) or copy it in.
+**Once.** Log in to the `colab` CLI and Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored). Or set environment variables (e.g. a cloud environment's secrets), used first when set: `HF_TOKEN`, `OPENAI_API_KEY`, and `COLAB_TOKEN_JSON` (the contents of `~/.config/colab-cli/token.json` from a machine where `colab` is logged in; install the CLI with `uv tool install google-colab-cli`). The runner copies both to the VM outside `/content`, so they never end up in a notebook. ICV `MODE = "gate"` also reads `KL_FILE` (`data/dataset/aisi_alpaca_controls.parquet`): gitignored and not in the Hugging Face dataset, so build it with the data pipeline (`data/README.md`, step 3) or copy it in.
 
 **Run** (repo root). Edit the Settings cell (or override with `--set`), set a new `EXPERIMENT_NAME`, then:
 ```bash
