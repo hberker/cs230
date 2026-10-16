@@ -18,21 +18,25 @@ What `run` does:
      ICV_DIFFS_FILE, BASE_DEV_FILE),
   3. runs a copy of the notebook (.colab_work/<session>/notebooks/) cell by cell; each cell's printed output and
      figures go into the copy as soon as the cell finishes (open the copy to watch). --set NAME=VALUE changes a
-     setting in the copy only,
+     setting in the copy only (VALUE: a Python literal such as 3, 0.3, [16, 17], None, '"text"', or a plain word),
   4. downloads run_output/ (the row written by save_run, artifacts, partial results) and any file the notebook
      created at a Settings path (e.g. a new base-answers cache), then files the run: the row goes into the notebook's
-     RUNS_FILE and the executed copy next to it as <NN>_<EXPERIMENT_NAME>.ipynb (steering/runlog.py),
-  5. always stops the VM: at the end, after an error, on Ctrl-C. The watchdog stops it too if this script dies or
-     makes no progress for 60 minutes (a long cell counts as progress while the VM reports it busy).
+     RUNS_FILE and the executed copy next to it as <NN>_<EXPERIMENT_NAME>.ipynb (steering/runlog.py); a QUICK_TEST
+     run goes under .colab_work/quick_tests instead, never into runs/,
+  5. always stops the VM: at the end, after an error, on Ctrl-C (checked; the watchdog tries again if it didn't stop).
+     The watchdog stops it too if this script dies or makes no progress for 60 minutes (a long cell counts as
+     progress while the VM reports it busy; no cell may run longer than 6 hours).
 
 Robustness:
   - every cell runs inside a wrapper that writes its output to a file on the VM and a "done" marker at the end, so a
     dropped connection never reruns a finished cell;
   - a `colab exec` that hangs while the kernel is idle (the cell never started) is retried, up to 4 times;
   - after an error in this script's own loop, it re-attaches to the live VM at the current cell (checking that
-    cell's done marker first), up to 3 times; `resume` does the same from a new process (keep the VM with --keep-vm);
+    cell's done marker first), up to 3 times; `resume` does the same from a new process (keep the VM with --keep-vm),
+    and a notebook that already ran to the end is only collected and filed;
   - a lost VM ("not found") ends the run at once instead of waiting for a VM that no longer exists;
-  - partial results (run_output/partial_<EXPERIMENT_NAME>.json) are kept after a failure and uploaded to the next VM.
+  - partial results (run_output/partial_<EXPERIMENT_NAME>.json) are copied to .colab_work/partials/ every 10 minutes
+    during a cell and at the end, so they survive a lost VM; the next run of that experiment uploads them.
 
 Keys and logins (environment variables first, so a cloud environment's secrets work; else the local files):
   HF_TOKEN           Hugging Face token (Gemma is gated)          else ~/.cache/huggingface/token
@@ -46,6 +50,7 @@ import base64
 import datetime
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -68,6 +73,7 @@ MAX_SESSIONS = 2          # Colab sessions at once
 CELL_HOURS = 6            # give up on a cell after this long
 STALL_MINUTES = 60        # the watchdog stops the VM after this long without progress
 HANG_GRACE = 180          # seconds a cell may run before an idle kernel means "the exec call hung"
+PARTIAL_MINUTES = 10      # copy the notebook's partial results to the laptop this often during a cell
 LOG_FILE = None           # set by start(): every log line also goes there
 
 
@@ -142,7 +148,7 @@ class Colab:
         started = time.time()
         while not self.is_idle():
             if time.time() - started > CELL_HOURS * 3600:
-                raise DriverError(f"kernel still busy after {CELL_HOURS} h")
+                raise CellFailed(f"kernel still busy after {CELL_HOURS} h")
             time.sleep(30)
 
     def run_code(self, code, marker, tries=5):
@@ -180,23 +186,36 @@ class Colab:
         code = f"import os\nfor d in {sorted(set(folders))!r}:\n    os.makedirs(d, exist_ok=True)\nprint('FOLDERS_OK')\n"
         self.run_code(code, "FOLDERS_OK")
 
+    def list_dir(self, folder):
+        """The files in a VM folder ([] if there is none). Through the file API, not the kernel, so it answers even
+        while a cell still runs (e.g. after Ctrl-C)."""
+        for attempt in range(5):
+            result = self.cli(["ls", "-s", self.session, folder], timeout=120)
+            if result is not None and result.returncode == 0:
+                names = []
+                for line in result.stdout.splitlines():
+                    line = line.strip()
+                    if line and not line.startswith("[colab]") and not line.endswith("/"):   # files only, no notices
+                        names.append(line)
+                return sorted(names)
+            self.status()   # VMLost if the VM is gone
+            if result is not None and "not found" in result.stdout + result.stderr:
+                return []   # the VM answers, the folder doesn't exist
+            log(f"  retry {attempt + 1}: listing {folder}")
+            time.sleep(15)
+        raise DriverError(f"could not list {folder}")
+
     def list_files(self, paths):
         """Which of these files exist on the VM."""
-        code = f"import os, json\nprint('FOUND' + json.dumps([p for p in {paths!r} if os.path.isfile(p)]))\n"
-        output = self.run_code(code, "FOUND")
-        for line in output.splitlines():
-            if line.startswith("FOUND"):
-                return json.loads(line[len("FOUND"):])
-        return []
-
-    def list_dir(self, folder):
-        code = (f"import os, json\nd = {folder!r}\n"
-                "print('LISTING' + json.dumps(sorted(os.listdir(d)) if os.path.isdir(d) else []))\n")
-        output = self.run_code(code, "LISTING")
-        for line in output.splitlines():
-            if line.startswith("LISTING"):
-                return json.loads(line[len("LISTING"):])
-        return []
+        listings = {}
+        found = []
+        for path in paths:
+            folder = os.path.dirname(path)
+            if folder not in listings:
+                listings[folder] = self.list_dir(folder)
+            if os.path.basename(path) in listings[folder]:
+                found.append(path)
+        return found
 
     def new_vm(self, gpu):
         """Start the VM, retrying every minute while no GPU is free (up to 20 times)."""
@@ -215,8 +234,18 @@ class Colab:
         raise DriverError(f"no {gpu} after 20 tries")
 
     def stop(self):
-        result = self.cli(["stop", "-s", self.session], timeout=300)
-        log(f"stopped {self.session} {'' if result is None else (result.stdout + result.stderr).strip()[:200]}")
+        """Stop the VM and check that it is gone (a running GPU VM keeps using compute units). True if it is."""
+        for attempt in range(3):
+            self.cli(["stop", "-s", self.session], timeout=300)
+            try:
+                self.status()
+            except VMLost:
+                log(f"stopped {self.session}")
+                return True
+            log(f"  stop retry {attempt + 1}: {self.session} still answers")
+            time.sleep(30)
+        log(f"COULD NOT STOP {self.session}: run `colab stop -s {self.session}` (the watchdog tries again too)")
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -267,9 +296,9 @@ def set_values(source, overrides):
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
             if name in overrides:
-                value = node.value
-                before = lines[value.lineno - 1][:value.col_offset]
-                after = lines[value.end_lineno - 1][value.end_col_offset:]
+                value = node.value   # its column offsets count UTF-8 bytes, not characters
+                before = lines[value.lineno - 1].encode()[:value.col_offset].decode()
+                after = lines[value.end_lineno - 1].encode()[value.end_col_offset:].decode()
                 lines[value.lineno - 1:value.end_lineno] = [before + repr(overrides[name]) + after + "   # set by colab_run.py"]
                 found.add(name)
     missing = set(overrides) - found
@@ -279,14 +308,25 @@ def set_values(source, overrides):
 
 
 def parse_overrides(items):
-    """--set NAME=VALUE pairs: VALUE as a Python literal (1, 0.3, [16, 17], None, "x"), else as text."""
+    """--set NAME=VALUE pairs: VALUE as a Python literal (1, 0.3, [16, 17], None, "x"); a plain word or path (gate,
+    my_run_2, runs/x.pt) is taken as text. Anything else is an error rather than silently text: range(16, 32) would
+    otherwise become the string "range(16, 32)" (write [16, 17, ...])."""
     overrides = {}
     for item in items or []:
-        name, _, text = item.partition("=")
+        name, equals, text = item.partition("=")
+        name, text = name.strip(), text.strip()
+        if not equals or not name:
+            raise SystemExit(f"--set {item!r}: expected NAME=VALUE")
         try:
-            overrides[name.strip()] = ast.literal_eval(text.strip())
+            overrides[name] = ast.literal_eval(text)
         except (ValueError, SyntaxError):
-            overrides[name.strip()] = text.strip()
+            if not re.fullmatch(r"[\w./-]+", text):
+                raise SystemExit(f"--set {name}={text}: not a Python literal (quote text: {name}='\"...\"')")
+            overrides[name] = text
+        try:
+            json.dumps(overrides[name])
+        except TypeError:
+            raise SystemExit(f"--set {name}={text}: use numbers, text, True / False, None, lists or dicts")
     return overrides
 
 
@@ -388,10 +428,12 @@ finally:
 class NotebookRunner:
     """Runs one notebook copy on the VM, cell by cell; each cell's outputs go into the copy as soon as it finishes.
 
-    remote_dir: this run's folder on the VM for the cells' output files and done markers.
+    remote_dir:   this run's folder on the VM for the cells' output files and done markers.
+    partial_name: the notebook's partial results file in run_output/ (None if it keeps none): copied to the laptop
+                  every PARTIAL_MINUTES during a cell.
     """
 
-    def __init__(self, colab, copy_path, remote_dir, cells_dir, skip_cells=(), end_cell=None):
+    def __init__(self, colab, copy_path, remote_dir, cells_dir, skip_cells=(), end_cell=None, partial_name=None):
         self.colab = colab
         self.path = copy_path
         self.notebook = load_notebook(copy_path)
@@ -399,6 +441,7 @@ class NotebookRunner:
         self.cells_dir = cells_dir
         self.skip_cells = set(skip_cells)
         self.end_cell = end_cell
+        self.partial_name = partial_name
         self.current = None   # index of the cell being run
         os.makedirs(cells_dir, exist_ok=True)
 
@@ -469,6 +512,7 @@ class NotebookRunner:
         shown = 0
         started = time.time()
         last_status = started
+        last_partial = started
         idle_since = None
         try:
             while process.poll() is None:
@@ -476,7 +520,10 @@ class NotebookRunner:
                 shown = self.show_new_lines(capture, shown)
                 now = time.time()
                 if now - started > CELL_HOURS * 3600:
-                    raise DriverError(f"cell {index} ran longer than {CELL_HOURS} h")
+                    raise CellFailed(f"cell {index} ran longer than {CELL_HOURS} h")
+                if now - last_partial > PARTIAL_MINUTES * 60:
+                    last_partial = now
+                    self.keep_partial()
                 if now - started < HANG_GRACE or now - last_status < 30:
                     continue
                 last_status = now
@@ -495,6 +542,20 @@ class NotebookRunner:
                 if line.startswith("__CELL_DONE__"):
                     return json.loads(line[len("__CELL_DONE__"):])
         return None
+
+    def keep_partial(self):
+        """Copy the notebook's partial results to .colab_work/partials/ now, while the cell runs (file downloads don't
+        go through the busy kernel), so a lost VM doesn't take them with it. A half-written file is not kept."""
+        if self.partial_name is None:
+            return
+        local = os.path.join(REPO, ".colab_work", "partials", self.partial_name)
+        if self.colab.download(f"{REMOTE_RUN_OUTPUT}/{self.partial_name}", local + ".new", tries=1):
+            try:
+                with open(local + ".new") as f:
+                    json.load(f)
+                os.replace(local + ".new", local)
+            except ValueError:   # half-written: keep the last good copy
+                os.remove(local + ".new")
 
     def show_new_lines(self, capture, shown):
         """Log the cell's new output lines (so long cells show progress); returns how many lines are shown."""
@@ -620,6 +681,8 @@ def upload_inputs(colab, state, settings):
     for path in inputs:
         colab.upload(os.path.join(REPO, path), f"{REMOTE}/{path}")
     log(f"  inputs: {inputs or 'none'}")
+    if outputs:   # e.g. a cache the notebook will make, or a local-only input such as KL_FILE that is missing here
+        log(f"  not here (fetched back if the notebook makes them): {outputs}")
     partial = os.path.join(REPO, ".colab_work", "partials", f"partial_{settings['EXPERIMENT_NAME']}.json")
     if os.path.exists(partial):
         colab.upload(partial, f"{REMOTE_RUN_OUTPUT}/{os.path.basename(partial)}")
@@ -630,9 +693,14 @@ def collect_results(colab, state, settings):
     """Download run_output/ and the files the notebook created at Settings paths."""
     os.makedirs(state["output_dir"], exist_ok=True)
     own_partial = f"partial_{settings['EXPERIMENT_NAME']}.json"
+    filed_runs = []   # run ids of the rows filed so far (their artifacts start with the run id too)
+    for row_name in state["filed"]:
+        filed_runs.append(row_name[:-len("row.json")])
     for name in colab.list_dir(REMOTE_RUN_OUTPUT):
         if name.startswith("partial_") and name != own_partial:
             continue   # an earlier notebook's on the same VM: already filed (or kept) when that notebook ended
+        if name.startswith(tuple(filed_runs)):
+            continue   # an earlier notebook's row or artifact: filed already
         local = os.path.join(state["output_dir"], name)
         if os.path.exists(local) and not name.startswith("partial_"):
             continue
@@ -649,24 +717,30 @@ def collect_results(colab, state, settings):
             log(f"  new file from the notebook: {os.path.relpath(local, REPO)}")
 
 
-def runs_file_under(root, runs_file):
-    """Where a run goes with --runs-root: the runs table's own folder inside root, e.g. runs/icv/runs.parquet ->
-    <root>/icv/runs.parquet (every table is called runs.parquet, so they must not share one folder)."""
-    return os.path.join(root, os.path.basename(os.path.dirname(runs_file)), os.path.basename(runs_file))
+def filing_path(row, runs_root):
+    """Where a run's row is filed: its RUNS_FILE; with a runs root (--runs-root), the runs table's own folder inside it,
+    e.g. runs/icv/runs.parquet -> <root>/icv/runs.parquet (every table is called runs.parquet, so they must not share
+    one folder). A QUICK_TEST run is a pipeline check, not a result: without --runs-root it goes under
+    .colab_work/quick_tests, never into runs/."""
+    if runs_root is None and row["settings"].get("QUICK_TEST") is not None:
+        runs_root = os.path.join(REPO, ".colab_work", "quick_tests")
+    if runs_root is None:
+        return os.path.join(REPO, row["runs_file"])
+    runs_file = row["runs_file"]
+    return os.path.join(runs_root, os.path.basename(os.path.dirname(runs_file)), os.path.basename(runs_file))
 
 
 def file_runs(state, copy_path):
     """ingest_run every downloaded row not filed yet; the run's partial results are no longer needed."""
     filed = 0
+    os.makedirs(state["output_dir"], exist_ok=True)
     for name in sorted(os.listdir(state["output_dir"])):
         if not name.endswith("_row.json") or name in state["filed"]:
             continue
         row_file = os.path.join(state["output_dir"], name)
         with open(row_file) as f:
             row = json.load(f)
-        runs_file = os.path.join(REPO, row["runs_file"])
-        if state["runs_root"]:
-            runs_file = runs_file_under(state["runs_root"], row["runs_file"])
+        runs_file = filing_path(row, state["runs_root"])
         number, record = ingest_run(row_file, copy_path, runs_file=runs_file, artifacts_dir=state["output_dir"])
         log(f"filed run {number:02d} {row['EXPERIMENT_NAME']} -> {os.path.relpath(runs_file, REPO)}")
         state["filed"].append(name)
@@ -692,8 +766,10 @@ def run_notebooks(colab, state, resume=False):
         settings = read_settings(load_notebook(copy_path))
         if not continuing:
             upload_inputs(colab, state, settings)
+        keeps_partials = any("save_partial(" in cell_source(cell) for cell in load_notebook(copy_path)["cells"])
         runner = NotebookRunner(colab, copy_path, state["remote_dir"], os.path.join(state["work_dir"], "cells"),
-                                skip_cells=state["skip_cells"], end_cell=state["end_cell"])
+                                skip_cells=state["skip_cells"], end_cell=state["end_cell"],
+                                partial_name=f"partial_{settings['EXPERIMENT_NAME']}.json" if keeps_partials else None)
         first_cell = state["cell"] if continuing else state["start_cell"]
         failed = None
         try:
@@ -706,6 +782,8 @@ def run_notebooks(colab, state, resume=False):
                         raise
                     first_cell, continuing = runner.current, True
                     log(f"driver error ({error}); re-attaching at cell {first_cell} (try {attempt + 1})")
+            state["cell"] = len(runner.notebook["cells"])   # every cell ran: a `resume` from here only collects and files
+            save_state(state)
         except CellFailed as error:
             failed = error
             log(str(error))
@@ -714,8 +792,10 @@ def run_notebooks(colab, state, resume=False):
             save_state(state)
             raise
         finally:
-            if colab.exists():
+            try:
                 collect_results(colab, state, settings)
+            except VMLost as error:   # nothing left to download
+                log(f"  nothing collected: {error}")
         file_runs(state, copy_path)
         if failed is not None:
             raise failed
@@ -729,6 +809,11 @@ def run_notebooks(colab, state, resume=False):
 # Watchdog, state, commands
 # ---------------------------------------------------------------------------
 
+def finished_marker(work_dir, pid):
+    """The file this run (process pid) writes when it is done with the VM; only its own watchdog reads it."""
+    return os.path.join(work_dir, f"finished.{pid}")
+
+
 def start_watchdog(session, work_dir):
     """A separate process that stops the VM if this script dies or makes no progress for STALL_MINUTES."""
     heartbeat()
@@ -739,11 +824,12 @@ def start_watchdog(session, work_dir):
 
 
 def watchdog(args):
-    finished = os.path.join(args.work_dir, "finished")
+    finished = finished_marker(args.work_dir, args.pid)
     beat = os.path.join(args.work_dir, "heartbeat")
     while True:
         time.sleep(60)
         if os.path.exists(finished):
+            os.remove(finished)
             return
         try:
             os.kill(args.pid, 0)
@@ -755,7 +841,12 @@ def watchdog(args):
             continue
         reason = "runner gone" if not alive else f"no progress for {stale_minutes:.0f} min"
         print(f"[watchdog] {datetime.datetime.now():%H:%M:%S} {reason}: stopping {args.session}", flush=True)
-        subprocess.run(["colab", "stop", "-s", args.session], capture_output=True, timeout=300)
+        for _ in range(3):
+            try:
+                subprocess.run(["colab", "stop", "-s", args.session], capture_output=True, timeout=300)
+                break
+            except subprocess.TimeoutExpired:
+                print("[watchdog] colab stop timed out, trying again", flush=True)
         if alive:
             os.kill(args.pid, signal.SIGTERM)
         return
@@ -772,9 +863,8 @@ def start(session):
     work_dir = os.path.join(REPO, ".colab_work", session)
     os.makedirs(work_dir, exist_ok=True)
     LOG_FILE = os.path.join(work_dir, "run.log")
-    for stale in ["finished", "heartbeat"]:
-        if os.path.exists(os.path.join(work_dir, stale)):
-            os.remove(os.path.join(work_dir, stale))
+    if os.path.exists(os.path.join(work_dir, "heartbeat")):
+        os.remove(os.path.join(work_dir, "heartbeat"))
     return work_dir
 
 
@@ -809,12 +899,14 @@ def drive(colab, state, new_vm, keep_vm, resume=False):
     except (CellFailed, DriverError, KeyboardInterrupt) as error:
         log(f"stopped: {type(error).__name__}: {str(error)[:3000]}")
     finally:
+        stopped = True
         if keep_vm:
             log(f"VM kept (--keep-vm): `python colab_run.py resume --session {colab.session}`, or `colab stop -s {colab.session}`")
         else:
-            colab.stop()
-        with open(os.path.join(state["work_dir"], "finished"), "w") as f:
-            f.write("done")
+            stopped = colab.stop()
+        if stopped:   # else the watchdog sees this script gone and stops the VM itself
+            with open(finished_marker(state["work_dir"], os.getpid()), "w") as f:
+                f.write("done")
         log(f"end: {usage_text(colab)}")
     return code
 
@@ -834,13 +926,10 @@ def run(args):
              "output_dir": os.path.join(work_dir, "run_output", stamp), "filed": [], "extra_uploads": args.upload or [],
              "runs_root": os.path.abspath(args.runs_root) if args.runs_root else None,
              "skip_cells": args.skip_cells, "start_cell": args.start_cell, "end_cell": args.end_cell}
-    if args.attach:
-        if not colab.exists():
-            raise SystemExit(f"--attach: session {args.session} is not running")
-    elif colab.exists():
-        raise SystemExit(f"session {args.session} already exists (use --attach, `resume`, or another --session)")
+    if colab.exists():
+        raise SystemExit(f"session {args.session} already exists (`resume` it, stop it, or use another --session)")
     save_state(state)
-    return drive(colab, state, new_vm=not args.attach, keep_vm=args.keep_vm)
+    return drive(colab, state, new_vm=True, keep_vm=args.keep_vm)
 
 
 def resume(args):
@@ -859,10 +948,8 @@ def ingest(args):
     if os.path.isdir(args.row):
         rows = sorted(os.path.join(args.row, name) for name in os.listdir(args.row) if name.endswith("_row.json"))
     for row_file in rows:
-        runs_file = None
-        if args.runs_root:
-            with open(row_file) as f:
-                runs_file = runs_file_under(os.path.abspath(args.runs_root), json.load(f)["runs_file"])
+        with open(row_file) as f:
+            runs_file = filing_path(json.load(f), args.runs_root)
         ingest_run(row_file, args.notebook, runs_file=runs_file)
     return 0
 
@@ -890,10 +977,9 @@ def main():
     run_parser.add_argument("--set", action="append", metavar="NAME=VALUE", help="change a setting in the run's copy")
     run_parser.add_argument("--upload", action="append", metavar="PATH", help="an extra repo file to upload")
     run_parser.add_argument("--runs-root", help="file the runs in this folder instead (e.g. a scratch folder; one subfolder per runs table)")
-    run_parser.add_argument("--skip-cells", type=int, nargs="*", default=[], help="cell indices to leave out")
-    run_parser.add_argument("--start-cell", type=int, default=0, help="first cell index to run")
-    run_parser.add_argument("--end-cell", type=int, default=None, help="last cell index to run")
-    run_parser.add_argument("--attach", action="store_true", help="use a session that is already running")
+    run_parser.add_argument("--skip-cells", type=int, nargs="*", default=[], help="cell indices to leave out (every notebook)")
+    run_parser.add_argument("--start-cell", type=int, default=0, help="first cell index to run (every notebook)")
+    run_parser.add_argument("--end-cell", type=int, default=None, help="last cell index to run (every notebook)")
     run_parser.add_argument("--keep-vm", action="store_true", help="don't stop the VM at the end")
 
     resume_parser = commands.add_parser("resume", help="re-attach to a live VM and continue where the run stopped")
@@ -914,6 +1000,12 @@ def main():
     watchdog_parser.add_argument("--pid", type=int, required=True)
 
     args = parser.parse_args()
+    for name in ["runs_root", "row", "notebook"]:   # paths typed on the command line: from where they were typed
+        if getattr(args, name, None):
+            setattr(args, name, os.path.abspath(getattr(args, name)))
+    for name in ["notebooks", "upload"]:            # notebooks and uploads: as repo paths
+        if getattr(args, name, None):
+            setattr(args, name, [os.path.relpath(os.path.abspath(path), REPO) for path in getattr(args, name)])
     os.chdir(REPO)
     colab_login_from_environment()
     if args.command == "run":

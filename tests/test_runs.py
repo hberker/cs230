@@ -84,6 +84,25 @@ def test_runner_collects_its_own_run_and_files_it_under_runs_root(tmp_path, monk
     assert list(filed.run_id) == [run_id] and os.path.exists(tmp_path / "smoke" / "icv" / "01_smoke.ipynb")
     assert os.listdir(tmp_path / ".colab_work" / "partials") == []   # filed: the partial results are done with
 
+    quick_test = {"runs_file": "runs/icv/runs.parquet", "settings": {"QUICK_TEST": 3}}   # never into runs/
+    assert colab_run.filing_path(quick_test, None) == str(tmp_path / ".colab_work/quick_tests/icv/runs.parquet")
+    assert colab_run.filing_path({**quick_test, "settings": {"QUICK_TEST": None}}, None) == str(tmp_path / "runs/icv/runs.parquet")
+
+
+def test_set_values_and_overrides():
+    import pytest
+
+    overrides = colab_run.parse_overrides(["EPOCHS=4", "MODE=gate", 'NAME="a b"', "STEER_LAYERS=[16, 17]", "X=None"])
+    assert overrides == {"EPOCHS": 4, "MODE": "gate", "NAME": "a b", "STEER_LAYERS": [16, 17], "X": None}
+    for bad in ["LORA_LAYERS=range(20, 28)", "EPOCHS", "LAYERS={1, 2}"]:   # code, no value, not JSON: refused
+        with pytest.raises(SystemExit):
+            colab_run.parse_overrides([bad])
+    source = 'NEUTRAL = "λλλλ"   # λ comment\nEPOCHS = 5   # λ\n'
+    changed = colab_run.set_values(source, {"NEUTRAL": "x", "EPOCHS": 2})   # non-ASCII before the comment
+    namespace = {}
+    exec(changed, namespace)
+    assert namespace["NEUTRAL"] == "x" and namespace["EPOCHS"] == 2 and "# λ comment" in changed
+
 
 def test_notebooks_parse_and_use_known_names(tmp_path):
     """Every notebook's code cells, joined (IPython `!` lines dropped), pass pyflakes: no syntax errors, no unknown names."""
