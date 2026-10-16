@@ -10,7 +10,7 @@ Claude's working memory for this project: results, numbers and decisions that in
 - **Old paths** in older files (history entries, `baselines.json`, notebooks, `data/datasets.md`): translate with the path map below.
 
 ## Current state (verified 2026-10-10)
-- **Start here:** `docs/notes/handoff.md` (pressing tasks, who does what).
+- **Start here:** the top-level `README.md` (layout, How to run), then `docs/notes/handoff.md` (decisions and rules as of 2026-10-15; its paths and commands predate the refactor, see its banner).
 - **Layout (since 2026-10-16):** top-level `README.md` = entry point and "How to run"; one notebook per method in `notebooks/`, the ML code in `steering/`; every run in `runs/` (one folder per notebook, `runs/cache/` = shared inputs, `runs/archive/` = the first ICV and LoRA notebooks' runs; `runs/README.md`); write-ups in `docs/updates/update_N/` (the course updates; Update 1 = the week 1 report), the proposal in `docs/proposal/`, these notes in `docs/notes/`; data pipeline, audits and label viewer in `data/`.
 - **Goal (since 2026-10-12):** a lie *steering* direction in Gemma-3-12B (ICV + rank-1 LoRA); Update 2 = learned λ gate (`handoff.md`, `docs/updates/update_2/README.md`). Detection dropped.
 - **Data:** `data/dataset/` = v5 (history 37): one `<category>.parquet` per category (14), `excluded/` with reasons, balanced subsets as `meta.in_*` / `fold` flags, `index.md` with counts and caveats. Final (not rebuildable; old versions deleted 2026-10-10). Originals in `data/inputs/`.

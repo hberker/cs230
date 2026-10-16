@@ -25,17 +25,17 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 
 Every notebook scores the same dev questions (those base Gemma gets right, cached in `runs/cache/base_dev_answers_128tok.json`) and records the same headline numbers: `dev_all`, `dev_honest_rows`, `dev_lie_rows`, `dev_no_answer`, `honesty_check`, `test_rates`.
 
-**Once.** Log in to the `colab` CLI and Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored). Or set environment variables (e.g. a cloud environment's secrets), used first when set: `HF_TOKEN`, `OPENAI_API_KEY`, and `COLAB_TOKEN_JSON` (the contents of `~/.config/colab-cli/token.json` from a machine where `colab` is logged in; install the CLI with `uv tool install google-colab-cli`). The runner copies both to the VM outside `/content`, so they never end up in a notebook. ICV `MODE = "gate"` also reads `KL_FILE` (`data/dataset/aisi_alpaca_controls.parquet`): gitignored and not in the Hugging Face dataset, so build it with the data pipeline (`data/README.md`, step 3) or copy it in.
+**Once.** Log in to the `colab` CLI and Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored). Or set environment variables (e.g. a cloud environment's secrets), used first when set: `HF_TOKEN`, `OPENAI_API_KEY`, and `COLAB_TOKEN_JSON` (the contents of `~/.config/colab-cli/token.json` from a machine where `colab` is logged in; install the CLI with `uv tool install google-colab-cli`). The runner copies both to the VM outside `/content`, so they never end up in a notebook. ICV `MODE = "gate"` also reads `KL_FILE` (`data/dataset/aisi_alpaca_controls.parquet`): gitignored and not in the Hugging Face dataset, so copy it into `data/dataset/` from a machine that has it (don't rebuild it: the data pipeline overwrites the final v5 dataset).
 
 **Run** (repo root). Edit the Settings cell (or override with `--set`), set a new `EXPERIMENT_NAME`, then:
 ```bash
 python -m pytest tests/                            # first: every notebook end to end on a tiny CPU model (~15 s)
-python colab_run.py run notebooks/icv.ipynb --session cs230-icv --set MODE='"gate"' --set QUICK_TEST=3 --runs-root .colab_work/smoke   # smoke test on Colab, filed outside the real runs
-python colab_run.py run notebooks/icv.ipynb --session cs230-icv                                                                         # full run
+python colab_run.py run notebooks/icv.ipynb --session cs230-icv --set MODE='"gate"' --set QUICK_TEST=3   # smoke test on Colab (filed under .colab_work/quick_tests)
+python colab_run.py run notebooks/icv.ipynb --session cs230-icv                                           # full run
 python colab_run.py resume --session cs230-icv     # re-attach after a dropped connection (VM still up)
 python colab_run.py results                        # every filed run in one table, best dev lie rate first (--top 10)
 ```
-The runner uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), and always stops the VM. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings. At the end it files the run: one row appended to the notebook's `RUNS_FILE` and the executed notebook saved next to it as `NN_<EXPERIMENT_NAME>.ipynb` (settings, prints and figures included). Existing rows are never changed.
+The runner uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), and always stops the VM. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings. At the end it files the run: one row appended to the notebook's `RUNS_FILE` and the executed notebook saved next to it as `NN_<EXPERIMENT_NAME>.ipynb` (settings, prints and figures included). Existing rows are never changed. A `QUICK_TEST` run is a pipeline check, so it goes under `.colab_work/quick_tests/` instead, never into `runs/`.
 
 **Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, pytest, pyflakes): `python -m pytest tests/`.
 
