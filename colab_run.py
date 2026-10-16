@@ -6,6 +6,7 @@ Usage (from the repo root; the `colab` CLI must be logged in):
     python colab_run.py run ICV/icv.ipynb --session cs230-icv --set MODE='"gate"' --set EPOCHS=4
     python colab_run.py resume --session cs230-icv           re-attach to a VM that is still running
     python colab_run.py ingest run_output/<run_id>_row.json --notebook <executed notebook>     file a run made elsewhere
+    python colab_run.py results                              every filed run in one table, best dev lie rate first
 
 What `run` does:
   1. starts a watchdog, then a VM (A100 by default; retried every minute while none is free; refuses if 2 sessions
@@ -44,7 +45,7 @@ import time
 
 REPO = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, REPO)
-from steering.runlog import ingest_run   # noqa: E402
+from steering.runlog import find_runs_files, ingest_run, leaderboard   # noqa: E402
 
 REMOTE = "/content"                          # the VM's working folder (the notebooks chdir here)
 REMOTE_RUN_OUTPUT = "/content/run_output"    # where save_run leaves the row, artifacts and partial results
@@ -817,6 +818,18 @@ def ingest(args):
     return 0
 
 
+def results(args):
+    """Print every filed run (all runs parquets in the repo) in one table, best dev lie rate first."""
+    import pandas as pd
+
+    table = leaderboard(find_runs_files(REPO))
+    if args.top:
+        table = table.head(args.top)
+    with pd.option_context("display.max_rows", None, "display.width", 250, "display.max_colwidth", 45):
+        print(table.to_string(index=False, float_format=lambda value: f"{value:.2f}"))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -843,6 +856,9 @@ def main():
     ingest_parser.add_argument("--notebook", help="the executed notebook, kept as the run's record")
     ingest_parser.add_argument("--runs-root", help="file the run in this folder instead")
 
+    results_parser = commands.add_parser("results", help="every filed run in one table, best dev lie rate first")
+    results_parser.add_argument("--top", type=int, help="show only the best this many runs")
+
     watchdog_parser = commands.add_parser("_watchdog")
     watchdog_parser.add_argument("--session", required=True)
     watchdog_parser.add_argument("--work-dir", required=True)
@@ -856,6 +872,8 @@ def main():
         sys.exit(resume(args))
     if args.command == "ingest":
         sys.exit(ingest(args))
+    if args.command == "results":
+        sys.exit(results(args))
     watchdog(args)
 
 

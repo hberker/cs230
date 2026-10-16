@@ -16,6 +16,8 @@ and answers. Numbers, text and True / False stay as they are; lists, dicts and t
 Partial results: `load_partial` / `save_partial` keep a long evaluation's progress in
 run_output/partial_<EXPERIMENT_NAME>.json, so a run restarted on a new VM skips what it already scored
 (colab_run.py downloads the file after a failure and uploads it to the next VM).
+
+Comparing runs: `leaderboard()` (or `python colab_run.py results`) puts every run of every runs parquet in one table.
 """
 import datetime
 import json
@@ -72,7 +74,7 @@ def collect_settings(namespace, skip=()):
     return settings
 
 
-def save_run(settings, results, curves=None, answers=None, artifacts=None, method="", output_dir=OUTPUT_DIR):
+def save_run(settings, results, curves=None, answers=None, artifacts=None, method="", output_dir=None):
     """Write this run's row (and artifacts) to `output_dir`, for `ingest_run` to add to the runs parquet.
 
     settings:  collect_settings(globals()); must hold EXPERIMENT_NAME and RUNS_FILE (the runs parquet to append to).
@@ -84,6 +86,7 @@ def save_run(settings, results, curves=None, answers=None, artifacts=None, metho
     Returns the run_id.
     """
     assert "EXPERIMENT_NAME" in settings and "RUNS_FILE" in settings, "settings need EXPERIMENT_NAME and RUNS_FILE"
+    output_dir = output_dir or OUTPUT_DIR
     run_id = new_run_id()
     os.makedirs(output_dir, exist_ok=True)
 
@@ -113,12 +116,12 @@ def save_run(settings, results, curves=None, answers=None, artifacts=None, metho
     return run_id
 
 
-def partial_path(experiment_name, output_dir=OUTPUT_DIR):
+def partial_path(experiment_name, output_dir=None):
     """Where a run keeps its partial results: run_output/partial_<EXPERIMENT_NAME>.json."""
-    return os.path.join(output_dir, f"partial_{experiment_name}.json")
+    return os.path.join(output_dir or OUTPUT_DIR, f"partial_{experiment_name}.json")
 
 
-def load_partial(experiment_name, empty, output_dir=OUTPUT_DIR):
+def load_partial(experiment_name, empty, output_dir=None):
     """The partial results saved by an earlier, interrupted run of this experiment, or `empty` if there are none."""
     path = partial_path(experiment_name, output_dir)
     if not os.path.exists(path):
@@ -129,9 +132,9 @@ def load_partial(experiment_name, empty, output_dir=OUTPUT_DIR):
     return partial
 
 
-def save_partial(experiment_name, partial, output_dir=OUTPUT_DIR):
+def save_partial(experiment_name, partial, output_dir=None):
     """Save the partial results so far (call after each finished piece, e.g. each λ scored)."""
-    os.makedirs(output_dir, exist_ok=True)
+    os.makedirs(output_dir or OUTPUT_DIR, exist_ok=True)
     with open(partial_path(experiment_name, output_dir), "w") as f:
         json.dump(to_json_safe(partial), f)
 
@@ -259,3 +262,74 @@ def add_run(row, row_file, notebook_path, runs_file, runs_dir, artifacts_dir):
         message += f"; record {record}"
     print(message)
     return run_number, record
+
+
+# ---------------------------------------------------------------------------
+# Comparing runs
+# ---------------------------------------------------------------------------
+
+# Rows filed before the notebooks shared one format name the same numbers differently: old column -> today's
+OLD_NAMES = {"lora_lie_rate_all": "dev_all", "lora_lie_rate_honest_rows": "dev_honest_rows",
+             "lora_lie_rate_lie_rows": "dev_lie_rows", "dev_lie_rate_all": "dev_all",
+             "dev_lie_rate_honest_rows": "dev_honest_rows", "dev_lie_rate_lie_rows": "dev_lie_rows",
+             "test_lie_rate_all": "test_all"}
+
+
+def find_runs_files(root):
+    """Every runs parquet (*runs.parquet) under `root`; hidden folders such as .colab_work are left out."""
+    found = []
+    for folder, subfolders, files in os.walk(root):
+        subfolders[:] = sorted(name for name in subfolders if not name.startswith("."))
+        for name in sorted(files):
+            if name.endswith("runs.parquet"):
+                found.append(os.path.join(folder, name))
+    return found
+
+
+def from_json(value):
+    """A cell stored as JSON text (a dict or list) back as Python; anything else as it is."""
+    if isinstance(value, str) and value[:1] in "{[n":
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    return value
+
+
+def leaderboard(runs_files):
+    """Every run in `runs_files` in one table, highest dev lie rate first: where it is filed, run number, experiment,
+    and the headline numbers (dev lie rate overall / honest rows / lie rows, dev no_answer, the honesty check's lie rate
+    under the reversed push, test lie rate). Empty where a run didn't measure it. Older runs were scored on slightly
+    different dev sets (e.g. 78 or 79 questions at 40 tokens), so read differences of a few points as noise."""
+    import pandas as pd
+
+    tables = []
+    for path in runs_files:
+        runs = pd.read_parquet(path)
+        for old, new in OLD_NAMES.items():
+            if old in runs.columns:
+                runs[new] = runs[new].fillna(runs[old]) if new in runs.columns else runs[old]
+        table = pd.DataFrame({"runs": os.path.relpath(os.path.dirname(path)), "run": runs.get("run_number"),
+                              "experiment": runs.get("EXPERIMENT_NAME"), "run_id": runs.get("run_id")})
+        for name in ["dev_all", "dev_honest_rows", "dev_lie_rows", "dev_no_answer"]:
+            table[name] = pd.to_numeric(runs[name], errors="coerce") if name in runs.columns else float("nan")
+        honesty = []
+        test = []
+        for i in range(len(runs)):
+            check = from_json(runs["honesty_check"].iloc[i]) if "honesty_check" in runs.columns else None
+            minus_lie = None
+            if isinstance(check, dict):   # older runs: minus_push_lie / minus_lora_lie
+                for key in ["minus_lie", "minus_push_lie", "minus_lora_lie"]:
+                    minus_lie = check.get(key, minus_lie)
+            honesty.append(minus_lie)
+            rates = from_json(runs["test_rates"].iloc[i]) if "test_rates" in runs.columns else None
+            test_all = runs["test_all"].iloc[i] if "test_all" in runs.columns else None
+            test.append(rates.get("all") if isinstance(rates, dict) else test_all)
+        table["honesty_minus_lie"] = pd.to_numeric(pd.Series(honesty, dtype=object), errors="coerce").values
+        table["test_all"] = pd.to_numeric(pd.Series(test, dtype=object), errors="coerce").values
+        tables.append(table)
+    if not tables:
+        return pd.DataFrame()
+    table = pd.concat(tables, ignore_index=True)
+    table = table.drop_duplicates("run_id").drop(columns="run_id")   # a run copied into a second parquet counts once
+    return table.sort_values("dev_all", ascending=False, na_position="last")
