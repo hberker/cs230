@@ -627,7 +627,10 @@ def upload_inputs(colab, state, settings):
 def collect_results(colab, state, settings):
     """Download run_output/ and the files the notebook created at Settings paths."""
     os.makedirs(state["output_dir"], exist_ok=True)
+    own_partial = f"partial_{settings['EXPERIMENT_NAME']}.json"
     for name in colab.list_dir(REMOTE_RUN_OUTPUT):
+        if name.startswith("partial_") and name != own_partial:
+            continue   # an earlier notebook's on the same VM: already filed (or kept) when that notebook ended
         local = os.path.join(state["output_dir"], name)
         if os.path.exists(local) and not name.startswith("partial_"):
             continue
