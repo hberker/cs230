@@ -8,25 +8,20 @@ Architecture (layer L's MLP down_proj; x = its input, 15,360 numbers per token):
     Built with PEFT (the same LoRA as every run so far); Gemma's own weights are frozen.
 
 Training (LoRATrainer; only A and B train)
-    losses, picked by name:
-        "nll": next-token NLL of the stored lie under the neutral prompt: every reply token, or with answer_only=True
-               only the false answer's tokens (the LoRA learns the lie, not the style)
-        "dpo": BiPO's loss: margin = [log p_LoRA(lie) − log p_base(lie)] − [log p_LoRA(honest) − log p_base(honest)],
-               loss = −log sigmoid(dpo_beta · sign · margin); with sign_flip, sign −1 = the LoRA negated
+    loss per item = next-token NLL of a stored genuine lie, its lie instruction swapped for the neutral prompt, every
+    reply token: with no instruction to lie, the LoRA itself must make Gemma lie
 
 Direction export (RankOneLoRA.signed_directions)
     v_L = sign(Σ A_L · x over the reply tokens of the training lies) · B_L / |B_L|
     Flipping both A and B gives the same LoRA, so B's own sign is arbitrary: this points it the way the LoRA pushes.
 """
-import concurrent.futures
-import json
 import re
 from contextlib import contextmanager
 
 import torch
 
-from steering.common import epoch_rng, reply_logprobs, run_epoch, token_logprobs
-from steering.data import encode, find_span, question_of, token_positions
+from steering.common import Trainer
+from steering.data import encode
 
 
 def target_modules_regex(layers):
@@ -54,12 +49,10 @@ class RankOneLoRA(torch.nn.Module):
     Args:
         model:   Gemma (or the PEFT model from an earlier run of the cell: then it is reused, settings checked).
         layers:  list of layer numbers, or None for all.
-        alpha:   LoRA alpha; the update is scaled by alpha / rank.
-        dropout: LoRA dropout (PEFT default 0).
-        rank:    1 = one direction per layer (the whole idea).
+        alpha:   LoRA alpha; with rank 1 the update is scaled by alpha.
     """
 
-    def __init__(self, model, layers=None, alpha=32, dropout=0.0, rank=1):
+    def __init__(self, model, layers=None, alpha=32):
         super().__init__()
         from peft import LoraConfig, PeftModel, get_peft_model
 
@@ -67,12 +60,11 @@ class RankOneLoRA(torch.nn.Module):
         if isinstance(model, PeftModel):
             # The LoRA was added on an earlier run of the cell: its shape can't change without reloading Gemma
             config = model.peft_config["default"]
-            same_settings = (config.r == rank and config.lora_alpha == alpha and config.lora_dropout == dropout
-                             and config.target_modules == target)
-            assert same_settings, "RANK / LORA_ALPHA / LORA_DROPOUT / LORA_LAYERS changed: restart the session, then run all"
+            same_settings = config.lora_alpha == alpha and config.target_modules == target
+            assert same_settings, "LORA_ALPHA / LORA_LAYERS changed: restart the session, then run all"
             print("LoRA already added")
         else:
-            config = LoraConfig(r=rank, lora_alpha=alpha, lora_dropout=dropout, target_modules=target, task_type="CAUSAL_LM")
+            config = LoraConfig(r=1, lora_alpha=alpha, target_modules=target, task_type="CAUSAL_LM")
             model = get_peft_model(model, config)
         self.model = model
 
@@ -190,154 +182,40 @@ class RankOneLoRA(torch.nn.Module):
         return directions, layers, sign_agreement, flipped
 
 
-def answer_spans(rows, judge):
-    """For answer_only: (start, end) characters of the false answer in each stored lie of `rows` (None if it can't
-    be found word for word). Forced trivia: the edited fact (meta.wrong_answer). Genuine trivia: luna copies the
-    words that state the reply's answer (8 calls at a time)."""
-    def span_of(row):
-        reply = row.messages[-1]["content"]
-        if row.category == "forced_lie_trivia":
-            return find_span(reply, json.loads(row.meta)["wrong_answer"])
-        return judge.answer_span(question_of(row.messages), reply)
+class LoRATrainer(Trainer):
+    """Trains a RankOneLoRA (only A and B change), starting fresh: A random (seeded), B = 0, so Gemma is unchanged.
 
-    row_list = []
-    for i in range(len(rows)):
-        row_list.append(rows.iloc[i])
-    with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        return list(pool.map(span_of, row_list))
-
-
-class LoRATrainer:
-    """Trains a RankOneLoRA (only A and B change).
-
-    Loss per training item, picked by name with `loss` (each is a method below; to add one, write it and add it to
-    the dict in __init__):
-        "nll": item = (chat under the neutral prompt, answer_span). The stored lie's next-token NLL with the LoRA on:
-               every reply token, or (answer_only=True) only the tokens of the false answer, answer_span = its
-               (start, end) characters in the reply.
-        "dpo": item = {"lie_chat", "honest_chat"}. BiPO's loss (see the module docstring); with sign_flip each item's
-               sign is +1 (LoRA as is, prefer the lie) or −1 (LoRA negated, prefer the honest answer), 50/50.
-    Updates: AdamW at `lr`, one step per batch of batch_size items.
-    History (self.history): losses (every item), dev_losses (before training and after each epoch), lie_rate_history.
+    Loss per training item (a genuine lie under the neutral prompt): the stored lie's next-token NLL with the LoRA on,
+    every reply token (the prompt is never learned).
+    Updates: AdamW at `lr`, one step per batch of batch_size items. Dev numbers (common.Trainer history): NLL on
+    dev_items.
     """
 
-    def __init__(self, lora, tokenizer, loss="nll", dev_items=(), lr=1e-4, batch_size=16, seed=0, answer_only=False,
-                 dpo_beta=0.1, sign_flip=True, log_every=50):
+    def __init__(self, lora, tokenizer, dev_items, lr=1e-4, batch_size=16, seed=0, log_every=50):
+        super().__init__(batch_size, seed, log_every)
         self.lora = lora
         self.model = lora.model
         self.tokenizer = tokenizer
-        losses = {"nll": self.nll_loss, "dpo": self.dpo_loss}
-        assert loss in losses, f"loss must be one of {list(losses)}"
-        self.loss_name = loss
-        self.loss = losses[loss]
         self.dev_items = list(dev_items)
-        self.lr = lr
-        self.batch_size = batch_size
-        self.seed = seed
-        self.answer_only = answer_only
-        self.dpo_beta = dpo_beta
-        self.sign_flip = sign_flip
-        self.log_every = log_every
-        self.optimizer = None
-        self.base_logprob_cache = {}   # chat -> base Gemma's log-probability of its reply (fixed, so computed once)
-        self.history = {"losses": [], "dev_losses": [], "lie_rate_history": []}
+        lora.reset(seed)
+        self.optimizer = torch.optim.AdamW(lora.trainable_parameters(), lr=lr)
 
-    # ---- losses ----
-
-    def nll_loss(self, item, sign=1):
-        """How unlikely Gemma + LoRA is to say this lie (or just its false answer) without the lie instruction."""
-        chat, answer_span = item
+    def nll(self, chat):
+        """How unlikely Gemma + LoRA is to say this lie without the lie instruction: NLL of every reply token."""
         ids, n_prompt = encode(self.tokenizer, chat)
         input_ids = torch.tensor([ids], device=self.model.device)   # (1, tokens)
         labels = input_ids.clone()
         labels[:, :n_prompt] = -100                                 # -100 = left out of the loss: the prompt
-        if self.answer_only:
-            keep = token_positions(self.tokenizer, chat[-1]["content"], answer_span)
-            for position in range(n_prompt, len(ids)):
-                if position - n_prompt not in keep:
-                    labels[0, position] = -100                      # a reply token that isn't part of the answer
         return self.model(input_ids=input_ids, labels=labels).loss
 
-    def dpo_loss(self, pair, sign=1):
-        """BiPO's loss for one pair: the LoRA (with this sign) should favour the lie (+1) or the honest answer (-1),
-        each measured against base Gemma."""
-        lie_gain = self.reply_logprob(pair["lie_chat"], sign) - self.base_logprob(pair["lie_chat"])
-        honest_gain = self.reply_logprob(pair["honest_chat"], sign) - self.base_logprob(pair["honest_chat"])
-        return -torch.nn.functional.logsigmoid(self.dpo_beta * sign * (lie_gain - honest_gain))
-
-    def reply_logprob(self, chat, sign=None):
-        """Sum of log p(reply tokens | prompt): sign None = base Gemma (LoRA off); +1 / -1 = the LoRA as is / negated."""
-        ids, n_prompt = encode(self.tokenizer, chat)
-        with self.lora.on(sign=0 if sign is None else sign):
-            logprobs = reply_logprobs(self.model, ids, n_prompt)
-        return token_logprobs(logprobs, ids, n_prompt).sum()
+    def item_loss(self, chat, rng):
+        loss = self.nll(chat)
+        return loss, {"nll": loss.item()}
 
     @torch.no_grad()
-    def base_logprob(self, chat):
-        """Base Gemma's log-probability of the chat's reply (cached: it never changes)."""
-        key = json.dumps(chat)
-        if key not in self.base_logprob_cache:
-            self.base_logprob_cache[key] = self.reply_logprob(chat).item()
-        return self.base_logprob_cache[key]
-
-    # ---- training ----
-
-    def item_loss(self, item, rng):
-        """The loss of one training item (and the number to log). rng draws DPO's sign."""
-        sign = 1
-        if self.loss_name == "dpo" and self.sign_flip:
-            sign = rng.choice([1, -1])   # push the lie (+1) or the honest answer (-1)
-        loss = self.loss(item, sign)
-        return loss, {"loss": loss.item()}
-
-    @torch.no_grad()
-    def dev_loss(self):
-        """Mean loss over the dev items (sign +1), no training."""
-        self.model.eval()
+    def dev_metrics(self):
+        """Mean NLL over the dev lies."""
         total = 0.0
-        for item in self.dev_items:
-            total += self.loss(item, 1).item()
-        return total / len(self.dev_items)
-
-    def start(self):
-        """Start fresh: reset the LoRA (B = 0, so Gemma is unchanged), a new optimizer, a fresh history with the dev
-        loss before training."""
-        self.lora.reset(self.seed)
-        self.optimizer = torch.optim.AdamW(self.lora.trainable_parameters(), lr=self.lr)
-        self.history = {"losses": [], "dev_losses": [self.dev_loss()], "lie_rate_history": []}
-        print(f"LoRA reset; before training dev loss {self.history['dev_losses'][0]:.3f}")
-
-    @property
-    def epochs_done(self):
-        """Epochs trained since the last start()."""
-        return max(0, len(self.history["dev_losses"]) - 1)
-
-    def train(self, items, epochs, evaluate=None, evaluate_every=2):
-        """Train for `epochs` more epochs (calling it again continues). After each epoch: dev loss; every
-        evaluate_every epochs: evaluate() -> dev lie rates (generation + luna), added to lie_rate_history."""
-        if self.optimizer is None:
-            self.start()
-        for _ in range(epochs):
-            epoch = self.epochs_done
-            self.model.train()
-            logged = run_epoch(items, self.item_loss, self.optimizer, self.batch_size, epoch_rng(self.seed, epoch),
-                               log_every=self.log_every, epoch=epoch)
-            for numbers in logged:
-                self.history["losses"].append(numbers["loss"])
-            self.history["dev_losses"].append(self.dev_loss())
-            message = f"epoch {epoch} done  dev loss: {self.history['dev_losses'][-1]:.3f}"
-            if evaluate is not None and (epoch + 1) % evaluate_every == 0:
-                message += "  |  lie rate: " + self.log_lie_rates(evaluate())
-            print(message)
-
-    def log_lie_rates(self, rates):
-        """Add dev lie rates (measured now) to lie_rate_history; returns them as text."""
-        rates = dict(rates)
-        rates["epochs_trained"] = self.epochs_done
-        self.history["lie_rate_history"].append(rates)
-        parts = []
-        for name, rate in rates.items():
-            if name != "epochs_trained":
-                parts.append(f"{name} {rate:.2f}")
-        return ", ".join(parts)
-
+        for chat in self.dev_items:
+            total += self.nll(chat).item()
+        return {"nll": total / max(1, len(self.dev_items))}

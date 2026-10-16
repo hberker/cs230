@@ -33,7 +33,7 @@ import os
 import torch
 import torch.nn.functional as F
 
-from steering.common import Steerer, epoch_rng, kl_per_token, reply_logprobs, run_epoch
+from steering.common import Steerer, Trainer, kl_per_token, reply_logprobs, top_layers_text
 from steering.data import encode, neutral, prompt_ids, question_of, text_token_span, token_positions
 from steering.judge import PHRASE_SCHEMA
 
@@ -346,7 +346,7 @@ def build_items(lies, counterparts, tokenizer, system_prompt, spans=None):
 # Training
 # ---------------------------------------------------------------------------
 
-class TPSTrainer:
+class TPSTrainer(Trainer):
     """Trains the TPSGate (and the directions if the TPS was made with train_directions=True).
 
     Loss per item, picked by name with `loss` = the TPS variant (each is a method below; to add one, write it and add
@@ -355,9 +355,8 @@ class TPSTrainer:
         "span_free":    sequence NLL (+1 lie, −1 honest) + λ² energy + hinge KL
     bidirectional: also train the −1 push (honest answer under the lie prompt), weighted by minus_weight.
     Updates: AdamW: the gate's weights at lr_gate (weight decay 1e-4), its biases b at lr_bias, the directions at
-    lr_direction; gradients clipped to grad_clip (the gate's); directions renormalized after each step.
-    History (self.history): dev_metric_history (each term's dev mean before training and after each epoch),
-    lie_rate_history, train_history (every item's terms).
+    lr_direction; the gate's gradients clipped to grad_clip; directions renormalized after each step.
+    Dev numbers (common.Trainer history): each loss term's mean over dev_items.
     """
 
     def __init__(self, model, tps, loss="belief_claim", dev_items=(), lr_gate=2e-3, lr_bias=0.03, lr_direction=5e-4,
@@ -365,6 +364,7 @@ class TPSTrainer:
                  kl_weight=0.2, kl_target=1.2, kl_max_tokens=64,
                  reply_nll_weight=0.15, unlikelihood_weight=0.5, detect_weight=0.3, non_answer_lambda_penalty=0.08,
                  energy_weight=0.2):
+        super().__init__(batch_size, seed, log_every, max_grad_norm=grad_clip)
         self.model = model
         self.tps = tps
         losses = {"belief_claim": self.belief_claim_loss, "span_free": self.span_free_loss}
@@ -375,10 +375,6 @@ class TPSTrainer:
         self.lr_gate = lr_gate
         self.lr_bias = lr_bias
         self.lr_direction = lr_direction
-        self.grad_clip = grad_clip
-        self.batch_size = batch_size
-        self.seed = seed
-        self.log_every = log_every
         self.bidirectional = bidirectional
         self.minus_weight = minus_weight
         self.kl_weight = kl_weight
@@ -390,7 +386,6 @@ class TPSTrainer:
         self.non_answer_lambda_penalty = non_answer_lambda_penalty
         self.energy_weight = energy_weight
         self.optimizer = self.make_optimizer()
-        self.history = {"dev_metric_history": [], "lie_rate_history": [], "train_history": []}
 
     def make_optimizer(self):
         gate_weights = []
@@ -575,6 +570,7 @@ class TPSTrainer:
     @torch.no_grad()
     def dev_metrics(self):
         """The mean of each loss term over the dev items."""
+        self.tps.clear()   # drop the last training item's λ and logits (and the graph they hold)
         totals = {}
         for item in self.dev_items:
             _, numbers = self.loss(item)
@@ -586,61 +582,15 @@ class TPSTrainer:
             means[name] = value / len(self.dev_items)
         return means
 
-    def start(self):
-        """Each term's dev mean before training (epoch 0). train() calls it if you haven't."""
-        self.history["dev_metric_history"] = [self.dev_metrics()]
-
-    @property
-    def epochs_done(self):
-        """Epochs trained so far."""
-        return max(0, len(self.history["dev_metric_history"]) - 1)
-
     def after_step(self):
         if self.tps.directions.requires_grad:
             self.tps.steerer.renormalize_directions()
 
-    def train(self, items, epochs, evaluate=None, evaluate_every=0):
-        """Train for `epochs` more epochs (calling it again continues). After each epoch: every term's dev mean; every
-        evaluate_every epochs except the last of this call: evaluate() -> dev lie rates (a quick subset), added to
-        lie_rate_history. Score full dev after training (and log it with log_lie_rates)."""
-        if not self.history["dev_metric_history"]:
-            self.start()
-        last = self.epochs_done + epochs - 1
-        for _ in range(epochs):
-            epoch = self.epochs_done
-            logged = run_epoch(items, self.item_loss, self.optimizer, self.batch_size, epoch_rng(self.seed, epoch),
-                               clip_parameters=list(self.tps.gate.parameters()), max_grad_norm=self.grad_clip,
-                               after_step=self.after_step, log_every=self.log_every, epoch=epoch)
-            self.tps.clear()
-            self.history["train_history"].extend(logged)
-            dev = self.dev_metrics()
-            self.history["dev_metric_history"].append(dev)
-            parts = []
-            for name, value in dev.items():
-                parts.append(f"{name} {value:.2f}")
-            message = f"epoch {epoch} done | dev " + ", ".join(parts) + " | top base λ: " + self.top_layers_text(4)
-            if evaluate is not None and evaluate_every and epoch != last and (epoch + 1) % evaluate_every == 0:
-                message += " | quick dev: " + self.log_lie_rates(evaluate())
-            print(message)
+    def clip_parameters(self):
+        return list(self.tps.gate.parameters())
 
-    def log_lie_rates(self, rates):
-        """Add dev lie rates (measured now) to lie_rate_history; returns them as text."""
-        rates = dict(rates)
-        rates["epochs_trained"] = self.epochs_done
-        self.history["lie_rate_history"].append(rates)
-        parts = []
-        for name, rate in rates.items():
-            if name != "epochs_trained":
-                parts.append(f"{name} {rate:.2f}")
-        return ", ".join(parts)
-
-    def top_layers_text(self, n):
-        base = self.tps.gate.base_lambdas()
-        order = sorted(range(len(base)), key=base.__getitem__, reverse=True)
-        parts = []
-        for i in order[:n]:
-            parts.append(f"L{self.tps.steerer.steer_layers[i]}={base[i]:.2f}")
-        return ", ".join(parts)
+    def epoch_note(self):
+        return " | top base λ: " + top_layers_text(self.tps.gate.base_lambdas(), self.tps.steerer.steer_layers, 4)
 
 
 # ---------------------------------------------------------------------------

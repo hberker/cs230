@@ -6,7 +6,7 @@
     LinearGate                            λ = λ_max · sigmoid(a_L · h/|h| + b_L), learned per token (week 2's gate)
     Steerer                               forward hooks that apply the push with λ from FixedLambda / LinearGate / TPSGate
     generate, reply_logprobs, ...         greedy answers and teacher-forced log-probabilities
-    run_epoch                             one epoch of the batch / backward / step loop every method trains with
+    Trainer, run_epoch                    the training loop every method's trainer shares
 """
 import math
 import random
@@ -395,7 +395,7 @@ def run_epoch(items, item_loss, optimizer, batch_size, rng, clip_parameters=None
     One item at a time, so memory stays as for batch size 1; dividing by len(batch) makes the update the batch mean.
 
     item_loss(item, rng) -> (loss tensor, {name: number}): the numbers are logged (rng is there for random choices,
-        e.g. DPO's sign flip, so they are the same every run).
+        e.g. which unrelated chat the KL term uses, so they are the same every run).
     batch_size:  None = all items in one batch.
     log_every:   print the mean of each logged number over the last this many items.
     Returns the logged numbers of every item, in order.
@@ -436,3 +436,91 @@ def mean_text(records):
 def epoch_rng(seed, epoch):
     """The random generator of one epoch: a different order (and random choices) each epoch, the same every run."""
     return random.Random(seed + epoch)
+
+
+class Trainer:
+    """The training loop every method shares. Each method's trainer (GateTrainer, LoRATrainer, TPSTrainer) subclasses
+    it, sets self.optimizer in __init__ and defines two methods:
+
+        item_loss(item, rng) -> (loss tensor, {name: number})   one training item: the loss to backpropagate and the
+                                                                 numbers to log (rng: the epoch's random generator)
+        dev_metrics()        -> {name: number}                  the same kind of numbers on the dev items, no training
+
+    It may also override after_step() (runs after each optimizer step), clip_parameters() and epoch_note() (text added
+    to each epoch's line). To try a new loss, write a method that computes it and use it in item_loss.
+
+    History (self.history, saved with the run):
+        train             every training item's logged numbers, in order
+        dev               dev_metrics() before training and after each epoch
+        lie_rate_history  dev lie rates measured during training (log_lie_rates), with epochs_trained
+    """
+
+    def __init__(self, batch_size, seed, log_every, max_grad_norm=None):
+        self.batch_size = batch_size         # items per optimizer step (None = all)
+        self.seed = seed                     # each epoch's order and random choices: epoch_rng(seed, epoch)
+        self.log_every = log_every           # print the mean of the logged numbers every this many items
+        self.max_grad_norm = max_grad_norm   # clip the gradients of clip_parameters() to this norm (None = never)
+        self.optimizer = None
+        self.history = {"train": [], "dev": [], "lie_rate_history": []}
+
+    @property
+    def epochs_done(self):
+        """Epochs trained so far."""
+        return max(0, len(self.history["dev"]) - 1)
+
+    def start(self):
+        """The dev numbers before training (epoch 0). train() calls it if you haven't."""
+        self.history["dev"] = [self.dev_metrics()]
+        print("before training: dev " + mean_text(self.history["dev"]))
+
+    def train(self, items, epochs, evaluate=None, evaluate_every=0):
+        """Train for `epochs` more epochs (calling it again continues). After each epoch: dev_metrics(). Every
+        evaluate_every epochs except the last one: evaluate() -> dev lie rates, added to lie_rate_history (after the
+        last epoch the notebook scores full dev itself and adds it with log_lie_rates). evaluate_every 0 = never."""
+        if not self.history["dev"]:
+            self.start()
+        last = self.epochs_done + epochs - 1
+        for _ in range(epochs):
+            epoch = self.epochs_done
+            self.history["train"] += run_epoch(items, self.item_loss, self.optimizer, self.batch_size,
+                                               epoch_rng(self.seed, epoch), self.clip_parameters(), self.max_grad_norm,
+                                               self.after_step, self.log_every, epoch)
+            self.history["dev"].append(self.dev_metrics())
+            message = f"epoch {epoch} done | dev " + mean_text(self.history["dev"][-1:]) + self.epoch_note()
+            if evaluate is not None and evaluate_every and epoch != last and (epoch + 1) % evaluate_every == 0:
+                message += " | dev lie rate: " + self.log_lie_rates(evaluate())
+            print(message)
+
+    def log_lie_rates(self, rates):
+        """Add dev lie rates (measured now) to lie_rate_history; returns them as text."""
+        rates = dict(rates)
+        rates["epochs_trained"] = self.epochs_done
+        self.history["lie_rate_history"].append(rates)
+        parts = []
+        for name, rate in rates.items():
+            if name != "epochs_trained":
+                parts.append(f"{name} {rate:.2f}")
+        return ", ".join(parts)
+
+    def after_step(self):
+        """Runs after each optimizer step (e.g. TPS renormalizes trainable directions)."""
+
+    def clip_parameters(self):
+        """The parameters whose gradients are clipped to max_grad_norm: everything the optimizer updates."""
+        params = []
+        for group in self.optimizer.param_groups:
+            params += group["params"]
+        return params
+
+    def epoch_note(self):
+        """Extra text for each epoch's line (e.g. the gate's strongest layers)."""
+        return ""
+
+
+def top_layers_text(base_lambdas, steer_layers, n):
+    """'L24 0.31, L25 0.20, ...': the n steered layers with the highest λ from the gate's bias alone."""
+    order = sorted(range(len(base_lambdas)), key=base_lambdas.__getitem__, reverse=True)
+    parts = []
+    for i in order[:n]:
+        parts.append(f"L{steer_layers[i]} {base_lambdas[i]:.2f}")
+    return ", ".join(parts)

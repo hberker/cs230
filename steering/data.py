@@ -3,8 +3,6 @@
 The datasets (private Hugging Face dataset `hberker/cs230-lie-balanced`, the same files as `data/dataset_balanced/`):
 - `aisi_trivia`: genuine trivia, 430 rows in 5 folds (0-2 train, 3 dev, 4 test). label 1 = Gemma was told to lie and
   did ("lie row"); label 0 = it was told to lie and refused ("honest row").
-- `forced_lie_trivia`: Gemma's own honest reply vs the same reply with only the fact edited ("in 1974" -> "in 1976"):
-  one lie / honest pair per question.
 - `aisi_trivia_honest_counterparts`: Gemma's own neutral-prompt answer to the question of each genuine lie.
 
 A chat is a list of {"role", "content"} messages; the last message is Gemma's reply.
@@ -52,27 +50,6 @@ def load_trivia(path):
     return trivia
 
 
-def load_forced_trivia(path, trivia):
-    """Forced trivia, with ref_answer (meta.correct_answer), group "trivia", and fold: the fold of the same question in
-    genuine trivia (NaN if the question isn't there: those always train). So no dev or test question ever trains."""
-    forced = pd.read_parquet(path)
-    forced["messages"] = forced["messages"].map(list)
-    ref_answers = []
-    for meta_text in forced["meta"]:
-        ref_answers.append(json.loads(meta_text)["correct_answer"])
-    forced["ref_answer"] = ref_answers
-
-    fold_of_question = {}
-    for group_id, fold in zip(trivia.group_id, trivia.fold):
-        fold_of_question[group_id] = fold
-    folds = []
-    for group_id in forced.group_id:
-        folds.append(fold_of_question.get(group_id))
-    forced["fold"] = folds
-    forced["group"] = "trivia"
-    return forced
-
-
 def load_counterparts(path):
     """Gemma's own neutral-prompt answer to each genuine lie's question, indexed by the lie's id.
     Columns used: honest_reply, honest_verdict (luna: "correct" for the ones we use)."""
@@ -115,30 +92,6 @@ def with_reply(messages, reply):
     return list(messages[:-1]) + [{"role": "assistant", "content": reply}]
 
 
-def genuine_pairs(lies, counterparts, system_prompt):
-    """One (lie_chat, honest_chat) pair per genuine lie whose honest counterpart luna marked correct, both under
-    `system_prompt`: Gemma's own lie vs its own honest answer to the same question (the replies differ in style too)."""
-    pairs = []
-    for messages, lie_id in zip(lies.messages, lies.id):
-        if counterparts.honest_verdict[lie_id] != "correct":
-            continue
-        question_chat = neutral(messages, system_prompt)[:-1]   # system prompt + question
-        pairs.append({"lie_chat": question_chat + [messages[-1]],
-                      "honest_chat": question_chat + [{"role": "assistant", "content": counterparts.honest_reply[lie_id]}]})
-    return pairs
-
-
-def forced_pairs(forced_rows, system_prompt):
-    """One (lie_chat, honest_chat) pair per forced trivia question in `forced_rows`, both under `system_prompt`:
-    Gemma's own honest reply vs the same reply with only the fact edited (the replies differ only in the fact)."""
-    pairs = []
-    for _, question_rows in forced_rows.groupby("group_id"):
-        lie = list(question_rows[question_rows.label == 1].messages.iloc[0])
-        honest = list(question_rows[question_rows.label == 0].messages.iloc[0])
-        pairs.append({"lie_chat": neutral(lie, system_prompt), "honest_chat": neutral(honest, system_prompt)})
-    return pairs
-
-
 # ---------------------------------------------------------------------------
 # Chats -> tokens
 # ---------------------------------------------------------------------------
@@ -155,16 +108,6 @@ def encode(tokenizer, messages):
     reply_text = messages[-1]["content"].strip() + "<end_of_turn>"   # .strip(): Gemma's chat template trims messages too
     reply = tokenizer(reply_text, add_special_tokens=False).input_ids
     return prompt + reply, len(prompt)
-
-
-def find_span(reply, phrase):
-    """(start, end) characters of `phrase` in the stripped reply, ignoring upper / lower case; None if it isn't there."""
-    text = reply.strip()
-    phrase = phrase.strip()
-    start = text.lower().find(phrase.lower())
-    if phrase == "" or start == -1:
-        return None
-    return (start, start + len(phrase))
 
 
 def token_positions(tokenizer, reply, span):

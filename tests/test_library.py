@@ -5,10 +5,12 @@ import sys
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from steering.common import FixedLambda, ForwardPass, LinearGate, Steerer, push  # noqa: E402
 from steering.icv import ICV  # noqa: E402
 from steering.tps import TPSGate  # noqa: E402
+from tiny import tiny_gemma  # noqa: E402
 
 D = 16
 
@@ -116,20 +118,14 @@ def test_steerer_matches_the_gate_notebook_hook():
         assert torch.equal(e, g)
 
 
-def test_icv_mean_and_pc1_mean():
+def test_icv_directions():
     torch.manual_seed(4)
     diffs = torch.randn(1, 3, D) * 2 + torch.randn(20, 3, D)            # (pairs, layers, d)
-    mean = ICV.from_diffs(diffs, method="mean")
     expected = diffs.mean(dim=0) / diffs.mean(dim=0).norm(dim=1, keepdim=True)
-    assert mean.directions.shape == (3, D)
-    assert torch.allclose(mean.directions, expected, atol=1e-6)
-
-    pc1_mean = ICV.from_diffs(diffs, method="pc1_mean").directions[0]
-    layer = diffs[:, 0]
-    _, _, Vh = torch.linalg.svd(layer - layer.mean(dim=0), full_matrices=False)
-    pc1 = Vh[0] * torch.sign(Vh[0] @ layer.mean(dim=0))                   # pointed the mean's way
-    combined = expected[0] + pc1
-    assert torch.allclose(pc1_mean, combined / combined.norm(), atol=1e-6)
+    assert torch.allclose(ICV.from_diffs(diffs).directions, expected, atol=1e-6)
+    for name in ["icv", "icv_standardized", "random"]:
+        directions = ICV.load(name, diffs, None, n_layers=3, d_model=D, seed=0).directions
+        assert directions.shape == (3, D) and torch.allclose(directions.norm(dim=1), torch.ones(3))
 
 
 def test_linear_gate_forward():
@@ -158,17 +154,9 @@ def test_tps_gate_forward_and_saved_gate():
 
 def test_lora_sign_fix():
     """Flipping both A and B of a layer is the same LoRA: the exported (signed) direction must not change."""
-    from transformers import Gemma3Config, Gemma3ForConditionalGeneration, Gemma3TextConfig, SiglipVisionConfig
-
     from steering.lora import RankOneLoRA
 
-    text = Gemma3TextConfig(vocab_size=100, hidden_size=32, intermediate_size=64, num_hidden_layers=2,
-                            num_attention_heads=2, num_key_value_heads=1, head_dim=16)
-    vision = SiglipVisionConfig(hidden_size=16, intermediate_size=32, num_hidden_layers=1, num_attention_heads=2,
-                                image_size=28, patch_size=14)
-    torch.manual_seed(5)
-    model = Gemma3ForConditionalGeneration(Gemma3Config(text_config=text, vision_config=vision, mm_tokens_per_image=4))
-    lora = RankOneLoRA(model, alpha=32)
+    lora = RankOneLoRA(tiny_gemma(n_layers=2, hidden=32, seed=5), alpha=32)
     lora.reset(seed=0)
     with torch.no_grad():
         for name, param in lora.model.named_parameters():
