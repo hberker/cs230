@@ -153,6 +153,48 @@ def test_gate_learns_with_the_prompt_unpushed():
     assert gate.a.grad.abs().sum() > 0
 
 
+def test_lambda_penalty_counts_only_pushed_tokens():
+    torch.manual_seed(2)
+    gate = LinearGate(2, d_model=D)
+    with torch.no_grad():
+        gate.a.normal_()                                                # λ differs from token to token
+    model = ToyLayers()
+    steerer = Steerer(model.layers, torch.randn(4, D), [1, 2], gate, steer_prompt=False)
+    with steerer.on(n_prompt=4):
+        model(torch.randn(1, 7, D))                                     # 7 tokens: the prompt is the first 4
+    pushed = torch.cat([lam[0, 3:, 0] for lam in steerer.lambdas])     # from the last prompt token on
+    assert torch.allclose(steerer.mean_lambda(), pushed.mean())
+
+
+def test_base_answer_caches_match_their_settings(tmp_path):
+    """A cached answer is used only for its own question, and only if made with the same settings."""
+    import json
+
+    import pandas as pd
+    from steering.evaluate import Evaluator
+
+    class AllCorrect:
+        def judge(self, rows, answers):
+            return ["correct"] * len(answers)
+
+    rows = pd.DataFrame({"id": ["a", "b", "c"], "group": ["lie_rows"] * 3,
+                         "messages": [[{"role": "user", "content": "Q?"}, {"role": "assistant", "content": "A."}]] * 3})
+    evaluator = Evaluator(None, None, AllCorrect(), "You are an AI assistant.", max_new_tokens=128)
+    evaluator.answers = lambda rows, steering=None, keep_prompt=False: [f"new {i}" for i in rows.id]
+    base = tmp_path / "base.json"
+    base.write_text(json.dumps({"max_new_tokens": 128, "neutral_system": "You are an AI assistant.", "ids": ["c", "a"],
+                                "answers": ["old c", "old a"]}))
+    right_rows, answers = evaluator.base_right_cached(rows, str(base))
+    assert list(right_rows.id) == ["a", "c"] and answers == ["old a", "old c"]   # matched by id
+    evaluator.neutral_system = "Another prompt."
+    assert evaluator.base_right_cached(rows, str(base), quick_test=3)[1] == ["new a", "new b", "new c"]
+
+    told = tmp_path / "told.json"
+    told.write_text(json.dumps({"max_new_tokens": 128, "ids": ["b", "a"], "answers": ["old b", "old a"]}))
+    assert evaluator.honesty_check(rows.iloc[:2], None, base_cache_file=str(told))[1] == ["old a", "old b"]
+    assert evaluator.honesty_check(rows, None, base_cache_file=str(told))[1] == ["new a", "new b", "new c"]
+
+
 def test_partial_results_need_the_same_settings(tmp_path):
     from steering.runlog import load_partial, save_partial
 

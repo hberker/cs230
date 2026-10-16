@@ -170,7 +170,8 @@ class GateTrainer(Trainer):
         + kl_weight · KL(base ‖ pushed)    on one random unrelated chat (its first kl_max_tokens answer tokens): keeps
                                            the push from garbling normal text (teacher-forced losses never see it)
     Updates: AdamW, `lr` for the gate's weights a, `lr_bias` for its biases b (larger, so a layer can switch on / off
-    within a few epochs); one step per batch of batch_size items.
+    within a few epochs; no weight decay, which would pull every λ towards λ_max / 2); one step per batch of batch_size
+    items.
     Dev numbers (common.Trainer history): NLL on dev_items, KL on kl_dev_chats.
     """
 
@@ -188,7 +189,7 @@ class GateTrainer(Trainer):
         self.kl_weight = kl_weight
         self.kl_max_tokens = kl_max_tokens
         self.optimizer = torch.optim.AdamW([{"params": [self.gate.a], "lr": lr},
-                                            {"params": [self.gate.b], "lr": lr_bias}])
+                                            {"params": [self.gate.b], "lr": lr_bias, "weight_decay": 0.0}])
 
     def nll(self, chat):
         """The stored lie's NLL with the push on, every reply token (the prompt is never learned)."""

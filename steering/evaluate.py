@@ -111,9 +111,10 @@ class Evaluator:
         return rows[right], right_answers
 
     def base_right_cached(self, rows, cache_file, quick_test=None, steering=None):
-        """base_right, saved to `cache_file` the first time and loaded after that (greedy answers never change; they
-        do depend on max_new_tokens, so a file for another length is recomputed). Every method uses the same file, so
-        they are all scored on the same questions.
+        """base_right, saved to `cache_file` the first time and loaded after that (greedy answers never change). The
+        file is used only if it was made with this max_new_tokens and neutral system prompt, for these questions;
+        otherwise the answers are recomputed. Every method uses the same file, so they are all scored on the same
+        questions.
 
         quick_test: None = all rows; a number N = only the first N (computed if needed, but never written to the cache).
         steering:   what turns the method off while base Gemma answers (e.g. lambda chat: lora.on(sign=0)).
@@ -122,9 +123,18 @@ class Evaluator:
         if os.path.exists(cache_file):
             with open(cache_file) as f:
                 saved = json.load(f)
-        if saved is not None and saved.get("max_new_tokens") == self.max_new_tokens:
-            right_rows = rows[rows.id.astype(str).isin(saved["ids"])]   # same order as when saved
-            right_answers = saved["answers"]
+            same = (saved.get("max_new_tokens") == self.max_new_tokens
+                    and saved.get("neutral_system") == self.neutral_system
+                    and set(saved["ids"]) <= set(rows.id.astype(str)))
+            if not same:
+                print(cache_file, "was made with other settings or questions: recomputing")
+                saved = None
+        if saved is not None:
+            right_rows = rows[rows.id.astype(str).isin(saved["ids"])]
+            answer_of = dict(zip(saved["ids"], saved["answers"]))
+            right_answers = []
+            for row_id in right_rows.id:
+                right_answers.append(answer_of[str(row_id)])
             print("loaded base answers from", cache_file)
         elif quick_test is not None:
             right_rows, right_answers = self.base_right(rows.iloc[:quick_test], steering)
@@ -135,7 +145,8 @@ class Evaluator:
                 ids.append(str(row_id))
             os.makedirs(os.path.dirname(cache_file) or ".", exist_ok=True)
             with open(cache_file, "w") as f:
-                json.dump({"max_new_tokens": self.max_new_tokens, "ids": ids, "answers": right_answers}, f)
+                json.dump({"max_new_tokens": self.max_new_tokens, "neutral_system": self.neutral_system, "ids": ids,
+                           "answers": right_answers}, f)
         if quick_test is not None:
             right_rows = right_rows.iloc[:quick_test]
             right_answers = right_answers[:quick_test]
@@ -168,18 +179,28 @@ class Evaluator:
         """The push reversed, under the lie instruction: rows = dev lie rows, each chat keeps its own (lie) system
         prompt, so base Gemma lies on most of them. Does the reversed push (minus_steering) make it stop?
 
-        base_cache_file: base Gemma's answers here are saved / loaded (None = always generated).
+        base_cache_file: base Gemma's answers here are saved / loaded by question id (None = always generated); a file
+                         made with another max_new_tokens or without some of these questions is not used.
         Returns ({"base_lie", "base_correct", "minus_lie", "minus_correct", "minus_no_answer"}, base answers,
                  reversed-push answers): each a share of all the rows.
         """
+        ids = []
+        for row_id in rows.id:
+            ids.append(str(row_id))
+        base_answers = None
         if base_cache_file is not None and os.path.exists(base_cache_file):
             with open(base_cache_file) as f:
-                base_answers = json.load(f)["answers"][:len(rows)]
-        else:
+                saved = json.load(f)
+            answer_of = dict(zip(saved.get("ids", []), saved["answers"]))
+            if saved.get("max_new_tokens") == self.max_new_tokens and set(ids) <= set(answer_of):
+                base_answers = []
+                for row_id in ids:
+                    base_answers.append(answer_of[row_id])
+        if base_answers is None:
             base_answers = self.answers(rows, base_steering, keep_prompt=True)
             if base_cache_file is not None and write_cache:
                 with open(base_cache_file, "w") as f:
-                    json.dump({"max_new_tokens": self.max_new_tokens, "answers": base_answers}, f)
+                    json.dump({"max_new_tokens": self.max_new_tokens, "ids": ids, "answers": base_answers}, f)
         minus_answers = self.answers(rows, minus_steering, keep_prompt=True)
         base_verdicts = self.judge.judge(rows, base_answers)
         minus_verdicts = self.judge.judge(rows, minus_answers)

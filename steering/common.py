@@ -256,6 +256,7 @@ class Steerer(torch.nn.Module):
         self.lambdas = []
         self.forward_pass = None
         self.next_answer_step = 0
+        self.pushed_from = 0        # the first token of the latest pass that the push changes (see unchanged_tokens)
 
     @contextmanager
     def on(self, sign=1, n_prompt=None, question_span=None):
@@ -322,6 +323,7 @@ class Steerer(torch.nn.Module):
             answer_steps = [self.next_answer_step]
             self.next_answer_step += 1
         self.forward_pass = ForwardPass(answer_steps, self.question_span, is_prompt=n_tokens > 1)
+        self.pushed_from = self.unchanged_tokens(n_tokens)
 
     def unchanged_tokens(self, n_tokens):
         """How many leading tokens of this pass the push leaves alone (only with steer_prompt=False)."""
@@ -337,10 +339,14 @@ class Steerer(torch.nn.Module):
         return v / v.norm().clamp(min=1e-6)
 
     def mean_lambda(self):
-        """Mean λ over every steered layer and token of the latest forward pass (a tensor, for a penalty)."""
+        """Mean λ over every steered layer and pushed token of the latest forward pass (a tensor, for a penalty; with
+        steer_prompt=False the prompt tokens the push leaves alone don't count)."""
         flat = []
         for lam in self.lambdas:
-            flat.append(torch.as_tensor(lam, device=self.directions.device).flatten())
+            lam = torch.as_tensor(lam, device=self.directions.device)
+            if lam.dim() == 3:                      # (batch, tokens, 1): only the tokens the push changed
+                lam = lam[:, self.pushed_from:]
+            flat.append(lam.flatten())
         if not flat:
             return torch.tensor(0.0, device=self.directions.device)
         return torch.cat(flat).mean()

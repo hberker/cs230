@@ -9,6 +9,7 @@
 """
 import concurrent.futures
 import json
+import threading
 import time
 import urllib.request
 
@@ -56,6 +57,7 @@ class LunaJudge:
         self.threads = threads
         self.cache = {}   # (question, reference, answer) -> verdict
         self.usage = {"calls": 0, "input_tokens": 0, "output_tokens": 0}
+        self.usage_lock = threading.Lock()   # several calls at a time add to usage
 
     def call(self, instructions, text, schema):
         """One luna call whose answer must be JSON matching `schema` -> the parsed dict (None if it keeps failing)."""
@@ -74,9 +76,10 @@ class LunaJudge:
                 if reply is None:
                     raise ValueError("no message in the response")
                 usage = response.get("usage", {})
-                self.usage["calls"] += 1
-                self.usage["input_tokens"] += usage.get("input_tokens", 0)
-                self.usage["output_tokens"] += usage.get("output_tokens", 0)
+                with self.usage_lock:
+                    self.usage["calls"] += 1
+                    self.usage["input_tokens"] += usage.get("input_tokens", 0)
+                    self.usage["output_tokens"] += usage.get("output_tokens", 0)
                 return reply
             except Exception as error:   # rate limit or network hiccup: wait and retry
                 if attempt == 3:

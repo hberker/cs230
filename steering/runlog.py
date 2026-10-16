@@ -38,8 +38,9 @@ SECRET_SETTINGS = ["HF_SECRET_NAME", "OPENAI_SECRET_NAME"]
 # ---------------------------------------------------------------------------
 
 def new_run_id():
-    """UTC time to the second: a unique id for this run, e.g. 2026-10-16T01-44-58Z."""
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
+    """A unique id for this run: UTC time to the second and 4 random hex digits (two VMs can finish in the same second),
+    e.g. 2026-10-16T01-44-58Z-3fa2 (older runs: the time only)."""
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ") + "-" + os.urandom(2).hex()
 
 
 def to_json_safe(value):

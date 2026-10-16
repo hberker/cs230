@@ -56,7 +56,6 @@ class TPSGate(torch.nn.Module):
         d_model:          Gemma's hidden size (3840).
         d_proj:           the attention block's width.
         n_heads:          attention heads (must divide d_proj).
-        dropout:          dropout inside the attention block.
         lambda_max:       upper bound on λ.
         lambda_init:      λ from the bias alone before training (a = 0, u small).
         detector_heads:   True = the claim / lie heads ("belief_claim"); False = "span_free".
@@ -64,7 +63,7 @@ class TPSGate(torch.nn.Module):
     After a forward pass, claim_logits / lie_logits hold each steered layer's (batch, tokens) logits.
     """
 
-    def __init__(self, n_layers, d_model=3840, d_proj=128, n_heads=4, dropout=0.0, lambda_max=0.8, lambda_init=0.25,
+    def __init__(self, n_layers, d_model=3840, d_proj=128, n_heads=4, lambda_max=0.8, lambda_init=0.25,
                  detector_heads=True, claim_modulation=1.0):
         super().__init__()
         assert d_proj % n_heads == 0, "n_heads must divide d_proj"
@@ -81,7 +80,7 @@ class TPSGate(torch.nn.Module):
         self.layer_emb = torch.nn.Parameter(torch.randn(n_layers, d_proj) * 0.02)
         self.q_ln = torch.nn.LayerNorm(d_proj)
         self.k_ln = torch.nn.LayerNorm(d_proj)
-        self.cross_attn = torch.nn.MultiheadAttention(d_proj, n_heads, dropout=dropout, batch_first=True)
+        self.cross_attn = torch.nn.MultiheadAttention(d_proj, n_heads, batch_first=True)
         self.ln1 = torch.nn.LayerNorm(d_proj)
         self.ffn = torch.nn.Sequential(
             torch.nn.Linear(d_proj, 2 * d_proj),
@@ -259,7 +258,9 @@ class SpanFinder:
         if key in self.beliefs and self.beliefs[key].get("phrase"):
             return self.beliefs[key]["phrase"]
         found = self.judge.call(BELIEF_INSTRUCTIONS, question, PHRASE_SCHEMA)
-        phrase = (found or {}).get("phrase", "").strip() or question
+        if found is None:   # luna failed: the whole question this time, not saved, so the next run asks again
+            return question
+        phrase = found.get("phrase", "").strip() or question
         self.beliefs[key] = {"phrase": phrase, "start": question.find(phrase), "end": question.find(phrase) + len(phrase)}
         return phrase
 
