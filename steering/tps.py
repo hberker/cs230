@@ -392,7 +392,6 @@ class TPSTrainer(Trainer):
         self.tps = tps
         losses = {"belief_claim": self.belief_claim_loss, "span_free": self.span_free_loss}
         assert loss in losses, f"loss must be one of {list(losses)}"
-        self.loss_name = loss
         self.loss = losses[loss]
         self.dev_items = list(dev_items)
         self.lr_gate = lr_gate
