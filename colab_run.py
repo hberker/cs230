@@ -3,8 +3,8 @@
 
 Usage (from the repo root; the `colab` CLI must be logged in: `uv tool install google-colab-cli`, then any colab
 command asks you to log in once; on a cloud machine, set COLAB_TOKEN_JSON instead, see below):
-    python colab_run.py run ICV/icv.ipynb --session cs230-icv
-    python colab_run.py run ICV/icv.ipynb --session cs230-icv --set MODE='"gate"' --set EPOCHS=4
+    python colab_run.py run notebooks/icv.ipynb --session cs230-icv
+    python colab_run.py run notebooks/icv.ipynb --session cs230-icv --set MODE='"gate"' --set EPOCHS=4
     python colab_run.py resume --session cs230-icv           re-attach to a VM that is still running
     python colab_run.py ingest run_output/<run_id>_row.json --notebook <executed notebook>     file a run made elsewhere
     python colab_run.py results                              every filed run in one table, best dev lie rate first
@@ -304,7 +304,7 @@ def texts_in(value):
 
 
 def looks_like_repo_path(text):
-    """A relative path with a folder and a file extension, e.g. ICV/runs/base_dev_answers_128tok.json."""
+    """A relative path with a folder and a file extension, e.g. runs/cache/base_dev_answers_128tok.json."""
     if "/" not in text or text.startswith("/") or " " in text or "\n" in text:
         return False
     return "." in os.path.basename(text)

@@ -15,8 +15,8 @@ from steering.runlog import collect_settings, ingest_run, save_run  # noqa: E402
 
 
 def test_save_run_then_ingest_run(tmp_path):
-    runs_file = tmp_path / "gate_runs.parquet"
-    shutil.copyfile(os.path.join(REPO, "week2/runs/icv/gate_runs.parquet"), runs_file)
+    runs_file = tmp_path / "runs.parquet"
+    shutil.copyfile(os.path.join(REPO, "runs/icv/runs.parquet"), runs_file)
     before = pd.read_parquet(runs_file)
 
     notebook_globals = {"EXPERIMENT_NAME": "round_trip", "RUNS_FILE": str(runs_file), "STEER_LAYERS": [16, 17],
@@ -46,8 +46,7 @@ def test_save_run_then_ingest_run(tmp_path):
 
 def test_notebooks_parse_and_use_known_names(tmp_path):
     """Every notebook's code cells, joined (IPython `!` lines dropped), pass pyflakes: no syntax errors, no unknown names."""
-    notebooks = sorted(glob.glob(os.path.join(REPO, "ICV/*.ipynb")) + glob.glob(os.path.join(REPO, "LoRA/*.ipynb"))
-                       + glob.glob(os.path.join(REPO, "TPS/*.ipynb")))
+    notebooks = sorted(glob.glob(os.path.join(REPO, "notebooks/*.ipynb")))
     assert notebooks
     for path in notebooks:
         with open(path) as f:

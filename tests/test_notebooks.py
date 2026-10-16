@@ -25,11 +25,11 @@ from tiny import FakeJudge, TinyTokenizer, tiny_gemma  # noqa: E402
 N_LAYERS, D_MODEL = 4, 32
 
 RUNS = [   # (notebook, settings that differ from the notebook's own)
-    ("ICV/icv.ipynb", {"FIXED_LAMBDAS": [0.1, 0.3], "SCORE_TEST": True}),
-    ("ICV/icv.ipynb", {"MODE": "gate", "DIRECTION": "lora", "SAVE_GATE": True}),
-    ("LoRA/lora.ipynb", {"HONESTY_CHECK": True, "SAVE_DIRECTION": True, "SCORE_TEST": True}),
-    ("TPS/tps.ipynb", {}),
-    ("TPS/tps.ipynb", {"VARIANT": "span_free", "SIGN_MODE": "flip", "TRAIN_DIRECTIONS": True, "EVAL_EVERY": 1}),
+    ("notebooks/icv.ipynb", {"FIXED_LAMBDAS": [0.1, 0.3], "SCORE_TEST": True}),
+    ("notebooks/icv.ipynb", {"MODE": "gate", "DIRECTION": "lora", "SAVE_GATE": True}),
+    ("notebooks/lora.ipynb", {"HONESTY_CHECK": True, "SAVE_DIRECTION": True, "SCORE_TEST": True}),
+    ("notebooks/tps.ipynb", {}),
+    ("notebooks/tps.ipynb", {"VARIANT": "span_free", "SIGN_MODE": "flip", "TRAIN_DIRECTIONS": True, "EVAL_EVERY": 1}),
 ]
 
 
@@ -44,7 +44,7 @@ def small_settings(folder):
                          {"role": "user", "content": f"Tell me about topic {i}."},
                          {"role": "assistant", "content": f"Topic {i} is interesting for many reasons."}])
     pd.DataFrame({"messages": kl_chats}).to_parquet(folder / "alpaca.parquet")
-    shutil.copyfile(os.path.join(REPO, "TPS/runs/trivia_belief_claim_spans.json"), folder / "spans.json")
+    shutil.copyfile(os.path.join(REPO, "runs/cache/trivia_belief_claim_spans.json"), folder / "spans.json")
     return {"QUICK_TEST": 3, "MAX_NEW_TOKENS": 4, "STEER_LAYERS": [1, 2], "EPOCHS": 2, "BATCH_SIZE": 2,
             "LOG_EVERY": 1, "EVAL_EVERY": 1, "KL_DEV_CHATS": 3, "D_PROJ": 8, "N_HEADS": 2, "SIGN_CALIBRATION_ITEMS": 2,
             "ICV_DIFFS_FILE": str(folder / "diffs.pt"), "LORA_DIRECTION_FILE": str(folder / "direction.pt"),
@@ -130,10 +130,10 @@ def test_two_notebooks_in_one_kernel(tmp_path, no_colab):
     """colab_run.py runs several notebooks in one kernel: after clear_notebook the next one starts from base Gemma,
     and its row holds only its own settings."""
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "LoRA/lora.ipynb"), small_settings(tmp_path), namespace)
+    run_notebook(os.path.join(REPO, "notebooks/lora.ipynb"), small_settings(tmp_path), namespace)
     steering.runlog.clear_notebook(namespace)
     assert not hasattr(namespace["model"], "peft_config")
-    run_notebook(os.path.join(REPO, "TPS/tps.ipynb"), small_settings(tmp_path), namespace)
+    run_notebook(os.path.join(REPO, "notebooks/tps.ipynb"), small_settings(tmp_path), namespace)
 
     lora_row, tps_row = saved_rows(tmp_path / "run_output")
     assert "LORA_ALPHA" in lora_row["settings"] and "LORA_ALPHA" not in tps_row["settings"]

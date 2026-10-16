@@ -14,6 +14,6 @@ Shared pieces:
 - `steering.runlog`    the run record: save_run (in the notebook), ingest_run (on the laptop, via colab_run.py),
                        leaderboard (every run in one table)
 
-The notebooks (ICV/icv.ipynb, LoRA/lora.ipynb, TPS/tps.ipynb) hold the settings, run the experiment and evaluate it.
+The notebooks (notebooks/icv.ipynb, lora.ipynb, tps.ipynb) hold the settings, run the experiment and evaluate it.
 Submodules are imported explicitly (e.g. `from steering.icv import ICV`), so importing `steering` loads nothing heavy.
 """

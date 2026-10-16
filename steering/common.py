@@ -2,8 +2,8 @@
 
     load_gemma, freeze, decoder_layers    Gemma-3-12B-it and its 48 decoder layers
     push                                  the push itself:  h + c · v̂ · |h|, rescaled back to |h|
-    FixedLambda                           λ = a fixed number, optionally adaptive and decaying (week 1's ICV recipe)
-    LinearGate                            λ = λ_max · sigmoid(a_L · h/|h| + b_L), learned per token (week 2's gate)
+    FixedLambda                           λ = a fixed number, optionally adaptive and decaying (ICV run 32's recipe)
+    LinearGate                            λ = λ_max · sigmoid(a_L · h/|h| + b_L), learned per token (the learned gate)
     Steerer                               forward hooks that apply the push with λ from FixedLambda / LinearGate / TPSGate
     generate, reply_nll, reply_logprobs   greedy answers and teacher-forced losses / log-probabilities
     Trainer, run_epoch                    the training loop every method's trainer shares
@@ -134,7 +134,7 @@ class ForwardPass:
 
 
 class FixedLambda(torch.nn.Module):
-    """λ = a fixed number at every token (week 1's ICV recipe; no learned weights).
+    """λ = a fixed number at every token (ICV run 32's recipe; no learned weights).
 
         λ = lam                                           (constant)
           × (1 + max(0, cos(h, -v)))                      if adaptive: push harder where h points away from v
@@ -183,7 +183,7 @@ class FixedLambda(torch.nn.Module):
 
 
 class LinearGate(torch.nn.Module):
-    """Learned λ for every token at every steered layer (week 2's gate):
+    """Learned λ for every token at every steered layer (the learned gate):
 
         λ_{L,t} = λ_max · sigmoid(a_L · h_{L,t}/|h_{L,t}| + b_L)
 

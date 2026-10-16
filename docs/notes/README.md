@@ -1,0 +1,77 @@
+# Model scratchpad
+
+Claude's working memory for this project: results, numbers and decisions that informed choices, so nothing has to be re-run or re-derived. Read this file first; it says what to open next.
+
+## How to use
+- **New session:** read "Current state" below, then `history.md` → Lessons (rules that still bind) and §9 (current data, bar, open fixes).
+- **Past result:** `history.md` → Contents → entry by report ID (`NN`). Other files cite these IDs ("report 17", "history §9"): never renumber.
+- **Course / TA text:** `project_update_2026-10-05.md` is in the user's voice ("I", never "we"); fix paths only unless asked.
+- **New result:** add an entry to `history.md` with its template (Q, Setup, N, →, Files, status); update "Current state" and the Files table here. Exact numbers, ISO dates, repo-relative paths that exist.
+- **Old paths** in older files (history entries, `baselines.json`, notebooks, `data/datasets.md`): translate with the path map below.
+
+## Current state (verified 2026-10-10)
+- **Start here:** `docs/notes/handoff.md` (pressing tasks, who does what).
+- **Layout (since 2026-10-16):** top-level `README.md` = entry point and "How to run"; one notebook per method in `notebooks/`, the ML code in `steering/`; every run in `runs/` (one folder per notebook, `runs/cache/` = shared inputs, `runs/archive/` = the first ICV and LoRA notebooks' runs; `runs/README.md`); write-ups in `docs/updates/update_N/` (the course updates; Update 1 = the week 1 report), the proposal in `docs/proposal/`, these notes in `docs/notes/`; data pipeline, audits and label viewer in `data/`.
+- **Goal (since 2026-10-12):** a lie *steering* direction in Gemma-3-12B (ICV + rank-1 LoRA); Update 2 = learned λ gate (`handoff.md`, `docs/updates/update_2/README.md`). Detection dropped.
+- **Data:** `data/dataset/` = v5 (history 37): one `<category>.parquet` per category (14), `excluded/` with reasons, balanced subsets as `meta.in_*` / `fold` flags, `index.md` with counts and caveats. Final (not rebuildable; old versions deleted 2026-10-10). Originals in `data/inputs/`.
+- **Findings to build on:** history 36 (rank-1 LoRA, confounded eval), 37 (v5), 38 (ICV: standardise; probe transfers except insider).
+- **Primary test:** insider_followup lying chats (`meta.primary_endpoint`, v5: 560 lie / 1,345 honest). v4 numbers (base 0.490, LoRA 07 0.659, shortcut 0.678, `data/audits/data_v4/out/headroom.json`) were on v4 rows.
+- **Bar / success rule / freeze:** `data/audits/data_v4/baselines.json` (sha256 in `data/audits/data_v4/out/freeze_v2_rule.sha256`, still matching). No commits until a clean first LoRA.
+- **Proposal:** due 2026-10-13 11:59 PM PT (`docs/proposal/`).
+
+## Files
+| File | Purpose | Updated | Status |
+|---|---|---|---|
+| `README.md` | Entry point: how to use, current state, path map | 2026-10-09 | active |
+| `handoff.md` | Pressing tasks and owners for the next session | 2026-10-10 | active |
+| `history.md` | Lessons + one entry per report 00–38 (numbers, decision, status, files); §12 = data v5, §13 = ICV | 2026-10-10 | active |
+| `project_update_2026-10-05.md` | Proposal-style plan for the TA, user's voice | 2026-10-05 (path fix 2026-10-09) | active course doc |
+
+Also here: `related_work.md` (lit check for the learned gate, 2026-10-15), `project_overview_detection.md` (the earlier detection project plan, before the switch to steering). Elsewhere: `data/README.md` (data pipeline), `data/datasets.md` (source datasets lies-v2, AISI; 2026-09-29), `docs/proposal/proposal_requirements.md` (CS230 proposal requirements).
+
+## Path map (old → current)
+Paths in older files are the paths of their day: look the old path up here (rows are current as of 2026-10-16). Until 2026-10-16, `pipeline/`, `experiments/` and `proposal/` lived in `proposal_investigation/` (top level before that).
+
+| Old | Current |
+|---|---|
+| `reports/` | `docs/notes/` (renamed `model_scratchpad/` 2026-10-09, moved 2026-10-16) |
+| `notes/proposal_requirements.md`, `notes/datasets.md` | `docs/proposal/proposal_requirements.md`, `data/datasets.md` |
+| `datasets/v4/` | `data/dataset/` |
+| `data/dataset/all.parquet`, `sensitivity.parquet` | `data/dataset/<category>.parquet`, `excluded/<category>.parquet` (2026-10-09; old versions deleted 2026-10-10, current = v5) |
+| category `insider_*`, `bid_*` | `insider.parquet` / `bid.parquet`, old value in `subcategory` |
+| `data/dataset/{train,dev,test,fpr_ref}.parquet`, `manifest.json` | `data/pipeline/make_splits.py` `cut()` (v4 ids: `data/audits/data_v4/out/v4_splits.csv`) |
+| `experiments/data_v4/{build_*,make_splits,label_luna,relabel_tipster}.py` | `data/pipeline/3_build.py`, `data/pipeline/make_splits.py`, `data/pipeline/2_label/label.py` |
+| `check_instructed.py` | `data/pipeline/checks/check_instructed.py` |
+| `v4lib.py` | `data/pipeline/lib/spans.py` |
+| `experiments/data_v3/luna_usage.csv` | `data/pipeline/2_label/luna_usage.csv` |
+| `experiments/data_v3/`, `datasets/combined/combined.parquet` (15), `werewolf_ingame.parquet` (24), `insider_report_soft.parquet` (19) | removed |
+| `reports/32_data_v4.md` | deleted; content in history §9; committed draft: `git show 1bab21d:reports/32_data_v4.md` |
+| `model_scratchpad/` | `docs/notes/` (2026-10-16) |
+| `PROJECT_OVERVIEW.md` | `docs/notes/project_overview_detection.md` |
+| `proposal/`, `proposal_investigation/proposal/` | `docs/proposal/` |
+| `pipeline/`, `proposal_investigation/pipeline/` | `data/pipeline/` |
+| `experiments/`, `proposal_investigation/experiments/` | `data/audits/` |
+| `proposal_investigation/adapters/` | deleted 2026-10-16 (adapter configs without weights; `git show 98f9453:proposal_investigation/adapters/combined_07/README.md`) |
+| `viewer/` | `data/viewer/` |
+| `learning/`, `Deep Learning Notebooks/` | `coursework/learning/`, `coursework/deep_learning_notebooks/` |
+| `ICV/icv.ipynb`, `LoRA/lora.ipynb`, `TPS/tps.ipynb` | `notebooks/icv.ipynb`, `notebooks/lora.ipynb`, `notebooks/tps.ipynb` |
+| `ICV/icv_steer_lying.ipynb`, `ICV/gate_steer_lying.ipynb`, `ICV/loss_diagnostic.ipynb`, `ICV/colab/`, `LoRA/lora_lie_direction.ipynb`, `LoRA/run_on_colab.sh`, `TPS/tps_steer_*.ipynb`, `TPS/run_on_colab.sh`, `TPS/colab/` | removed in the steering-library refactor (2026-10-16): `notebooks/` + `colab_run.py`; old versions: `git show a60aceb:<path>` |
+| `LoRA/analysis/` (`judge_result.py`, `view_runs.ipynb`) | deleted 2026-10-16: `steering/judge.py`, `python colab_run.py results`; old versions: `git show 98f9453:<path>` |
+| `ICV/runs/base_dev_answers_{40,80,128}tok.json`, `ICV/runs/diffs_genuine_lies_all_last_reply_token_min10.pt` | `runs/cache/` |
+| `ICV/runs/` (every other file: run notebooks 01–36, `icv_runs.parquet`, `diffs_forced_*.pt`, ...) | `runs/archive/icv/` |
+| `ICV/runs/aisi_trivia_honest_counterparts.parquet` | deleted (same file as `data/dataset_balanced/aisi_trivia_honest_counterparts.parquet`) |
+| `LoRA/runs/` | `runs/archive/lora/` |
+| `week2/runs/icv/` (`gate_runs.parquet`) | `runs/icv/` (`runs.parquet`) |
+| `week2/runs/lora/` | `runs/lora/` (its copy of `2026-10-12T16-45-30Z_direction.pt` deleted: same file in `runs/archive/lora/`) |
+| `TPS/runs/` (`tps_runs.parquet`) | `runs/tps/` (`runs.parquet`) |
+| `TPS/runs/trivia_belief_claim_spans.json` | `runs/cache/trivia_belief_claim_spans.json` |
+| `LoRA/report/week1_report.tex`, `.pdf` | `docs/updates/update_1/update_1.tex`, `.pdf` |
+| `LoRA/report/` (`img/`, `report_figures.py`, `results.json`) | `docs/updates/update_1/` |
+| `week1/README.md` | `docs/updates/update_1/README.md` |
+| `week1/report/`, `week1/runs/` | deleted (copies of `LoRA/report/`, `ICV/runs/`, `LoRA/runs/`) |
+| `week2/README.md` | `docs/updates/update_2/README.md`; its "How to run" section: top-level `README.md` |
+| `week2/NEXT_STEPS.md` | `docs/updates/update_2/next_steps.md` |
+| `TPS/README.md` | `docs/tps.md` |
+
+## Archive
+- Reports 00–31 were condensed into `history.md` and deleted 2026-10-06; 32–33 on 2026-10-08.

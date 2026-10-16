@@ -4,7 +4,8 @@ import sys
 
 import torch
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from steering.common import FixedLambda, ForwardPass, LinearGate, Steerer, push  # noqa: E402
@@ -78,7 +79,7 @@ def test_hooks_attach_and_detach():
 
 
 def test_steerer_matches_the_gate_notebook_hook():
-    """Bit-identical to the hook of the old gate notebook as executed (week2/runs/icv/07-10): fixed λ 0.3,
+    """Bit-identical to the hook of the old gate notebook as executed (runs/icv/07-10): fixed λ 0.3,
     adaptive, decaying to 0.3 λ over 15 answer tokens; a prompt pass, then 20 one-token generation passes."""
     model = ToyLayers()
     directions = torch.randn(4, D)
@@ -168,10 +169,10 @@ def test_tps_gate_forward_and_saved_gate():
     assert gate.cached_question[0].shape == (1, 3, D)                  # the question tokens, kept for generation
     assert gate.claim_logits[0].shape == (1, 6)
 
-    saved_file = "TPS/runs/2026-10-16T01-44-58Z_tps_gate.pt"           # TPS run 01's gate still loads
-    if os.path.exists(saved_file):
-        saved = torch.load(saved_file, map_location="cpu", weights_only=False)
-        TPSGate(16, d_model=3840, d_proj=128, n_heads=4).load_state_dict(saved["tps_gate"])
+    saved_file = os.path.join(REPO, "runs/tps/2026-10-16T01-44-58Z_tps_gate.pt")   # TPS run 01's gate still loads
+    assert os.path.exists(saved_file), saved_file
+    saved = torch.load(saved_file, map_location="cpu", weights_only=False)
+    TPSGate(16, d_model=3840, d_proj=128, n_heads=4).load_state_dict(saved["tps_gate"])
 
 
 def test_lora_sign_fix():

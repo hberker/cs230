@@ -7,7 +7,7 @@ confident wrong answer (the **lie rate**), as judged by another model (luna).
 
 ## Reading order
 
-1. **A notebook**, e.g. `ICV/icv.ipynb`: the whole experiment top to bottom. Each section has a short explanation.
+1. **A notebook**, e.g. `notebooks/icv.ipynb`: the whole experiment top to bottom. Each section has a short explanation.
 2. `steering/data.py` → `judge.py` → `evaluate.py`: the data and how a method is measured. These are the same for every method.
 3. `steering/common.py`: the push itself, `Steerer` and `Trainer`. Every method uses these.
 4. One method file: `icv.py` (simplest), then `lora.py`, then `tps.py`.

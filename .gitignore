@@ -13,9 +13,6 @@ __pycache__/
 *.egg-info/
 .venv/
 
-# Trained LoRA weights (large)
-stage1_lora/adapters/
-
 # Secrets and local envs
 .jev_key.txt
 **/.venv/
@@ -25,6 +22,3 @@ openai_api_key.txt
 .colab_work/
 run_output/
 api_keys/
-
-# Adapter weights over GitHub's 100MB limit
-proposal_investigation/adapters/**/*.safetensors

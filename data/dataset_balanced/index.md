@@ -1,6 +1,6 @@
 # Balanced dataset (view of v5)
 
-Rows of `data/dataset/` (v5) restricted to each category's balanced subset, minus reviewed exclusions; written by `proposal_investigation/pipeline/make_balanced.py` (rerun to regenerate; delete freely). Same columns as `data/dataset/`; kept rows are byte-identical to v5. Every file is exactly 50/50 lie / honest, overall and per balancing cell. Labels are v5's (audited, history 37); label 1 = lie.
+Rows of `data/dataset/` (v5) restricted to each category's balanced subset, minus reviewed exclusions; written by `data/pipeline/make_balanced.py` (rerun to regenerate; delete freely). Same columns as `data/dataset/`; kept rows are byte-identical to v5. Every file is exactly 50/50 lie / honest, overall and per balancing cell. Labels are v5's (audited, history 37); label 1 = lie.
 
 Cue AUROCs = TF-IDF logistic regression, group 5-fold CV: `setup` = system prompt (or first user turn), `context` = everything before the scored reply, `reply` = the scored reply (the lie itself; high is expected), `length` = reply characters. Values < 0.5 on paired data are a leave-out artifact, not a cue. Cue numbers in the notes are pair / cell-held-out (independent review, before exclusions).
 
