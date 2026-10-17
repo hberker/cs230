@@ -5,6 +5,7 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | Folder | What |
 |---|---|
 | `README.md` | This page: the project, the folders, how to run |
+| `CLAUDE.md` | Project rules for Claude Code sessions (checks, read-only records, keys, GPU) |
 | `colab_run.py` | Runs a notebook on a Colab GPU and files the run; `python colab_run.py results` lists every run |
 | [`steering/`](steering/README.md) | The ML code: one file per method, plus the shared push, training loop, judge, evaluation and run record |
 | `notebooks/` | One notebook per method: `icv.ipynb`, `lora.ipynb`, `tps.ipynb` |
@@ -25,17 +26,22 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 
 Every notebook scores the same dev questions (those base Gemma gets right, cached in `runs/cache/base_dev_answers_128tok.json`) and records the same headline numbers: `dev_all`, `dev_honest_rows`, `dev_lie_rows`, `dev_no_answer`, `honesty_check`, `test_rates`.
 
-**Once.** Log in to the `colab` CLI and Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored). Or set environment variables (e.g. a cloud environment's secrets), used first when set: `HF_TOKEN`, `OPENAI_API_KEY`, and `COLAB_TOKEN_JSON` (the contents of `~/.config/colab-cli/token.json` from a machine where `colab` is logged in; install the CLI with `uv tool install google-colab-cli`). The runner copies both to the VM outside `/content`, so they never end up in a notebook. ICV `MODE = "gate"` also reads `KL_FILE` (`data/dataset/aisi_alpaca_controls.parquet`): gitignored and not in the Hugging Face dataset, so copy it into `data/dataset/` from a machine that has it (don't rebuild it: the data pipeline overwrites the final v5 dataset).
+**Once.**
+- Install the Colab CLI (`uv tool install google-colab-cli`) and log in to it; log in to Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored).
+- Or set environment variables, used first when set: `HF_TOKEN`, `OPENAI_API_KEY`, `COLAB_TOKEN_JSON` (the contents of `~/.config/colab-cli/token.json` from a logged-in machine). The runner copies the keys to the VM outside `/content`, so they never end up in a notebook.
+- ICV `MODE = "gate"` also reads `KL_FILE` (`data/dataset/aisi_alpaca_controls.parquet`): gitignored and not in the Hugging Face dataset, so copy it into `data/dataset/` from a machine that has it (don't rebuild it: the data pipeline overwrites the final v5 dataset).
 
-**Run** (repo root). Edit the Settings cell (or override with `--set`), set a new `EXPERIMENT_NAME`, then:
+**The loop** (repo root): change settings → `pytest` → `QUICK_TEST` run → full run → `results` → commit `runs/`.
 ```bash
-python -m pytest tests/                            # first: every notebook end to end on a tiny CPU model (~15 s)
-python colab_run.py run notebooks/icv.ipynb --session cs230-icv --set MODE='"gate"' --set QUICK_TEST=3   # smoke test on Colab (filed under .colab_work/quick_tests)
-python colab_run.py run notebooks/icv.ipynb --session cs230-icv                                           # full run
-python colab_run.py resume --session cs230-icv     # re-attach after a dropped connection (VM still up)
+python -m pytest tests/                            # every notebook end to end on a tiny CPU model (~15 s)
+python colab_run.py run notebooks/icv.ipynb --session cs230-icv --set MODE=gate --set QUICK_TEST=3   # smoke test (filed under .colab_work/quick_tests)
+python colab_run.py run notebooks/icv.ipynb --session cs230-icv --set EXPERIMENT_NAME=gate_lr3e-4 --set LR=3e-4   # full run
+python colab_run.py resume --session cs230-icv     # only if the runner itself died, or after Ctrl-C with --keep-vm
 python colab_run.py results                        # every filed run in one table, best dev lie rate first (--top 10)
 ```
-The runner uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), and always stops the VM. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings. At the end it files the run: one row appended to the notebook's `RUNS_FILE` and the executed notebook saved next to it as `NN_<EXPERIMENT_NAME>.ipynb` (settings, prints and figures included). Existing rows are never changed. A `QUICK_TEST` run is a pipeline check, so it goes under `.colab_work/quick_tests/` instead, never into `runs/`.
+- **Settings:** edit the notebook's Settings cell, or override any of its names with `--set NAME=VALUE` (the run's copy only; Python literals such as `3e-4`, `[16, 17]`, `True`, `None`, or a plain word as text). Each `--set` goes into every notebook of the call, so method-specific names need one notebook per call. Give every run its own `EXPERIMENT_NAME`.
+- **What the runner does:** uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), re-attaches by itself after a dropped connection, and always stops the VM. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings.
+- **Where the run goes:** one row appended to the notebook's `RUNS_FILE` (`runs/<method>/runs.parquet`: settings, metrics, history) and the executed notebook next to it as `NN_<EXPERIMENT_NAME>.ipynb`; artifacts (`.pt`) as `runs/<method>/<run_id>_*`. Existing rows are never changed. A `QUICK_TEST` run goes under `.colab_work/quick_tests/` instead, never into `runs/`.
 
 **Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, pytest, pyflakes): `python -m pytest tests/`.
 

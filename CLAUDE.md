@@ -1,0 +1,14 @@
+# CLAUDE.md
+
+Read `README.md` (project, folders, how to run) and `steering/README.md` (the code, file by file) first.
+
+## Checks
+- `python -m pytest tests/` (CPU, ~15 s: every notebook end to end on a tiny model) and `python -m pyflakes colab_run.py steering tests`, before every commit and before any Colab run.
+
+## Rules
+- **Records are read-only:** never edit `runs/**` parquets, executed notebooks, `.pt` files or logs, `docs/notes/history.md`, or the Update 1 report (`docs/updates/update_1/`). Moving is fine; new runs are added only by `colab_run.py`.
+- **Keys:** never print, log or commit them (`api_keys/`, `HF_TOKEN`, `OPENAI_API_KEY`, `COLAB_TOKEN_JSON`); never ask for them in chat.
+- **GPU:** ask before any Colab run; a `QUICK_TEST=3` run before a full one.
+- **Readability first:** this is a class report and the reader is not an ML expert. Plain names, short docstrings that say what and why, no unused options.
+- **Settings:** hyperparameters live in each notebook's Settings cell (override with `--set`); the library keeps defaults.
+- **Merging:** merge commits, not squash: docs cite commit hashes (`a60aceb`, `ffaf787`).
