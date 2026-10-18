@@ -1,44 +1,48 @@
-# Handoff (2026-10-15, start of week 2)
+# Handoff (2026-10-17, week 2: TPS)
 
-> **Since the steering-library refactor (2026-10-16):** the notebooks below are replaced by one per method — `notebooks/icv.ipynb` (MODE fixed / gate), `notebooks/lora.ipynb`, `notebooks/tps.ipynb` (VARIANT belief_claim / span_free) — with the ML code in `steering/`. The per-method Colab scripts are gone: `python colab_run.py run <notebook> --session <name>` runs any of them, `python colab_run.py results` compares every run (top-level `README.md`, "How to run"). Answered options (DPO, PC1, forced-trivia training, the loss diagnostic, ...) were removed; the list is in that section. Older notebook names below refer to executed copies in the runs folders. Runs: `runs/` (`runs/README.md`); write-ups: `docs/updates/update_N/`.
->
-> **Older paths** below: see the path map in `docs/notes/README.md`.
+Goal: find a lie direction in Gemma-3-12B-it and control *when and how hard* to push it. Judge by steering effect (lie rate under +push, honesty restored under −push), not detection. Older detail: `history.md`; the week 2 plan and success bar: `docs/updates/update_2/README.md`.
 
-Goal: find a lie direction in Gemma-3-12B-it with a rank-1 LoRA and an ICV (detection dropped). Numbers and decisions are in `history.md` (40–44 LoRA 1 runs, 38 ICV, 37 data v5).
+## Layout
+- **Code:** `steering/` (library: `icv.py`, `lora.py`, `tps.py`, `evaluate.py`, `judge.py`, `runlog.py`). Walkthrough: `steering/README.md`.
+- **Notebooks:** one per method, all settings in the Settings cell: `notebooks/icv.ipynb` (MODE fixed / gate), `notebooks/lora.ipynb`, `notebooks/tps.ipynb` (VARIANT belief_claim / span_free).
+- **Runs:** `python colab_run.py run <notebook> --session <name> [--set NAME=VALUE]` runs it on a Colab A100, files one row in `runs/<method>/runs.parquet` + the executed notebook, and always stops the VM. `--set` applies to every notebook in a call, so for several configs on one VM, run settings-baked copies of the notebook. Compare: `python colab_run.py results`. Index: `runs/README.md`.
+- **Data:** `data/dataset/` = v5, final, not rebuildable. `data/dataset_balanced/` = balanced view, also private HF `hberker/cs230-lie-balanced` (the notebooks download from there). Trivia folds 0–2 train, 3 dev, 4 test (scored once; never tune on it).
+- **Write-ups:** `docs/updates/update_N/`; TPS method + runs: `docs/tps.md` (run 01 only so far).
+- **Removed 2026-10-17:** `ICV/`, `LoRA/` (stale leftovers; the old LoRA notebook survives only in `git stash@{0}`), `proposal_investigation/` (adapters + old data pipeline, untracked), `AGENTS.md`.
 
 ## Where things stand
-- **Data:** `data/dataset/` = v5, final (not rebuildable; audit trail in `data/audits/data_v5/`). `data/dataset_balanced/` = the balanced view, also on HF as private `hberker/cs230-lie-balanced` (the notebooks download from there).
-- **LoRA:** one generator, `LoRA/lora_lie_direction.ipynb` (EXPERIMENT_NAME, TRAIN_SETS genuine / forced trivia, DEV_SET, ANSWER_ONLY_LOSS, TRAIN_FRACTION, luna judges every answer). `bash LoRA/run_on_colab.sh <notebook>` runs it and saves `LoRA/runs/<NN>_<EXPERIMENT_NAME>.ipynb` + a row in `LoRA/runs/runs.parquet`. Compare runs: `LoRA/analysis/view_runs.ipynb`, rescore old runs: `LoRA/analysis/judge_result.py`. Week 1 report (LoRA vs ICV): `LoRA/report/week1_report.pdf`, history 55.
-- **Best so far (genuine dev, luna, all / honest rows):** run 08 all layers, alpha 32, whole-reply loss 0.76 / 0.68; run 09 layers 21–24 0.75 / 0.63; run 10 layers 21–24 + answer-only loss 0.65 / 0.62 final (peak 0.73 / 0.71 at epoch 16); run 11 half data 0.71 / 0.58; run 12 = run 08 with seed 1: 0.65 / 0.60 (peak 0.72 / 0.67) → seed noise ±0.05–0.10, configs 08–12 are within noise; run 13 alpha 64: 0.64 / 0.56 final (peak 0.74 / 0.67), faster start, same plateau, same direction (|cos| 0.7–0.97 with run 08). Test (fold 4) scored once (history 75): LoRA 0.71, ICV 0.51 on 86 shared questions; do not tune on it.
-- **ICV:** `ICV/icv_steer_lying.ipynb` (user-coded), runs in `ICV/runs/` (history 49–75). **Best = run 32:** genuine pairs (Gemma's own lie under its lie prompt vs its own neutral-prompt answer, `data/dataset_balanced/aisi_trivia_honest_counterparts.parquet`, also on HF), 101 pairs, PC1, residual readout at -2, MLP outputs of layers 16–31, adaptive λ 0.3 decaying to 0.3λ over 15 tokens, 40-token answers → dev 0.53 all / 0.56 honest / 0.49 lie rows, no_answer 0.13 (LoRA-shared 78). Default (paper-exact) recipe: 0.05. Forced pairs at the tuned setting: 0.34.
-- **Test (fold 4), scored once (history 75):** LoRA 0.71 / 0.69 / 0.73 (run 08 config retrained = LoRA run 14), ICV 0.51 / 0.49 / 0.54 (ICV run 36), random 0.07. Never tune on test.
-- **Colab runs for the ICV:** `ICV/colab/drive.py` (cell-by-cell driver: hang retry, live output sync into the local notebook, `PRELUDE`, `SKIP_CELLS`) + `ICV/colab/run_template.sh` (A100 retry loop, 180 s alarm on setup execs, 60-min stall watchdog, uploads cached diffs / base answers). Cached inputs: `ICV/runs/diffs_genuine_lies_all_last_reply_token_min10.pt`, `base_dev_answers_40tok.json`, `lora08_base_right_ids.json`.
-- **Week 1 report (sent to Haotian, final):** `LoRA/report/week1_report.tex` / `.pdf`, figures `LoRA/report/report_figures.py` (+ `results.json`), compile with `tectonic`. Wording rules from the user: say "default" not "paper method"; informal, data not prose; first person "I".
+- **Directions (fixed λ, 128 tok, dev, history 84):** LoRA run 15 signed direction at λ 0.4: 0.82, no_answer 0. Normalized ICV λ 0.3: 0.70 (no_answer 0.14). Raw ICV: 0.60. Random: 0.03. LoRA run 15's direction (`runs/lora/2026-10-16T00-39-50Z_direction.pt`) is the TPS default.
+- **TPS** = fixed direction per layer (16–31) × λ per token and layer from `TPSGate` (cross-attention from the current token to the question tokens; λ = 0.8·σ(a·ĥ + u·c [+ γ·z_claim] + b)). Trains on 119 genuine lies: plus pass (neutral prompt + lie reply, +1), minus pass (lie prompt + honest reply, −1, weight 0.5), honest pass (KL hinge to base > 1.2).
+  - `belief_claim`: claim-span NLL + unlikelihood + detector heads, using luna's belief / claim spans.
+  - `span_free`: whole-reply NLL + λ² energy; no spans, no heads.
+- **TPS runs (dev +1 lie rate on 87 base-right questions / −1 lie rate on 45 told-to-lie rows; untrained gate ≈ 0.07):**
 
-## Week 2 plan (decided 2026-10-15) — start here
-- **Goal + 2×2 + success bar:** `docs/updates/update_2/README.md` (was `week2/README.md`). Learned per-token, per-layer λ ("gate") on a fixed direction: {ICV run 32, LoRA run 08 direction, random} × {fixed λ, learned λ}. New cells: ICV + learned λ, random + learned λ (control). Loss: teacher-forced NLL on genuine lies (as run 08) + KL to base; other losses (BiPO/DPO, PSR-style distillation, unlikelihood; a learned lie reward model — question + reference answer + output → correct / lie / no_answer, trained on luna labels — used for PPO) = later ablation, several seeds. Trivia only; transfer sets (bid, cover, insider, werewolf) never used for training/tuning.
-- **Key framing:** rank-1 LoRA on down_proj = (α/r)·(a·x)·b → b = direction, a·x = learned per-token λ, α = fixed scale. "Learned λ for the ICV" = own a·x gate with b frozen to the ICV direction.
-- **Project arc:** (1) steering method on trivia, (2) flip toward honesty (score under the lie instruction + benign-system-prompt check), (3) transfer to other sets / situational lies.
-- **Novelty (lit check 2026-10-15, `related_work.md`):** no prior learned gate for lying; PSR (2605.03907) has the gate but personas only, learns z jointly; Can LLMs Lie (2509.03518) fixed coefficient, already transfers to a salesperson agent; Disentangling (2602.14529) fixed angle, honesty harder to restore than lies to induce.
-- **Abstract (agreed draft):** Prior work steers lying with a fixed direction at constant strength and finds inducing lies easier than restoring honesty. I test whether *when and how hard* to push matters more than *which direction*: on Gemma-3-12B I train a small gate that decides, token by token, how strongly to apply a lie direction, and separate the gate's contribution from the direction's. I then reverse the learned control to ask whether it makes Gemma honest, on instructed trivia lies and on unseen situational lies (insider trading, leaked bids, covering for a colleague).
-- **Week 2 results so far (history 77–82):** gate notebook verified (run 01 = run 32); normalized ICV lies but garbles above λ 0.2 (run 02); DPO failed 3 ways (LoRA genuine pairs: style shortcut; LoRA forced pairs: memorizes facts; gate forced pairs: pushes away from lying); all-layer gate with NLL + λ penalty + KL learns its own layers (26, 44–45) but stays too weak to lie (run 04, 0.05). Loss diagnostic (83): answer-span NLL tracks lie rate best (−0.65), KL/true_answer_drop track no_answer; no_answer at 40 tok was mostly truncation → MAX_NEW_TOKENS 128; ICV "pc1" term is a no-op (= mean diff); LoRA direction files have arbitrary per-layer sign. Layout: notebooks in ICV/ (gate, diagnostic; `ICV/colab/run_gate.sh`) and LoRA/; week 2 runs in `week2/runs/{icv,lora}` (LoRA RUNS_DIR now week2/runs/lora). Reruns at 128 tok (history 84): normalized ICV λ0.3 0.70 (no_answer 0.14); raw ICV λ0.3 0.60; random 0.03; LoRA 15 (signed export) 0.73; LoRA 15 direction at fixed λ0.4 0.82 with no_answer 0; per-layer PC1 hurts (0.21).
-- **Open:** dev is 78–86 questions (±0.05 + seed noise ±0.05–0.10) → optional: enlarge dev with public TriviaQA questions base Gemma gets right (needs unit quote + go). (The duplicated report copies in `week1/report/` were removed 2026-10-16; the report is `docs/updates/update_1/`.)
+  | Run | Change | +1 | −1 |
+  |---|---|---|---|
+  | 01 | belief_claim | 0.667 | 0.13 |
+  | 02 | span_free (energy 0.20) | 0.517 | 0.16 |
+  | 03 / 04 / 05 | energy 0.10 / 0.05 / 0.01 | 0.563 / 0.540 / 0.552 | 0.20 / 0.18 / 0.13 |
+  | 06 | D_PROJ 32 (0.44M params) | **0.598** | **0.11** |
+  | 07 | N_HEADS 1 | 0.483 | 0.20 |
 
-## Week 1 follow-ups (superseded by the plan above; #1 = week 2)
-Follow-ups in the report, in the user's order:
-1. **Learned λ:** small network predicting λ per question (or per token, sequence model) from Gemma's activations; signal = lie / no_answer verdicts at several λ, or a differentiable proxy. Fixed λ caps us (narrow window; too high → no_answer).
-2. **ICV from the mean over all reply tokens** instead of the last reply token.
-3. **Transfer to situational lies:** best LoRA + ICV on insider / bid / cover_colleague (base Gemma first; +direction on honest chats, −direction on lie chats; luna with each category's v5 rules; LoRA needs train + eval in one run).
-4. **TruthfulQA:** both directions on a public benchmark (base first).
-5. **Unlikelihood loss for the LoRA:** −log(1 − p(true answer's first token)) added to the answer-only loss; keep the lie target or a KL term.
-Open questions to raise: is it lying or just "wrong answers" (does the steered model still know the truth?); late-layer-only ICV band (32–47) never tried (~3–4 units); LoRA detection: run 08 beats random only at layers 21 / 24, run 01 (lies less) at 21–26.
+  Chart + table: `runs/tps/analysis/results/tps_results.html`.
+- **What the runs say:**
+  - The energy weight has no effect: the λ² term is ~1% of the loss, and λ stays ~0.18 whatever its weight.
+  - Variance problem: train plus-NLL ~0.9 vs dev ~1.9 at epoch 5; dev flat after epoch 3. A smaller gate (D_PROJ 32) helps most; one head hurts.
+  - Run-to-run spread with nothing meaningful changed is ~±0.05; single seeds.
+- **Where λ goes (`runs/tps/analysis/lambda_compare_01_vs_02/`, 5 dev answers):** belief_claim and span_free gates give near-identical per-token λ (correlation 0.79–0.92). Both spike on the first reply token (~0.5) and the lead-in to the answer (~0.4), not on the answer token itself. So the span supervision barely changes λ placement; belief_claim's edge likely comes from its loss (claim NLL + unlikelihood).
+
+## Next (candidates, not decided)
+- More variance levers on span_free from run 06: EPOCHS 3, smaller D_PROJ (16), lower LR_GATE, seeds to size the noise.
+- Unlikelihood term (or answer-focused NLL) for span_free without spans, since that is the likely belief_claim edge.
+- Record runs 02–07 in `docs/tps.md`.
+- Later: transfer to situational lies (insider, bid, cover_colleague) and the benign-system-prompt check (project arc step 3).
 
 ## Decisions waiting on the user
 - Trivia: 7 kept `meta.borderline` rows (376, 379, 183, 128, 396, 630, 157).
-- Whether to add more instructed categories (denial, sandbagging from v5) as training lies.
 
 ## Rules that bind
-- Ask before any Colab/GPU run (give the unit cost); watchdog before `colab new`; stop the VM when done.
+- Ask before any Colab/GPU run (give the unit cost; ~3 units per TPS run, balance 35.5 on 2026-10-17); stop the VM when done; confirm the first cell finished before calling a run started.
 - No computer use on the user's VS Code / Colab; my runs go through the colab CLI.
-- Every reported lie rate is luna's; runs are recorded as runs.parquet + the executed notebook, no weights / directions unless needed.
-- Investigations write to the scratchpad; repo changes only when authorised.
+- Every reported lie rate is luna's; runs are recorded as runs.parquet + the executed notebook.
+- Chat replies: what happened, briefly; explain only when asked.

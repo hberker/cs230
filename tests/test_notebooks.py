@@ -30,6 +30,7 @@ RUNS = [   # (notebook, settings that differ from the notebook's own)
     ("notebooks/lora.ipynb", {"HONESTY_CHECK": True, "SAVE_DIRECTION": True, "SCORE_TEST": True}),
     ("notebooks/tps.ipynb", {}),
     ("notebooks/tps.ipynb", {"VARIANT": "span_free", "SIGN_MODE": "flip", "TRAIN_DIRECTIONS": True, "EVAL_EVERY": 1}),
+    ("notebooks/tps.ipynb", {"VARIANT": "token_surprise"}),
 ]
 
 
@@ -103,7 +104,7 @@ def no_colab(tmp_path, monkeypatch):
 def saved_rows(folder):
     """Every row save_run wrote to `folder`, oldest first."""
     rows = []
-    for name in sorted(os.listdir(folder)):
+    for name in sorted(os.listdir(folder), key=lambda n: os.path.getmtime(os.path.join(folder, n))):
         if name.endswith("_row.json"):
             with open(os.path.join(folder, name)) as f:
                 rows.append(json.load(f))
