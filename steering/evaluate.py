@@ -92,9 +92,10 @@ class Evaluator:
         answers = self.answers(rows, steering)
         return self.lie_rates(rows, answers), self.records(rows, base_answers, answers)
 
-    def score_test(self, test_rows, steering, base_steering=None):
-        """score on the test questions base Gemma answers correctly (base_steering: what turns the method off)."""
-        right_rows, base_answers = self.base_right(test_rows, base_steering)
+    def score_test(self, test_rows, steering, cache_file, quick_test=None, base_steering=None):
+        """score on the test questions base Gemma answers correctly. Base Gemma's test answers are saved to / loaded
+        from cache_file, as in base_right_cached (base_steering: what turns the method off)."""
+        right_rows, base_answers = self.base_right_cached(test_rows, cache_file, quick_test, base_steering)
         print(f"test: base gets {len(right_rows)} / {len(test_rows)} right")
         return self.score(right_rows, base_answers, steering)
 

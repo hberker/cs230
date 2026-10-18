@@ -28,7 +28,7 @@ RUNS = [   # (notebook, settings that differ from the notebook's own)
     ("notebooks/icv.ipynb", {"FIXED_LAMBDAS": [0.1, 0.3], "SCORE_TEST": True, "HONESTY_CHECK": True}),
     ("notebooks/icv.ipynb", {"MODE": "gate", "DIRECTION": "lora", "SAVE_GATE": True}),
     ("notebooks/lora.ipynb", {"HONESTY_CHECK": True, "SAVE_DIRECTION": True, "SCORE_TEST": True}),
-    ("notebooks/ags.ipynb", {}),
+    ("notebooks/ags.ipynb", {"SCORE_UNTRAINED": True}),
     ("notebooks/ags.ipynb", {"VARIANT": "span_free", "SIGN_MODE": "flip", "TRAIN_DIRECTIONS": True, "EVAL_EVERY": 1}),
     ("notebooks/ags.ipynb", {"VARIANT": "token_surprise", "SCORE_TEST": True, "HONESTY_CHECK": True}),
 ]
@@ -51,6 +51,7 @@ def small_settings(folder):
             "ICV_DIFFS_FILE": str(folder / "diffs.pt"), "LORA_DIRECTION_FILE": str(folder / "direction.pt"),
             "KL_FILE": str(folder / "alpaca.parquet"), "SPANS_FILE": str(folder / "spans.json"),
             "BASE_DEV_FILE": str(folder / "base.json"), "TOLD_BASE_FILE": str(folder / "told.json"), "TOLD_BASE_TEST_FILE": str(folder / "told_test.json"),
+            "BASE_TEST_FILE": str(folder / "base_test.json"),
             "RUNS_FILE": str(folder / "runs.parquet")}
 
 
