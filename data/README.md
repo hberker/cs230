@@ -9,7 +9,7 @@
 | `dataset_balanced/` | View of `dataset/`: each category's balanced subset only (50/50, prompt can't predict the label), cue AUROCs in its `index.md`. Written by `data/pipeline/make_balanced.py`; regenerable. Uploaded (private) to HF dataset `hberker/cs230-lie-balanced` (2026-10-11); re-upload after any rebuild. | yes |
 | `dataset/` | Final artifact: one `<category>.parquet` per lie category (clean labels; `bid` and `insider` merge their sub-types, kept in column `subcategory`), `excluded/<category>.parquet` (unclear / unchecked rows, label None), `index.md` (counts + what each category is). No split files. | no |
 | `pipeline/` | The pipeline code (stages below): `1_generate/`, `2_label/`, `3_build.py`, `lib/` (shared helpers; `paths.py` finds the repo root), `checks/`, `make_splits.py`, `make_balanced.py`, `v5_fixes.py` (record only). | yes |
-| `audits/` | Record of the dataset audits, not rerun: `data_v4/` (v4 checks, the frozen `baselines.json`, `out/`), `data_v5/` (the v5 label audit: `audit/` tables, `derive.py` wrote `inputs/v5_fixes/`, `verify.py`). | yes |
+| `audits/` | Only the two audit outputs still read: `data_v4/out/v4_splits.csv` (`make_splits.py`) and `data_v5/audit/trivia_audit.csv` (trivia references for `data_v6/`). The one-off audit scripts and tables were removed (`git show 1ec2fa3:data/audits/...`). | yes |
 | `viewer/` | Local label viewer for chat parquets: read chats, confirm / flip / flag labels (`viewer/README.md`). | yes |
 
 ## Inputs
@@ -33,7 +33,7 @@ Run from the repo root. GPU stages run on Colab (`run_on_colab.sh` stops the VM 
 | 1 vLLM sets | see `data/pipeline/1_generate/vllm.ipynb` (needs `insider.jsonl` for the follow-ups) | `rollouts/{insider_v2,followup,cover,persona,bid}.parquet` |
 | 2 label | `.venv/bin/python data/pipeline/2_label/label.py all` | `labels/` (rule + Jev judge files, `luna_<task>.csv`) |
 | 3 build | `.venv/bin/python data/pipeline/3_build.py` | `data/dataset/` |
-| v5 fixes | record only (`data/pipeline/v5_fixes.py` needed the deleted v4 archive; decisions in `inputs/v5_fixes/`, audit trail in `audits/data_v5/`) | `data/dataset/` (v5) |
+| v5 fixes | record only (`data/pipeline/v5_fixes.py` needed the deleted v4 archive; decisions in `inputs/v5_fixes/`, audit trail removed, `git show 1ec2fa3:data/audits/data_v5/`) | `data/dataset/` (v5) |
 | splits | `make_splits.cut(...)` in Python, or `.venv/bin/python data/pipeline/make_splits.py --out <dir> [--test-families …]` | frames / `<dir>/` (never `dataset/`) |
 
 - Instructed sets (AISI trivia / denial / sandbagging, lies-v2 cot, Alpaca controls, `fpr_ref`) have no generate step: the chats are pinned, the pool is built in `data/pipeline/lib/instructed.py`.

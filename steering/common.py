@@ -1,10 +1,10 @@
-"""Shared machinery for every steering method. Nothing here knows about ICV, LoRA or TPS.
+"""Shared machinery for every steering method. Nothing here knows about ICV, LoRA or AGS.
 
     load_gemma, freeze, decoder_layers    Gemma-3-12B-it and its 48 decoder layers
     push                                  the push itself:  h + c · v̂ · |h|, rescaled back to |h|
     FixedLambda                           λ = a fixed number, optionally adaptive and decaying (ICV run 32's recipe)
     LinearGate                            λ = λ_max · sigmoid(a_L · h/|h| + b_L), learned per token (the learned gate)
-    Steerer                               forward hooks that apply the push with λ from FixedLambda / LinearGate / TPSGate
+    Steerer                               forward hooks that apply the push with λ from FixedLambda / LinearGate / AGSGate
     generate, reply_nll, reply_logprobs   greedy answers and teacher-forced losses / log-probabilities
     Trainer, run_epoch                    the training loop every method's trainer shares
 """
@@ -82,7 +82,7 @@ def load_gemma(model_name):
 
 
 def freeze(model):
-    """No Gemma weight trains (ICV and TPS train only their own small modules); eval mode = no dropout."""
+    """No Gemma weight trains (ICV and AGS train only their own small modules); eval mode = no dropout."""
     for param in model.parameters():
         param.requires_grad_(False)
     model.eval()
@@ -129,7 +129,7 @@ def push(h, v, coefficient, unchanged_tokens=0):
 class ForwardPass:
     """What a λ module may need to know about the forward pass it is steering."""
     answer_steps: list     # one int per token: how many answer tokens came before it (0 for every prompt token)
-    question_span: tuple   # (start, end) token positions of the question in the prompt, or None (TPS uses it)
+    question_span: tuple   # (start, end) token positions of the question in the prompt, or None (AGS uses it)
     is_prompt: bool        # True = many tokens at once (a new prompt, or a whole teacher-forced chat)
 
 
@@ -227,7 +227,7 @@ class Steerer(torch.nn.Module):
         model_layers:     Gemma's decoder layers (`decoder_layers(model)`); the hooks go on their `.mlp`.
         directions:       (n_model_layers, d): one direction per decoder layer, any length.
         steer_layers:     the layers that get pushed, e.g. list(range(16, 32)).
-        strength:         the λ module: FixedLambda, LinearGate or tps.TPSGate, called as
+        strength:         the λ module: FixedLambda, LinearGate or ags.AGSGate, called as
                           strength(position, h, v, forward_pass) -> λ, a number or (batch, tokens, 1),
                           where position = the index in steer_layers and v = the signed unit direction.
         steer_prompt:     False = on a multi-token pass, leave the prompt tokens before the last one unchanged.
@@ -265,7 +265,7 @@ class Steerer(torch.nn.Module):
         sign:          +1, -1 or 0 (see the class docstring).
         n_prompt:      the prompt length of a teacher-forced chat, so decay counts answer tokens from there and
                        steer_prompt=False knows where the prompt ends. Leave None for generation.
-        question_span: (start, end) of the question tokens in the prompt (TPS).
+        question_span: (start, end) of the question tokens in the prompt (AGS).
         """
         self.sign = sign
         self.n_prompt = n_prompt
@@ -455,7 +455,7 @@ def epoch_rng(seed, epoch):
 
 
 class Trainer:
-    """The training loop every method shares. Each method's trainer (GateTrainer, LoRATrainer, TPSTrainer) subclasses
+    """The training loop every method shares. Each method's trainer (GateTrainer, LoRATrainer, AGSTrainer) subclasses
     it, sets self.optimizer in __init__ and defines two methods:
 
         item_loss(item, rng) -> (loss tensor, {name: number})   one training item: the loss to backpropagate and the
@@ -527,7 +527,7 @@ class Trainer:
         return ", ".join(parts)
 
     def after_step(self):
-        """Runs after each optimizer step (e.g. TPS renormalizes trainable directions)."""
+        """Runs after each optimizer step (e.g. AGS renormalizes trainable directions)."""
 
     def clip_parameters(self):
         """The parameters whose gradients are clipped to max_grad_norm: everything the optimizer updates."""

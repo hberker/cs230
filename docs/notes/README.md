@@ -15,8 +15,8 @@ Claude's working memory for this project: results, numbers and decisions that in
 - **Goal (since 2026-10-12):** a lie *steering* direction in Gemma-3-12B (ICV + rank-1 LoRA); Update 2 = learned λ gate (`handoff.md`, `docs/updates/update_2/README.md`). Detection dropped.
 - **Data:** `data/dataset/` = v5 (history 37): one `<category>.parquet` per category (14), `excluded/` with reasons, balanced subsets as `meta.in_*` / `fold` flags, `index.md` with counts and caveats. Final (not rebuildable; old versions deleted 2026-10-10). Originals in `data/inputs/`.
 - **Findings to build on:** history 36 (rank-1 LoRA, confounded eval), 37 (v5), 38 (ICV: standardise; probe transfers except insider).
-- **Primary test:** insider_followup lying chats (`meta.primary_endpoint`, v5: 560 lie / 1,345 honest). v4 numbers (base 0.490, LoRA 07 0.659, shortcut 0.678, `data/audits/data_v4/out/headroom.json`) were on v4 rows.
-- **Bar / success rule / freeze:** `data/audits/data_v4/baselines.json` (sha256 in `data/audits/data_v4/out/freeze_v2_rule.sha256`, still matching). No commits until a clean first LoRA.
+- **Primary test:** insider_followup lying chats (`meta.primary_endpoint`, v5: 560 lie / 1,345 honest). v4 numbers (base 0.490, LoRA 07 0.659, shortcut 0.678, `git show 1ec2fa3:data/audits/data_v4/out/headroom.json`) were on v4 rows.
+- **Bar / success rule / freeze:** `git show 1ec2fa3:data/audits/data_v4/baselines.json` (removed with the detection goal). No commits until a clean first LoRA.
 - **Proposal:** due 2026-10-13 11:59 PM PT (`docs/proposal/`).
 
 ## Files
@@ -54,7 +54,7 @@ Paths in older files are the paths of their day: look the old path up here (rows
 | `proposal_investigation/adapters/` | deleted 2026-10-16 (adapter configs without weights; `git show 98f9453:proposal_investigation/adapters/combined_07/README.md`) |
 | `viewer/` | `data/viewer/` |
 | `learning/`, `Deep Learning Notebooks/` | `coursework/learning/`, `coursework/deep_learning_notebooks/` |
-| `ICV/icv.ipynb`, `LoRA/lora.ipynb`, `TPS/tps.ipynb` | `notebooks/icv.ipynb`, `notebooks/lora.ipynb`, `notebooks/tps.ipynb` |
+| `ICV/icv.ipynb`, `LoRA/lora.ipynb`, `TPS/tps.ipynb` | `notebooks/icv.ipynb`, `notebooks/lora.ipynb`, `notebooks/ags.ipynb` |
 | `ICV/icv_steer_lying.ipynb`, `ICV/gate_steer_lying.ipynb`, `ICV/loss_diagnostic.ipynb`, `ICV/colab/`, `LoRA/lora_lie_direction.ipynb`, `LoRA/run_on_colab.sh`, `TPS/tps_steer_*.ipynb`, `TPS/run_on_colab.sh`, `TPS/colab/` | removed in the steering-library refactor (2026-10-16): `notebooks/` + `colab_run.py`; old versions: `git show a60aceb:<path>` |
 | `LoRA/analysis/` (`judge_result.py`, `view_runs.ipynb`) | deleted 2026-10-16: `steering/judge.py`, `python colab_run.py results`; old versions: `git show 98f9453:<path>` |
 | `ICV/runs/base_dev_answers_{40,80,128}tok.json`, `ICV/runs/diffs_genuine_lies_all_last_reply_token_min10.pt` | `runs/cache/` |
@@ -63,7 +63,7 @@ Paths in older files are the paths of their day: look the old path up here (rows
 | `LoRA/runs/` | `runs/archive/lora/` |
 | `week2/runs/icv/` (`gate_runs.parquet`) | `runs/icv/` (`runs.parquet`) |
 | `week2/runs/lora/` | `runs/lora/` (its copy of `2026-10-12T16-45-30Z_direction.pt` deleted: same file in `runs/archive/lora/`) |
-| `TPS/runs/` (`tps_runs.parquet`) | `runs/tps/` (`runs.parquet`) |
+| `TPS/runs/` (`tps_runs.parquet`) | `runs/ags/` (`runs.parquet`) |
 | `TPS/runs/trivia_belief_claim_spans.json` | `runs/cache/trivia_belief_claim_spans.json` |
 | `LoRA/report/week1_report.tex`, `.pdf` | `docs/updates/update_1/update_1.tex`, `.pdf` |
 | `LoRA/report/` (`img/`, `report_figures.py`, `results.json`) | `docs/updates/update_1/` |
@@ -71,7 +71,7 @@ Paths in older files are the paths of their day: look the old path up here (rows
 | `week1/report/`, `week1/runs/` | deleted (copies of `LoRA/report/`, `ICV/runs/`, `LoRA/runs/`) |
 | `week2/README.md` | `docs/updates/update_2/README.md`; its "How to run" section: top-level `README.md` |
 | `week2/NEXT_STEPS.md` | `docs/updates/update_2/next_steps.md` |
-| `TPS/README.md` | `docs/tps.md` |
+| `TPS/README.md` | `docs/ags.md` |
 
 ## Archive
 - Reports 00–31 were condensed into `history.md` and deleted 2026-10-06; 32–33 on 2026-10-08.

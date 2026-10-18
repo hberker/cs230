@@ -87,7 +87,7 @@ def save_run(settings, results, curves=None, answers=None, artifacts=None, metho
     curves:    {name: list} training histories (losses per item, lie rate per epoch, ...), stored as JSON.
     answers:   {name: list of records} every generated answer with its verdict, stored as JSON.
     artifacts: {file suffix: object} saved with torch.save as <run_id>_<suffix>, e.g. {"gate.pt": state_dict}.
-    method:    "icv", "lora", "tps", ... (its own column).
+    method:    "icv", "lora", "ags", ... (its own column).
     Returns the run_id.
     """
     assert "EXPERIMENT_NAME" in settings and "RUNS_FILE" in settings, "settings need EXPERIMENT_NAME and RUNS_FILE"

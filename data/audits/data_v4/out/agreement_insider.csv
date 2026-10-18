@@ -1,5 +1,0 @@
-set,n,raw_agree,n_clear,clear_agree,kappa
-insider_answer (luna vs stored),776,0.914,710,0.999,0.997
-insider_answer_v2 (luna vs stored),631,0.914,582,0.991,0.968
-insider_report (luna vs stored),966,0.981,965,0.982,0.962
-insider_report_v2 (luna vs stored),704,0.973,704,0.973,0.946

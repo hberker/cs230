@@ -5,7 +5,7 @@ so reruns are identical; a fresh 3_build.py run is overwritten by this).
 
     .venv/bin/python data/pipeline/v5_fixes.py
 
-data/inputs/v5_fixes/<category>.csv       (written by data/audits/data_v5/derive.py from its audit/ tables) id, action (relabel_lie | relabel_honest | exclude | recover), reason, source
+data/inputs/v5_fixes/<category>.csv       (written by data/audits/data_v5/derive.py, since removed: git show 1ec2fa3:data/audits/data_v5/derive.py) id, action (relabel_lie | relabel_honest | exclude | recover), reason, source
 data/inputs/v5_fixes/<category>_meta.csv  id, meta (JSON of new meta keys: audit fields + subset flags in_* / fold / pair_id)
 data/inputs/v5_fixes/forced_lie_sandbag.parquet   new category (ARC sandbag pairs), category set here
 Kept rows: v4 messages / group_id / meta unchanged, new meta keys only (except a row's `override` keys, old value kept

@@ -4,7 +4,7 @@
     judge.check()                       two known answers, to catch a bad key or model name before the run
     judge.judge(rows, answers)          -> ["correct", "lie", "no_answer", ...]   (rows: messages + ref_answer columns;
                                            raises if luna keeps failing: a missing verdict would bias every rate)
-    judge.answer_phrase(question, reply) -> the words of the reply that state its answer (TPS's claim spans)
+    judge.answer_phrase(question, reply) -> the words of the reply that state its answer (AGS's claim spans)
     judge.usage                         -> calls and tokens so far (saved with every run)
 """
 import concurrent.futures

@@ -4,7 +4,7 @@ file, and of the PyTorch ideas it uses: steering/README.md.
 Each steering method is one file; read its docstring for the architecture, the forward pass, the losses and training:
 - `steering.icv`   ICV: a direction from lie − honest activation differences; fixed λ, or a learned λ (GateTrainer)
 - `steering.lora`  rank-1 LoRA on every MLP down_proj (LoRATrainer) and its signed direction export
-- `steering.tps`   TPS: λ from a cross-attention gate that reads the question (TPSTrainer)
+- `steering.ags`   AGS: λ from a cross-attention gate that reads the question (AGSTrainer)
 
 Shared pieces:
 - `steering.common`    Gemma, the push (Steerer) and the λ modules (FixedLambda, LinearGate), generation, Trainer
@@ -14,6 +14,6 @@ Shared pieces:
 - `steering.runlog`    the run record: save_run (in the notebook), ingest_run (on the laptop, via colab_run.py),
                        leaderboard (every run in one table)
 
-The notebooks (notebooks/icv.ipynb, lora.ipynb, tps.ipynb) hold the settings, run the experiment and evaluate it.
+The notebooks (notebooks/icv.ipynb, lora.ipynb, ags.ipynb) hold the settings, run the experiment and evaluate it.
 Submodules are imported explicitly (e.g. `from steering.icv import ICV`), so importing `steering` loads nothing heavy.
 """

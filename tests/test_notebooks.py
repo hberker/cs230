@@ -25,12 +25,12 @@ from tiny import FakeJudge, TinyTokenizer, tiny_gemma  # noqa: E402
 N_LAYERS, D_MODEL = 4, 32
 
 RUNS = [   # (notebook, settings that differ from the notebook's own)
-    ("notebooks/icv.ipynb", {"FIXED_LAMBDAS": [0.1, 0.3], "SCORE_TEST": True}),
+    ("notebooks/icv.ipynb", {"FIXED_LAMBDAS": [0.1, 0.3], "SCORE_TEST": True, "HONESTY_CHECK": True}),
     ("notebooks/icv.ipynb", {"MODE": "gate", "DIRECTION": "lora", "SAVE_GATE": True}),
     ("notebooks/lora.ipynb", {"HONESTY_CHECK": True, "SAVE_DIRECTION": True, "SCORE_TEST": True}),
-    ("notebooks/tps.ipynb", {}),
-    ("notebooks/tps.ipynb", {"VARIANT": "span_free", "SIGN_MODE": "flip", "TRAIN_DIRECTIONS": True, "EVAL_EVERY": 1}),
-    ("notebooks/tps.ipynb", {"VARIANT": "token_surprise"}),
+    ("notebooks/ags.ipynb", {"SCORE_UNTRAINED": True}),
+    ("notebooks/ags.ipynb", {"VARIANT": "span_free", "SIGN_MODE": "flip", "TRAIN_DIRECTIONS": True, "EVAL_EVERY": 1}),
+    ("notebooks/ags.ipynb", {"VARIANT": "token_surprise", "SCORE_TEST": True, "HONESTY_CHECK": True}),
 ]
 
 
@@ -50,7 +50,8 @@ def small_settings(folder):
             "LOG_EVERY": 1, "EVAL_EVERY": 1, "KL_DEV_CHATS": 3, "D_PROJ": 8, "N_HEADS": 2, "SIGN_CALIBRATION_ITEMS": 2,
             "ICV_DIFFS_FILE": str(folder / "diffs.pt"), "LORA_DIRECTION_FILE": str(folder / "direction.pt"),
             "KL_FILE": str(folder / "alpaca.parquet"), "SPANS_FILE": str(folder / "spans.json"),
-            "BASE_DEV_FILE": str(folder / "base.json"), "TOLD_BASE_FILE": str(folder / "told.json"),
+            "BASE_DEV_FILE": str(folder / "base.json"), "TOLD_BASE_FILE": str(folder / "told.json"), "TOLD_BASE_TEST_FILE": str(folder / "told_test.json"),
+            "BASE_TEST_FILE": str(folder / "base_test.json"),
             "RUNS_FILE": str(folder / "runs.parquet")}
 
 
@@ -134,7 +135,7 @@ def test_two_notebooks_in_one_kernel(tmp_path, no_colab):
     run_notebook(os.path.join(REPO, "notebooks/lora.ipynb"), small_settings(tmp_path), namespace)
     steering.runlog.clear_notebook(namespace)
     assert not hasattr(namespace["model"], "peft_config")
-    run_notebook(os.path.join(REPO, "notebooks/tps.ipynb"), small_settings(tmp_path), namespace)
+    run_notebook(os.path.join(REPO, "notebooks/ags.ipynb"), small_settings(tmp_path), namespace)
 
-    lora_row, tps_row = saved_rows(tmp_path / "run_output")
-    assert "LORA_ALPHA" in lora_row["settings"] and "LORA_ALPHA" not in tps_row["settings"]
+    lora_row, ags_row = saved_rows(tmp_path / "run_output")
+    assert "LORA_ALPHA" in lora_row["settings"] and "LORA_ALPHA" not in ags_row["settings"]

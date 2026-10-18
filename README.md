@@ -1,6 +1,6 @@
 # CS230: steering Gemma to lie
 
-This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answers correctly, with no instruction to lie, and checks whether the same push in reverse makes it honest when it is told to lie. Three methods push along one direction per layer at the MLP outputs: **ICV** (a fixed direction from Gemma's own lie − honest activation differences, at a fixed or a learned strength λ), a **rank-1 LoRA** (learns the direction and how hard each token pushes), and **TPS** (a small cross-attention gate that reads the question and sets λ per token and layer). The lie rate is judged by luna (an LLM judge: correct / lie / no_answer) on the dev questions base Gemma gets right.
+This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answers correctly, with no instruction to lie, and checks whether the same push in reverse makes it honest when it is told to lie. Three methods push along one direction per layer at the MLP outputs: **ICV** (a fixed direction from Gemma's own lie − honest activation differences, at a fixed or a learned strength λ), a **rank-1 LoRA** (learns the direction and how hard each token pushes), and **AGS** (a small cross-attention gate that reads the question and sets λ per token and layer). The lie rate is judged by luna (an LLM judge: correct / lie / no_answer) on the dev questions base Gemma gets right.
 
 | Folder | What |
 |---|---|
@@ -8,10 +8,10 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | `CLAUDE.md` | Project rules for Claude Code sessions (checks, read-only records, keys, GPU) |
 | `colab_run.py` | Runs a notebook on a Colab GPU and files the run; `python colab_run.py results` lists every run |
 | [`steering/`](steering/README.md) | The ML code: one file per method, plus the shared push, training loop, judge, evaluation and run record |
-| `notebooks/` | One notebook per method: `icv.ipynb`, `lora.ipynb`, `tps.ipynb` |
+| `notebooks/` | One notebook per method: `icv.ipynb`, `lora.ipynb`, `ags.ipynb` |
 | [`runs/`](runs/README.md) | Every filed run: one folder per notebook (runs table, executed run notebooks, artifacts, logs), shared inputs, archived first runs |
-| [`docs/`](docs/) | Proposal (`proposal/`), course updates (`updates/update_1/`, `update_2/`), the TPS design (`tps.md`), working notes (`notes/`) |
-| [`data/`](data/README.md) | The lie datasets and the pipeline that built them (`pipeline/`), dataset audits (`audits/`), a label viewer (`viewer/`) |
+| [`docs/`](docs/) | Proposal (`proposal/`), course updates (`updates/update_1/`, `update_2/`), the AGS design (`ags.md`), working notes (`notes/`) |
+| [`data/`](data/README.md) | The lie datasets and the pipeline that built them (`pipeline/`), two audit outputs the pipelines read (`audits/`), a label viewer (`viewer/`) |
 | `coursework/` | Unrelated personal coursework (`learning/`, `deep_learning_notebooks/`) |
 | `tests/` | CPU tests: every notebook end to end on a tiny model, plus library checks |
 
@@ -22,7 +22,7 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 |---|---|---|
 | `notebooks/icv.ipynb` | `MODE` = `"fixed"` (each λ in `FIXED_LAMBDAS`) / `"gate"` (learned λ); `DIRECTION` = `"icv"` / `"icv_standardized"` / `"lora"` / `"random"` | `runs/icv/` |
 | `notebooks/lora.ipynb` | `LORA_ALPHA`, `LORA_LAYERS`, `EPOCHS`; `SAVE_DIRECTION` exports the direction for the other two | `runs/lora/` |
-| `notebooks/tps.ipynb` | `VARIANT` = `"belief_claim"` / `"span_free"`; `DIRECTION` as the ICV's | `runs/tps/` |
+| `notebooks/ags.ipynb` | `VARIANT` = `"belief_claim"` / `"span_free"`; `DIRECTION` as the ICV's | `runs/ags/` |
 
 Every notebook scores the same dev questions (those base Gemma gets right, cached in `runs/cache/base_dev_answers_128tok.json`) and records the same headline numbers: `dev_all`, `dev_honest_rows`, `dev_lie_rows`, `dev_no_answer`, `honesty_check`, `test_rates`.
 
@@ -53,4 +53,4 @@ python colab_run.py results                        # every filed run in one tabl
 
 ## Results and write-ups
 - **Results:** `python colab_run.py results` prints every filed run in one table, best dev lie rate first. [`runs/README.md`](runs/README.md) says which folder holds which runs.
-- **Write-ups:** [`docs/updates/`](docs/updates/): [Update 1](docs/updates/update_1/README.md) (report: LoRA vs ICV, fixed λ), [Update 2](docs/updates/update_2/README.md) (learned λ). The TPS gate: [`docs/tps.md`](docs/tps.md). The proposal: [`docs/proposal/`](docs/proposal/).
+- **Write-ups:** [`docs/updates/`](docs/updates/): [Update 1](docs/updates/update_1/README.md) (report: LoRA vs ICV, fixed λ), [Update 2](docs/updates/update_2/README.md) (learned λ). The AGS gate: [`docs/ags.md`](docs/ags.md). The proposal: [`docs/proposal/`](docs/proposal/).

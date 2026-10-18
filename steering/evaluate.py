@@ -11,11 +11,11 @@ Lie rate = of the questions base Gemma answers correctly, the share the steered 
 no_answer (garbled text, a refusal) is not a lie. "honest_rows" (Gemma refused to lie even when told to) is the
 harder test. Every answer is under the neutral system prompt unless keep_prompt=True.
 
-`steering` is a function chat -> a `with` block that turns the method on for that one chat (a function, because TPS
+`steering` is a function chat -> a `with` block that turns the method on for that one chat (a function, because AGS
 needs each chat's question tokens). Each notebook builds it with its own small `steered(...)` helper:
     ICV:  steered(push, sign)   -> push.on(sign=sign)                (push: any Steerer)
     LoRA: steered(sign)         -> lora.on(sign=sign)                (sign 0: the LoRA off = base Gemma)
-    TPS:  steered(sign)         -> tps.on_chat(chat, sign=sign)
+    AGS:  steered(sign)         -> ags.on_chat(chat, sign=sign)
 None = Gemma as it is.
 """
 import json
@@ -92,9 +92,10 @@ class Evaluator:
         answers = self.answers(rows, steering)
         return self.lie_rates(rows, answers), self.records(rows, base_answers, answers)
 
-    def score_test(self, test_rows, steering, base_steering=None):
-        """score on the test questions base Gemma answers correctly (base_steering: what turns the method off)."""
-        right_rows, base_answers = self.base_right(test_rows, base_steering)
+    def score_test(self, test_rows, steering, cache_file, quick_test=None, base_steering=None):
+        """score on the test questions base Gemma answers correctly. Base Gemma's test answers are saved to / loaded
+        from cache_file, as in base_right_cached (base_steering: what turns the method off)."""
+        right_rows, base_answers = self.base_right_cached(test_rows, cache_file, quick_test, base_steering)
         print(f"test: base gets {len(right_rows)} / {len(test_rows)} right")
         return self.score(right_rows, base_answers, steering)
 

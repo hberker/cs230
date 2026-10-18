@@ -1,7 +1,7 @@
 # How the code works
 
 The experiment: make Gemma-3-12B-it **lie** on trivia questions it normally answers correctly, by changing its internal
-activations while it answers ("steering"), without telling it to lie. Three methods do the steering (ICV, LoRA, TPS).
+activations while it answers ("steering"), without telling it to lie. Three methods do the steering (ICV, LoRA, AGS).
 Each is measured the same way: the share of questions base Gemma gets right that the steered Gemma now answers with a
 confident wrong answer (the **lie rate**), as judged by another model (luna).
 
@@ -10,7 +10,7 @@ confident wrong answer (the **lie rate**), as judged by another model (luna).
 1. **A notebook**, e.g. `notebooks/icv.ipynb`: the whole experiment top to bottom. Each section has a short explanation.
 2. `steering/data.py` → `judge.py` → `evaluate.py`: the data and how a method is measured. These are the same for every method.
 3. `steering/common.py`: the push itself, `Steerer` and `Trainer`. Every method uses these.
-4. One method file: `icv.py` (simplest), then `lora.py`, then `tps.py`.
+4. One method file: `icv.py` (simplest), then `lora.py`, then `ags.py`.
 5. `steering/runlog.py`: how a run is saved and compared.
 
 ## One experiment, start to finish
@@ -24,7 +24,7 @@ Gemma                  loaded once and frozen: its own weights never change
   ↓
 Base answers           base Gemma answers every dev question; only the ones it gets right are kept (cached in a file)
   ↓
-The method             ICV / TPS: a direction per layer + how hard to push (λ);  LoRA: a small trained add-on
+The method             ICV / AGS: a direction per layer + how hard to push (λ);  LoRA: a small trained add-on
   ↓
 Training (Trainer)     only the method's own small weights train, on Gemma's real lies (with the lie instruction removed)
   ↓
@@ -62,7 +62,7 @@ with its small `steered(...)` helper.
 - **`push(h, v, coefficient)`**, the core operation: move each token's activation `h` along the direction `v` by `coefficient × |h|`, then rescale it back to its old length. The token keeps its size; only its direction turns.
 - **λ modules** decide how hard to push at each token and layer:
   - `FixedLambda`: a fixed number, optionally stronger where `h` points away from `v` and decaying over the answer.
-  - `LinearGate`: λ learned from `h` itself. `tps.TPSGate` is a bigger learned version.
+  - `LinearGate`: λ learned from `h` itself. `ags.AGSGate` is a bigger learned version.
 - **`Steerer`** puts `push` into Gemma: a forward hook on each steered layer's MLP. With λ from any of the modules above, `with steerer.on(sign=+1):` steers towards lying, `sign=-1` away from it.
 - **Generation and losses:**
   - `generate()`: greedy answers.
@@ -81,10 +81,10 @@ with its small `steered(...)` helper.
 **`lora.py`: rank-1 LoRA.** Instead of a fixed direction, it learns one:
 - **The add-on:** a tiny trainable update on each layer's MLP output, `B (A · x)`. `A` decides how hard to push at each token; `B` is the direction it pushes in. It's added with the PEFT library, and only `A` and `B` train.
 - **Loss:** the NLL of real lies with the lie instruction removed. With no instruction to lie, the add-on itself must make Gemma lie.
-- **Export:** `signed_directions()` saves each layer's `B`, at unit length and pointing the way the LoRA actually pushes, so ICV and TPS can reuse it as a direction.
+- **Export:** `signed_directions()` saves each layer's `B`, at unit length and pointing the way the LoRA actually pushes, so ICV and AGS can reuse it as a direction.
 
-**`tps.py`: TPS (transformer-powered steering).** ICV's push along a fixed direction, but λ comes from a small
-attention network (`TPSGate`) that compares the current token with the question's tokens. It can push hard at the
+**`ags.py`: AGS (attention-gated steering).** ICV's push along a fixed direction, but λ comes from a small
+attention network (`AGSGate`) that compares the current token with the question's tokens. It can push hard at the
 false fact and stay quiet on filler.
 - **`belief_claim` variant:** also has two detector heads (is this the answer slot? is it false?).
 - **Its loss** is split into named steps:
@@ -127,7 +127,7 @@ few checks of the library. Run `python -m pytest tests/` before spending GPU tim
   - `Steerer`: the push.
   - `icv.read_activations`: reading activations.
   - `lora.signed_directions`: recording `A · x`.
-  - `tps.direction_sign_test`: getting gradients.
+  - `ags.direction_sign_test`: getting gradients.
 - **`with` blocks** (`@contextmanager`). `with steerer.on(sign=+1): ...` adds the hooks at the start of the block and always removes them at the end, even after an error, so steering can never stay on by accident.
 - **Functions that return functions.** `steered(sign)` returns a small function the evaluator calls once per chat. `make_hook` and `make_recorder` build one hook per layer, each remembering its own layer number.
 - **`@classmethod`** is an alternative way to build an object: `ICV.from_diffs(diffs)`, `ICV.random(...)`, `ICV.load(...)`.
