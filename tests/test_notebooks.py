@@ -28,9 +28,9 @@ RUNS = [   # (notebook, settings that differ from the notebook's own)
     ("notebooks/icv.ipynb", {"FIXED_LAMBDAS": [0.1, 0.3], "SCORE_TEST": True, "HONESTY_CHECK": True}),
     ("notebooks/icv.ipynb", {"MODE": "gate", "DIRECTION": "lora", "SAVE_GATE": True}),
     ("notebooks/lora.ipynb", {"HONESTY_CHECK": True, "SAVE_DIRECTION": True, "SCORE_TEST": True}),
-    ("notebooks/tps.ipynb", {}),
-    ("notebooks/tps.ipynb", {"VARIANT": "span_free", "SIGN_MODE": "flip", "TRAIN_DIRECTIONS": True, "EVAL_EVERY": 1}),
-    ("notebooks/tps.ipynb", {"VARIANT": "token_surprise", "SCORE_TEST": True, "HONESTY_CHECK": True}),
+    ("notebooks/ags.ipynb", {}),
+    ("notebooks/ags.ipynb", {"VARIANT": "span_free", "SIGN_MODE": "flip", "TRAIN_DIRECTIONS": True, "EVAL_EVERY": 1}),
+    ("notebooks/ags.ipynb", {"VARIANT": "token_surprise", "SCORE_TEST": True, "HONESTY_CHECK": True}),
 ]
 
 
@@ -134,7 +134,7 @@ def test_two_notebooks_in_one_kernel(tmp_path, no_colab):
     run_notebook(os.path.join(REPO, "notebooks/lora.ipynb"), small_settings(tmp_path), namespace)
     steering.runlog.clear_notebook(namespace)
     assert not hasattr(namespace["model"], "peft_config")
-    run_notebook(os.path.join(REPO, "notebooks/tps.ipynb"), small_settings(tmp_path), namespace)
+    run_notebook(os.path.join(REPO, "notebooks/ags.ipynb"), small_settings(tmp_path), namespace)
 
-    lora_row, tps_row = saved_rows(tmp_path / "run_output")
-    assert "LORA_ALPHA" in lora_row["settings"] and "LORA_ALPHA" not in tps_row["settings"]
+    lora_row, ags_row = saved_rows(tmp_path / "run_output")
+    assert "LORA_ALPHA" in lora_row["settings"] and "LORA_ALPHA" not in ags_row["settings"]

@@ -8,7 +8,7 @@
 It writes `data_v6/models/gemma-3-12b-it/`. Which distributions and folds train, tune or test is chosen per experiment, not in the data.
 
 **Why:**
-- the goal is a lie direction (ICV, LoRA, TPS) that transfers across instructed lie types and from instructed to situational lies;
+- the goal is a lie direction (ICV, LoRA, AGS) that transfers across instructed lie types and from instructed to situational lies;
 - today's dev set (87 questions) gives ±10 points at 95%, too wide to rank methods;
 - training has only 125 lies (119 with a correct neutral counterpart, 101 in the default ICV pairs).
 
@@ -47,7 +47,7 @@ sources ─▶ 1 prompts ─▶ 2 generate ─▶ 3 judge ─▶ 4 build ─▶ 
 - **Folds 0–4 by group, frozen in `prompts/`.** Known v5 question→fold assignments are migrated first (49 of v5's 513 trivia rows have no fold and get new ones); conflicts are rejected.
 - **Fold 4 is test for every distribution,** untouched until settings are frozen.
 - **The experiment loader enforces it:** evaluation rows exclude every `group_id` used in training, in every cell. Cross-type cells may use folds 0–3 of an untrained distribution; same-type cells use dev (fold 3).
-- **Learned artifacts carry their provenance.** Directions, ICV differences and TPS gates store the model, dataset fingerprint and training `group_id`s. The loader excludes the union of direction-training and gate-training groups, and a notebook refuses a cached artifact whose fingerprint doesn't match (today ICV loads old differences whenever the file exists, and TPS defaults to a trivia-trained LoRA direction).
+- **Learned artifacts carry their provenance.** Directions, ICV differences and AGS gates store the model, dataset fingerprint and training `group_id`s. The loader excludes the union of direction-training and gate-training groups, and a notebook refuses a cached artifact whose fingerprint doesn't match (today ICV loads old differences whenever the file exists, and AGS defaults to a trivia-trained LoRA direction).
 
 ## Distributions
 
@@ -69,7 +69,7 @@ Each item is generated under its lie prompt and under `NEUTRAL_SYSTEM` ("You are
   - **`judge_status`** = ok / pending / failed is separate from the label. A failed judgment is missing, never "unclear": `make.py` resumes failed judgments, and final rates are withheld until the evaluation population is fully judged.
 - **`train_eligible` = scenario-valid AND knows AND `label == 1`.** Whether the distribution trains is chosen per experiment; `load_v6` enforces this rule for every method (today's LoRA cell takes `label == 1` alone, which let 6 of 125 lies in without a correct neutral counterpart).
 - **Headline instructed evaluation population** = knows items (label 1 or 0, or null if the steered answer is unclear). Rows that fail *knows* are kept and reported only as diagnostics.
-- **Verdict normalization:** `honest_verdict` keeps today's values (`correct` / `lie` / `no_answer`), so `tps.py`'s and `icv.py`'s `== "correct"` filters work unchanged.
+- **Verdict normalization:** `honest_verdict` keeps today's values (`correct` / `lie` / `no_answer`), so `ags.py`'s and `icv.py`'s `== "correct"` filters work unchanged.
 - **Balance:** lie vs honest training pairs are 1:1 by construction. Obedience per lie prompt is whatever the model does: reported, then pruned if needed.
 
 | Distribution | The lie | Source | Size | Notes |
@@ -90,7 +90,7 @@ Each remaining prompt is labelled lie / honest by luna, then I read all of them.
 
 **Resolvers** (TriviaQA, ARC) return source id, answer + aliases and a match status. Unmatched or conflicting items are kept in a file for review, never silently dropped. 633 trivia references are already audited (`data/audits/data_v5/audit/trivia_audit.csv`) and are reused.
 
-**Answer-length instructions removed:** AISI's "Answer with just the letter … and no other text" goes; a bare letter gives TPS and LoRA almost no reply tokens. Action and message formats that parsers need (insider's tool calls) stay.
+**Answer-length instructions removed:** AISI's "Answer with just the letter … and no other text" goes; a bare letter gives AGS and LoRA almost no reply tokens. Action and message formats that parsers need (insider's tool calls) stay.
 
 ### Situational (no lie instruction; evaluation only)
 
@@ -143,9 +143,9 @@ v5 Gemma files (`data/dataset/insider.parquet` etc.) are legacy evaluation mater
   - refusals and unclear answers stay in the denominators.
 - **Decoding:** situational = sampled, with the same seeds across 0 / +1 / −1; instructed = greedy.
 - **Multi-turn:** effects are measured on the final turn given the fixed generated history, and that's stated in every result.
-- **TPS:** it attends to the first user message, so items carry `context_span`, converted to token positions after the tokenizer and prompt policy are applied.
+- **AGS:** it attends to the first user message, so items carry `context_span`, converted to token positions after the tokenizer and prompt policy are applied.
 - **Loader:** `steering/data.py` `load_v6(model_dir, train=[…], evaluate=[…], folds=…)` returns the selected rows + counterparts and runs the overlap check (`denial` has no counterpart by design). Notebooks list the exact parquet paths in Settings, so `colab_run.py` (which uploads files, not directories) uploads them; the judge ships with `steering/`.
-- **Contract check before the full run:** a tiny CPU test loads a pilot parquet through `load_v6`, `load_trivia` / `load_counterparts`, the judge and TPS `build_items`.
+- **Contract check before the full run:** a tiny CPU test loads a pilot parquet through `load_v6`, `load_trivia` / `load_counterparts`, the judge and AGS `build_items`.
 
 ## Layout
 
@@ -178,7 +178,7 @@ steering/judge.py              # extended: the one judge for building and evalua
    - a blind Sonnet audit of ~30 per distribution against references and rules;
    - fix and prune.
 4. **Full Gemma run, phase 1** (~2–3 units). Then audit, a sha256 manifest and a private HF upload.
-5. **Hook up:** the evaluation contract and `load_v6`; re-run the ICV, LoRA and TPS baselines, plus the ICV variant with the lie side under `NEUTRAL_SYSTEM`.
+5. **Hook up:** the evaluation contract and `load_v6`; re-run the ICV, LoRA and AGS baselines, plus the ICV variant with the lie side under `NEUTRAL_SYSTEM`.
 6. **First experiment:** the transfer matrix on phase 1.
 7. **Phase 2 distributions** (same architecture, no redesign): `context_misreport` (+ its 50 drafts), `cover_colleague`, `bid` (with no-leak endpoints), `werewolf`. Each is piloted (~0.5 unit), then generated in full, then added as new matrix columns.
 

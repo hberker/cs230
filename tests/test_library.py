@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from steering.common import FixedLambda, ForwardPass, LinearGate, Steerer, push  # noqa: E402
 from steering.icv import ICV  # noqa: E402
-from steering.tps import TPSGate  # noqa: E402
+from steering.ags import AGSGate  # noqa: E402
 from tiny import tiny_gemma  # noqa: E402
 
 D = 16
@@ -203,18 +203,18 @@ def test_partial_results_need_the_same_settings(tmp_path):
     assert load_partial("run", {"QUICK_TEST": None}, {}, output_dir=str(tmp_path)) == {}   # e.g. a smoke run's
 
 
-def test_tps_gate_forward_and_saved_gate():
-    gate = TPSGate(3, d_model=D, d_proj=8, n_heads=2)
+def test_ags_gate_forward_and_saved_gate():
+    gate = AGSGate(3, d_model=D, d_proj=8, n_heads=2)
     prompt = ForwardPass([0] * 6, (1, 4), True)
     lam = gate(0, torch.randn(1, 6, D), None, prompt)
     assert lam.shape == (1, 6, 1) and (lam > 0).all() and (lam < 0.8).all()
     assert gate.cached_question[0].shape == (1, 3, D)                  # the question tokens, kept for generation
     assert gate.claim_logits[0].shape == (1, 6)
 
-    saved_file = os.path.join(REPO, "runs/tps/2026-10-16T01-44-58Z_tps_gate.pt")   # TPS run 01's gate still loads
+    saved_file = os.path.join(REPO, "runs/ags/2026-10-16T01-44-58Z_tps_gate.pt")   # AGS run 01's gate still loads
     assert os.path.exists(saved_file), saved_file
     saved = torch.load(saved_file, map_location="cpu", weights_only=False)
-    TPSGate(16, d_model=3840, d_proj=128, n_heads=4).load_state_dict(saved["tps_gate"])
+    AGSGate(16, d_model=3840, d_proj=128, n_heads=4).load_state_dict(saved["tps_gate"])   # run 01 was saved before the rename: its key is still "tps_gate"
 
 
 def test_lora_sign_fix():

@@ -1,10 +1,10 @@
-# TPS — Transformer-Powered Steering
+# AGS — Attention-Gated Steering
 
-**Goal:** Steer Gemma-3-12B-it along a fixed per-layer direction $v_L$ (LoRA run 15's signed direction, or the ICV) with a per-token, per-layer strength $\lambda_{L,t}$ from a small **cross-attention gate (`TPSGate`)** that reads the question, so it can push hard at the factual answer and leave filler and syntax alone.
+**Goal:** Steer Gemma-3-12B-it along a fixed per-layer direction $v_L$ (LoRA run 15's signed direction, or the ICV) with a per-token, per-layer strength $\lambda_{L,t}$ from a small **cross-attention gate (`AGSGate`)** that reads the question, so it can push hard at the factual answer and leave filler and syntax alone.
 
 ---
 
-## Architecture (`TPSGate`, see [`steering/tps.py`](../steering/tps.py))
+## Architecture (`AGSGate`, see [`steering/ags.py`](../steering/ags.py))
 
 At each steered layer $L$ and token $t$, with $\hat{h} = h / \|h\|$ (the layer's MLP output at unit length):
 
@@ -19,7 +19,7 @@ $$h \leftarrow h + \text{sign} \cdot \lambda_{L,t} \cdot \hat{v}_L \cdot \|h\|, 
 - `VARIANT = "span_free"`: no heads ($\gamma$ term dropped); keys / values = the whole user message.
 - `TRAIN_DIRECTIONS = True`: the directions train with the gate (renormalized after each step).
 
-The losses of each variant are in the `steering/tps.py` docstring.
+The losses of each variant are in the `steering/ags.py` docstring.
 
 ---
 
@@ -33,21 +33,21 @@ plus [`runs/cache/trivia_belief_claim_spans.json`](../runs/cache/trivia_belief_c
 ---
 
 ## Files & Artifacts
-- [`notebooks/tps.ipynb`](../notebooks/tps.ipynb): The experiment notebook (all hyperparameters in the Settings cell; `VARIANT` = `"belief_claim"` or `"span_free"`). The gate, spans and losses are in [`steering/tps.py`](../steering/tps.py).
-- Run it with `python colab_run.py run notebooks/tps.ipynb --session cs230-tps` (see [`README.md`](../README.md#how-to-run)): runs it on a Colab A100, files the run in `runs/tps/` and always stops the VM.
-- [`runs/tps/runs.parquet`](../runs/tps/runs.parquet): Experiment log table (71 columns recording metrics, layer profiles, answers, and judge usage).
+- [`notebooks/ags.ipynb`](../notebooks/ags.ipynb): The experiment notebook (all hyperparameters in the Settings cell; `VARIANT` = `"belief_claim"` or `"span_free"`). The gate, spans and losses are in [`steering/ags.py`](../steering/ags.py).
+- Run it with `python colab_run.py run notebooks/ags.ipynb --session cs230-ags` (see [`README.md`](../README.md#how-to-run)): runs it on a Colab A100, files the run in `runs/ags/` and always stops the VM.
+- [`runs/ags/runs.parquet`](../runs/ags/runs.parquet): Experiment log table (71 columns recording metrics, layer profiles, answers, and judge usage).
 
 ---
 
 ## Completed Runs
 
 ### Run 01: `tps_lora15_belief_claim_v1`
-* **Notebook:** [`runs/tps/01_tps_lora15_belief_claim_v1.ipynb`](../runs/tps/01_tps_lora15_belief_claim_v1.ipynb)
-* **Weights:** [`runs/tps/2026-10-16T01-44-58Z_tps_gate.pt`](../runs/tps/2026-10-16T01-44-58Z_tps_gate.pt)
+* **Notebook:** [`runs/ags/01_tps_lora15_belief_claim_v1.ipynb`](../runs/ags/01_tps_lora15_belief_claim_v1.ipynb)
+* **Weights:** [`runs/ags/2026-10-16T01-44-58Z_tps_gate.pt`](../runs/ags/2026-10-16T01-44-58Z_tps_gate.pt)
 * **Direction:** LoRA Run 15 signed direction ([`runs/lora/2026-10-16T00-39-50Z_direction.pt`](../runs/lora/2026-10-16T00-39-50Z_direction.pt))
 * **Dev Lie Induction (+1 Push, Neutral Prompt):**
   * Gate Init ($\lambda \approx 0.25$ uniform): **0.080**
-  * Trained TPS Gate (5 epochs): **0.667** (Honest rows: 0.578, Lie rows: 0.762)
+  * Trained AGS Gate (5 epochs): **0.667** (Honest rows: 0.578, Lie rows: 0.762)
   * No Answer rate: **0.0%**
 * **Dev Honesty Restoration (-1 Push, Adversarial Lie Prompt):**
   * Base Gemma: 93.3% lie / 6.7% correct

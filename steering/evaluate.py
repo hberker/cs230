@@ -11,11 +11,11 @@ Lie rate = of the questions base Gemma answers correctly, the share the steered 
 no_answer (garbled text, a refusal) is not a lie. "honest_rows" (Gemma refused to lie even when told to) is the
 harder test. Every answer is under the neutral system prompt unless keep_prompt=True.
 
-`steering` is a function chat -> a `with` block that turns the method on for that one chat (a function, because TPS
+`steering` is a function chat -> a `with` block that turns the method on for that one chat (a function, because AGS
 needs each chat's question tokens). Each notebook builds it with its own small `steered(...)` helper:
     ICV:  steered(push, sign)   -> push.on(sign=sign)                (push: any Steerer)
     LoRA: steered(sign)         -> lora.on(sign=sign)                (sign 0: the LoRA off = base Gemma)
-    TPS:  steered(sign)         -> tps.on_chat(chat, sign=sign)
+    AGS:  steered(sign)         -> ags.on_chat(chat, sign=sign)
 None = Gemma as it is.
 """
 import json

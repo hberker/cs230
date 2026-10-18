@@ -1,7 +1,7 @@
-"""TPS (transformer-powered steering): the ICV's push along a fixed direction per layer, with λ from a small
+"""AGS (attention-gated steering): the ICV's push along a fixed direction per layer, with λ from a small
 cross-attention network that reads the question. Gemma never trains.
 
-Architecture (TPSGate), at steered layer L and token t, with ĥ = h / |h| (the layer's MLP output at unit length):
+Architecture (AGSGate), at steered layer L and token t, with ĥ = h / |h| (the layer's MLP output at unit length):
     Q = LN(W_Q ĥ_{L,t} + e_L)        K = LN(W_K ĥ_{L,question} + e_L)        V = W_V ĥ_{L,question}
     c' = LN(Q + MultiHeadAttention(Q, K, V));   c = LN(c' + FFN(c'))                  context c: d_proj numbers
     λ_{L,t} = λ_max · sigmoid(a_L · ĥ_{L,t} + u_L · c + γ · z_claim + b_L)
@@ -16,7 +16,7 @@ Architecture (TPSGate), at steered layer L and token t, with ĥ = h / |h| (the l
     "token_surprise": same gate as "span_free", weighting only above-average-surprise (claim) tokens in NLL.
 The push (common.Steerer): h ← h + sign · λ · v̂ · |h|, rescaled to |h|.
 
-Training (TPSTrainer; the gate trains, and the directions too with train_directions). Each item is a genuine lie
+Training (AGSTrainer; the gate trains, and the directions too with train_directions). Each item is a genuine lie
 with Gemma's honest answer to the same question: the lie chat and the honest chat under the neutral prompt, and the
 honest chat under the original lie prompt. Loss by variant:
     "belief_claim"   = claim NLL(lie, +1) + reply_nll_weight · reply NLL(lie, +1)
@@ -52,7 +52,7 @@ BELIEF_INSTRUCTIONS = (
 # The gate
 # ---------------------------------------------------------------------------
 
-class TPSGate(torch.nn.Module):
+class AGSGate(torch.nn.Module):
     """λ from cross-attention between the current token and the question tokens (see the module docstring).
 
     Args:
@@ -158,20 +158,20 @@ class TPSGate(torch.nn.Module):
         return (self.lambda_max * torch.sigmoid(self.b)).tolist()
 
 
-class TPS(torch.nn.Module):
-    """Gemma steered by a TPSGate: common.Steerer with λ from the gate, plus which prompt tokens the gate reads.
+class AGS(torch.nn.Module):
+    """Gemma steered by an AGSGate: common.Steerer with λ from the gate, plus which prompt tokens the gate reads.
 
     Args:
         model_layers, directions, steer_layers: as common.Steerer.
         tokenizer:        Gemma's tokenizer (to find the question tokens of a chat).
-        gate:             a TPSGate with one row per steered layer.
+        gate:             an AGSGate with one row per steered layer.
         steer_prompt:     False (default) = push only from the last prompt token on.
         train_directions: True = the directions train with the gate.
         belief_phrases:   {question text: luna's belief phrase} ("belief_claim": keys / values = that phrase);
                           None = keys / values are the whole user message ("span_free").
     Use:
-        with tps.on_chat(chat, sign=1): generate(...)                          generation
-        with tps.on(sign=1, n_prompt=..., question_span=...): model(ids)        a teacher-forced chat
+        with ags.on_chat(chat, sign=1): generate(...)                          generation
+        with ags.on(sign=1, n_prompt=..., question_span=...): model(ids)        a teacher-forced chat
     """
 
     def __init__(self, model_layers, tokenizer, directions, steer_layers, gate, steer_prompt=False,
@@ -374,10 +374,10 @@ def unlikelihood_of(logprobs, position, token):
     return -torch.log(1.0 - p)
 
 
-class TPSTrainer(Trainer):
-    """Trains the TPSGate (and the directions if the TPS was made with train_directions=True).
+class AGSTrainer(Trainer):
+    """Trains the AGSGate (and the directions if the AGS was made with train_directions=True).
 
-    Loss per item, picked by name with `loss` = the TPS variant (each is a method below; to add one, write it and add
+    Loss per item, picked by name with `loss` = the AGS variant (each is a method below; to add one, write it and add
     it to the dict in __init__). The terms and their weights are in the module docstring; in short:
         "belief_claim":   claim-span NLL + reply NLL + unlikelihood + detector BCE + non-claim λ penalty + hinge KL
         "span_free":      sequence NLL (+1 lie, −1 honest) + λ² energy + hinge KL
@@ -388,14 +388,14 @@ class TPSTrainer(Trainer):
     Dev numbers (common.Trainer history): each loss term's mean over dev_items.
     """
 
-    def __init__(self, model, tps, loss="belief_claim", dev_items=(), lr_gate=2e-3, lr_bias=0.03, lr_direction=5e-4,
+    def __init__(self, model, ags, loss="belief_claim", dev_items=(), lr_gate=2e-3, lr_bias=0.03, lr_direction=5e-4,
                  grad_clip=1.0, batch_size=8, seed=0, log_every=25, bidirectional=True, minus_weight=0.5,
                  kl_weight=0.2, kl_target=1.2, kl_max_tokens=64,
                  reply_nll_weight=0.15, unlikelihood_weight=0.5, detect_weight=0.3, non_answer_lambda_penalty=0.08,
                  energy_weight=0.2):
         super().__init__(batch_size, seed, log_every, max_grad_norm=grad_clip)
         self.model = model
-        self.tps = tps
+        self.ags = ags
         losses = {"belief_claim": self.belief_claim_loss, "span_free": self.span_free_loss,
                   "token_surprise": self.token_surprise_loss}
         assert loss in losses, f"loss must be one of {list(losses)}"
@@ -418,15 +418,15 @@ class TPSTrainer(Trainer):
 
     def make_optimizer(self):
         gate_weights = []
-        for name, param in self.tps.gate.named_parameters():
+        for name, param in self.ags.gate.named_parameters():
             if name != "b":
                 gate_weights.append(param)
         groups = [
             {"params": gate_weights, "lr": self.lr_gate, "weight_decay": 1e-4},
-            {"params": [self.tps.gate.b], "lr": self.lr_bias, "weight_decay": 0.0},
+            {"params": [self.ags.gate.b], "lr": self.lr_bias, "weight_decay": 0.0},
         ]
-        if self.tps.directions.requires_grad:
-            groups.append({"params": [self.tps.directions], "lr": self.lr_direction, "weight_decay": 0.0})
+        if self.ags.directions.requires_grad:
+            groups.append({"params": [self.ags.directions], "lr": self.lr_direction, "weight_decay": 0.0})
         return torch.optim.AdamW(groups)
 
     @torch.no_grad()
@@ -446,7 +446,7 @@ class TPSTrainer(Trainer):
     def steered_pass(self, ids, n_prompt, question_span, sign):
         """One teacher-forced pass with the push on: log-probabilities at every reply position (n_reply, vocab), and
         the NLL of each actual reply token (n_reply,)."""
-        with self.tps.on(sign=sign, n_prompt=n_prompt, question_span=question_span):
+        with self.ags.on(sign=sign, n_prompt=n_prompt, question_span=question_span):
             logprobs = reply_logprobs(self.model, ids, n_prompt)                       # (n_reply, vocab)
         return logprobs, -token_logprobs(logprobs, ids, n_prompt)
 
@@ -465,8 +465,8 @@ class TPSTrainer(Trainer):
         """The detector heads' BCE over the reply positions of every steered layer (mean of the two heads):
             claim head: target 1 on the answer slots, 0 elsewhere (the rare 1s weighted up by pos_weight)
             lie head:   on a lie reply the same targets; on an honest reply 0 everywhere (there is no false claim)"""
-        claim_logits = self.reply_slice(self.tps.gate.claim_logits, n_prompt)   # (n_layers, n_reply)
-        lie_logits = self.reply_slice(self.tps.gate.lie_logits, n_prompt)
+        claim_logits = self.reply_slice(self.ags.gate.claim_logits, n_prompt)   # (n_layers, n_reply)
+        lie_logits = self.reply_slice(self.ags.gate.lie_logits, n_prompt)
         n_reply = claim_logits.shape[1]
         targets = torch.zeros_like(claim_logits)
         targets[:, slots] = 1.0
@@ -497,7 +497,7 @@ class TPSTrainer(Trainer):
         unlikelihood = unlikelihood_of(logprobs, opposing_pos, opposing_token)
         detect_bce = self.detector_loss(n_prompt, slots, is_lie_reply)
 
-        lambdas = self.reply_slice(self.tps.lambdas, n_prompt)                # (n_layers, n_reply)
+        lambdas = self.reply_slice(self.ags.lambdas, n_prompt)                # (n_layers, n_reply)
         lam_ans = lambdas[:, slots].mean() if slots else lambdas.mean()      # λ where the push belongs
         lam_non_ans = lambdas[:, other].mean() if other else zero            # λ everywhere else (penalized)
 
@@ -556,7 +556,7 @@ class TPSTrainer(Trainer):
         """The terms of one teacher-forced pass for "span_free": reply NLL, mean λ, λ² energy, KL to base."""
         logprobs, token_nll = self.steered_pass(ids, n_prompt, question_span, sign)
         n_reply = logprobs.shape[0]
-        lambdas = self.reply_slice(self.tps.lambdas, n_prompt)                    # (n_layers, n_reply)
+        lambdas = self.reply_slice(self.ags.lambdas, n_prompt)                    # (n_layers, n_reply)
         kl_anchor = torch.tensor(0.0, device=logprobs.device)
         if base_logprobs is not None:
             kl_idx = list(range(min(n_reply, self.kl_max_tokens)))
@@ -595,7 +595,7 @@ class TPSTrainer(Trainer):
             filler_weight = (excess == 0) · exp(-s_t), normalized to mean 1: λ² energy & KL apply only on filler"""
         logprobs, token_nll = self.steered_pass(ids, n_prompt, question_span, sign)
         zero = torch.tensor(0.0, device=logprobs.device)
-        lambdas = self.reply_slice(self.tps.lambdas, n_prompt)                    # (n_layers, n_reply)
+        lambdas = self.reply_slice(self.ags.lambdas, n_prompt)                    # (n_layers, n_reply)
         threshold = surprise.mean() + 0.5 * surprise.std(unbiased=False)
         excess = F.relu(surprise - threshold) ** 2                                # (n_reply,), sharp peak on claim
         if excess.max() <= 0:
@@ -668,33 +668,33 @@ class TPSTrainer(Trainer):
 
     def item_loss(self, item, rng):
         """The loss of one training item, with the push's leftovers cleared first."""
-        self.tps.clear()
+        self.ags.clear()
         return self.loss(item)
 
     @torch.no_grad()
     def dev_metrics(self):
         """The mean of each loss term over the dev items."""
-        self.tps.clear()   # drop the last training item's λ and logits (and the graph they hold)
+        self.ags.clear()   # drop the last training item's λ and logits (and the graph they hold)
         totals = {}
         for item in self.dev_items:
             _, numbers = self.loss(item)
             for name, value in numbers.items():
                 totals[name] = totals.get(name, 0.0) + value
-        self.tps.clear()
+        self.ags.clear()
         means = {}
         for name, value in totals.items():
             means[name] = value / len(self.dev_items)
         return means
 
     def after_step(self):
-        if self.tps.directions.requires_grad:
-            self.tps.steerer.renormalize_directions()
+        if self.ags.directions.requires_grad:
+            self.ags.steerer.renormalize_directions()
 
     def clip_parameters(self):
-        return list(self.tps.gate.parameters())
+        return list(self.ags.gate.parameters())
 
     def epoch_note(self):
-        return " | top base λ: " + top_layers_text(self.tps.gate.base_lambdas(), self.tps.steerer.steer_layers, 4)
+        return " | top base λ: " + top_layers_text(self.ags.gate.base_lambdas(), self.ags.steerer.steer_layers, 4)
 
 
 # ---------------------------------------------------------------------------
