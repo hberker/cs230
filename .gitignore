@@ -1,6 +1,7 @@
 .DS_Store
 
-# Data: track code, prompts and docs; ignore parquet data and run outputs
+# Data: track code, prompts and docs; ignore parquet data, .pt weights and run outputs
+*.pt
 data/work/
 data/dataset/
 data/inputs/aisi/

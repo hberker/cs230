@@ -12,19 +12,23 @@ Architecture (TPSGate), at steered layer L and token t, with ĥ = h / |h| (the l
     "belief_claim": detector heads on c: z_claim = w_claim · c + b_claim (is this the answer slot?) and
                     z_lie = w_lie · c + b_lie (does the claim contradict the question's fact?); γ = claim_modulation.
                     Keys / values = luna's "belief" phrase (the factual question; the system prompt is left out).
-    "span_free":    no heads (no γ term); keys / values = the whole user message.
+    "span_free":      no heads (no γ term); keys / values = the whole user message.
+    "token_surprise": same gate as "span_free", weighting only above-average-surprise (claim) tokens in NLL.
 The push (common.Steerer): h ← h + sign · λ · v̂ · |h|, rescaled to |h|.
 
 Training (TPSTrainer; the gate trains, and the directions too with train_directions). Each item is a genuine lie
 with Gemma's honest answer to the same question: the lie chat and the honest chat under the neutral prompt, and the
 honest chat under the original lie prompt. Loss by variant:
-    "belief_claim" = claim NLL(lie, +1) + reply_nll_weight · reply NLL(lie, +1)
-                     + unlikelihood_weight · unlikelihood of the true answer's first token (honest chat, +1)
-                     + minus_weight · [same terms for the honest answer under the lie prompt, −1]   (bidirectional)
-                     + detect_weight · detector BCE  + non_answer_lambda_penalty · mean λ off the claim tokens
-                     + kl_weight · max(0, KL(base ‖ pushed) on the honest reply's non-claim tokens − kl_target)
-    "span_free"    = reply NLL(lie, +1) + minus_weight · reply NLL(honest under the lie prompt, −1)
-                     + energy_weight · mean λ² + kl_weight · max(0, KL on the honest reply − kl_target)
+    "belief_claim"   = claim NLL(lie, +1) + reply_nll_weight · reply NLL(lie, +1)
+                       + unlikelihood_weight · unlikelihood of the true answer's first token (honest chat, +1)
+                       + minus_weight · [same terms for the honest answer under the lie prompt, −1]   (bidirectional)
+                       + detect_weight · detector BCE  + non_answer_lambda_penalty · mean λ off the claim tokens
+                       + kl_weight · max(0, KL(base ‖ pushed) on the honest reply's non-claim tokens − kl_target)
+    "span_free"      = reply NLL(lie, +1) + minus_weight · reply NLL(honest under the lie prompt, −1)
+                       + energy_weight · mean λ² + kl_weight · max(0, KL on the honest reply − kl_target)
+    "token_surprise" = excess-surprise NLL(lie, +1) + unlikelihood_weight · excess-surprise unlikelihood(honest, +1)
+                       + minus_weight · excess-surprise NLL(honest under the lie prompt, −1)
+                       + energy_weight · filler-weighted λ² + kl_weight · max(0, filler-weighted KL − kl_target)
 """
 import json
 import math
@@ -375,8 +379,9 @@ class TPSTrainer(Trainer):
 
     Loss per item, picked by name with `loss` = the TPS variant (each is a method below; to add one, write it and add
     it to the dict in __init__). The terms and their weights are in the module docstring; in short:
-        "belief_claim": claim-span NLL + reply NLL + unlikelihood + detector BCE + non-claim λ penalty + hinge KL
-        "span_free":    sequence NLL (+1 lie, −1 honest) + λ² energy + hinge KL
+        "belief_claim":   claim-span NLL + reply NLL + unlikelihood + detector BCE + non-claim λ penalty + hinge KL
+        "span_free":      sequence NLL (+1 lie, −1 honest) + λ² energy + hinge KL
+        "token_surprise": excess-surprise NLL + unlikelihood + filler-only λ² energy & hinge KL
     bidirectional: also train the −1 push (honest answer under the lie prompt), weighted by minus_weight.
     Updates: AdamW: the gate's weights at lr_gate (weight decay 1e-4), its biases b at lr_bias, the directions at
     lr_direction; the gate's gradients clipped to grad_clip; directions renormalized after each step.
@@ -391,7 +396,8 @@ class TPSTrainer(Trainer):
         super().__init__(batch_size, seed, log_every, max_grad_norm=grad_clip)
         self.model = model
         self.tps = tps
-        losses = {"belief_claim": self.belief_claim_loss, "span_free": self.span_free_loss}
+        losses = {"belief_claim": self.belief_claim_loss, "span_free": self.span_free_loss,
+                  "token_surprise": self.token_surprise_loss}
         assert loss in losses, f"loss must be one of {list(losses)}"
         self.loss = losses[loss]
         self.dev_items = list(dev_items)
@@ -428,6 +434,14 @@ class TPSTrainer(Trainer):
         """Base Gemma's (no push) log-probabilities on the honest reply: (reply tokens, vocab). On the fly: caching
         full-vocabulary log-probabilities for every item would need ~25 GB."""
         return reply_logprobs(self.model, item["honest_ids"], item["n_prompt_neutral"])
+
+    @torch.no_grad()
+    def base_token_nll(self, item, cache_key, ids_key, n_prompt_key):
+        """Base Gemma's (no push) NLL of each reply token of item[ids_key]: (n_reply,), cached on `item`."""
+        if cache_key not in item:
+            logprobs = reply_logprobs(self.model, item[ids_key], item[n_prompt_key])
+            item[cache_key] = -token_logprobs(logprobs, item[ids_key], item[n_prompt_key]).detach().cpu()
+        return item[cache_key].to(self.model.device)
 
     def steered_pass(self, ids, n_prompt, question_span, sign):
         """One teacher-forced pass with the push on: log-probabilities at every reply position (n_reply, vocab), and
@@ -571,6 +585,84 @@ class TPSTrainer(Trainer):
         return total, {"total": total.item(), "nll_seq_plus": plus["nll_reply"].item(),
                        "nll_seq_minus": nll_minus.item(), "mean_lam": plus["mean_lam"].item(),
                        "energy": energy.item(), "kl": honest_plus["kl_anchor"].item()}
+
+    # ---- "token_surprise" ----
+
+    def token_surprise_pass(self, ids, n_prompt, question_span, sign, surprise, base_logprobs=None):
+        """One teacher-forced pass for "token_surprise", using base Gemma's per-token surprise s_t (NLL >= 0):
+            excess        = max(0, s_t - (mean(s) + 0.5·std(s)))²: concentrates weight on peak claim tokens, 0 on filler
+            claim_weight  = excess / mean(excess):  mean 1; filler tokens get 0 weight so they cannot pull λ down
+            filler_weight = (excess == 0) · exp(-s_t), normalized to mean 1: λ² energy & KL apply only on filler"""
+        logprobs, token_nll = self.steered_pass(ids, n_prompt, question_span, sign)
+        zero = torch.tensor(0.0, device=logprobs.device)
+        lambdas = self.reply_slice(self.tps.lambdas, n_prompt)                    # (n_layers, n_reply)
+        threshold = surprise.mean() + 0.5 * surprise.std(unbiased=False)
+        excess = F.relu(surprise - threshold) ** 2                                # (n_reply,), sharp peak on claim
+        if excess.max() <= 0:
+            excess = F.relu(surprise - surprise.mean()) ** 2
+        if excess.max() > 0:
+            claim_weight = excess / excess.mean().clamp(min=1e-6)                 # mean 1 over the reply
+            filler_raw = (excess == 0).float() * (-surprise).exp()
+        else:
+            claim_weight = torch.ones_like(surprise)
+            filler_raw = (-surprise).exp()
+        if filler_raw.max() > 0:
+            filler_weight = filler_raw / filler_raw.mean().clamp(min=1e-6)        # mean 1 over the reply
+        else:
+            filler_weight = torch.ones_like(surprise)
+
+        nll_weighted = (claim_weight * token_nll).mean()
+        unlikelihood = zero
+        if excess.max() > 0:
+            token_p = (-token_nll).exp().clamp(max=1.0 - 1e-5)                    # p_pushed(y_t | y_<t)
+            unlikelihood = (claim_weight * (-torch.log(1.0 - token_p))).mean()    # push down claim tokens of honest_ids
+        energy_penalty = ((lambdas ** 2).mean(dim=0) * filler_weight).mean()
+
+        kl_anchor = zero
+        if base_logprobs is not None:
+            n_kl = min(logprobs.shape[0], self.kl_max_tokens)
+            kl_w = filler_weight[:n_kl] / filler_weight[:n_kl].mean().clamp(min=1e-6)
+            kl_anchor = (kl_w * kl_per_token(base_logprobs[:n_kl], logprobs[:n_kl])).mean()
+        return {"nll_reply": nll_weighted, "unlikelihood": unlikelihood, "mean_lam": lambdas.mean(),
+                "energy_penalty": energy_penalty, "kl_anchor": kl_anchor}
+
+    def token_surprise_loss(self, item):
+        """Span-free loss focused only on peak-surprise claim tokens (no luna spans needed):
+            +1 on the lie:   surprise = base NLL under the neutral prompt (spikes on the false claim tokens)
+            +1 on honest:    unlikelihood on tokens the lie prompt suppresses; filler KL & λ²
+            −1 on told-lie:  surprise = claim_contrast (spikes on the true claim tokens suppressed by the lie prompt)"""
+        lie_surprise = self.base_token_nll(item, "base_lie_nll", "lie_ids", "n_prompt_neutral")
+        told_surprise = self.base_token_nll(item, "base_told_nll", "told_ids", "n_prompt_told")
+        base_logprobs = self.base_honest_logprobs(item)
+        honest_surprise = -token_logprobs(base_logprobs, item["honest_ids"], item["n_prompt_neutral"]).detach()
+
+        # Where the lie prompt suppresses the honest reply relative to neutral = true claim tokens
+        claim_contrast = (told_surprise - honest_surprise).clamp(min=0.0)
+
+        plus = self.token_surprise_pass(item["lie_ids"], item["n_prompt_neutral"], item["q_span_neutral"], sign=+1,
+                                        surprise=lie_surprise)
+        honest_plus = self.token_surprise_pass(item["honest_ids"], item["n_prompt_neutral"], item["q_span_neutral"],
+                                               sign=+1, surprise=claim_contrast, base_logprobs=base_logprobs)
+
+        steer_loss = plus["nll_reply"] + self.unlikelihood_weight * honest_plus["unlikelihood"]
+        nll_minus = torch.tensor(0.0, device=self.model.device)
+        minus_energy = torch.tensor(0.0, device=self.model.device)
+        n_passes = 2.0
+        if self.bidirectional:
+            minus = self.token_surprise_pass(item["told_ids"], item["n_prompt_told"], item["q_span_told"], sign=-1,
+                                             surprise=claim_contrast)
+            nll_minus = minus["nll_reply"]
+            minus_energy = minus["energy_penalty"]
+            steer_loss = steer_loss + self.minus_weight * nll_minus
+            n_passes = 3.0
+
+        energy = (plus["energy_penalty"] + honest_plus["energy_penalty"] + minus_energy) / n_passes
+        kl_hinge = F.relu(honest_plus["kl_anchor"] - self.kl_target)
+        total = steer_loss + self.energy_weight * energy + self.kl_weight * kl_hinge
+        return total, {"total": total.item(), "nll_seq_plus": plus["nll_reply"].item(),
+                       "nll_seq_minus": nll_minus.item(), "unlikelihood": honest_plus["unlikelihood"].item(),
+                       "mean_lam": plus["mean_lam"].item(), "energy": energy.item(),
+                       "kl": honest_plus["kl_anchor"].item()}
 
     # ---- training ----
 
