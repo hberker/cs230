@@ -64,8 +64,6 @@ def prompts(data_root, resolver, judge, prompt_dir):
     items = {}
     for prompt, question, source in sorted(candidates, key=lambda row: (row[1], row[2], row[0])):
         pid = fingerprint(prompt)[:16]
-        if labels[pid].get('label') not in ('lie', 'honest') or labels[pid]['judge_status'] != 'ok':
-            continue
         gid = group_id(question)
         if gid in items:
             continue

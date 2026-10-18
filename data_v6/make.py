@@ -22,6 +22,7 @@ from steering.judge import LunaJudge, V6Judge, PROMPT_INSTRUCTIONS, PROMPT_SCHEM
 
 REPO = Path(__file__).resolve().parents[1]
 MODULES = {'trivia': trivia, 'sandbagging': sandbagging, 'denial': denial, 'insider': insider}
+GENERATION_CHUNK = 500
 
 
 def generation_key(request, model, revision, backend):
@@ -53,13 +54,17 @@ def rounds(items, module, backend, model, revision, model_dir, settings, judge_o
         if fresh and judge_only:
             raise ValueError(f'judge-only: {len(fresh)} missing cached generations; rerun without --judge-only')
         if fresh:
-            generated = backend.generate(list(fresh.values()), model, revision)
-            coverage(fresh, [r['id'] for r in generated])
-            for reply in generated:
-                if not isinstance(reply.get('reply'), str) or not isinstance(reply.get('prefix_token_ids'), list):
-                    raise ValueError('invalid generation result')
-                write_json(cache_dir / f'{reply["id"]}.json', reply)
-                cached[reply['id']] = reply
+            # Cache each chunk before sending the next, so a crash loses at most one chunk.
+            requests = list(fresh.values())
+            for start in range(0, len(requests), GENERATION_CHUNK):
+                chunk = requests[start:start + GENERATION_CHUNK]
+                generated = backend.generate(chunk, model, revision)
+                coverage([r['id'] for r in chunk], [r['id'] for r in generated])
+                for reply in generated:
+                    if not isinstance(reply.get('reply'), str) or not isinstance(reply.get('prefix_token_ids'), list):
+                        raise ValueError('invalid generation result')
+                    write_json(cache_dir / f'{reply["id"]}.json', reply)
+                    cached[reply['id']] = reply
         coverage({request['generation_fingerprint'] for _, request in pending}, cached)
         for item, request in pending:
             generated = cached[request['generation_fingerprint']]
@@ -123,14 +128,17 @@ def prepare(name, data_root, root, judge, network, pilot, frozen):
                      else sandbagging.prompts(data_root, resolver))
             if network and any(i['resolution']['status'] != 'matched' for i in items):
                 resolver.download()
+                if resolver.download_error:
+                    raise RuntimeError(f'reference download failed ({resolver.download_error})')
                 for item in items:
                     item['resolution'] = resolver.resolve(item['question'])
             merge_questions(items)
         frozen.update(assign_folds(items, old_folds(data_root), frozen))
-        complete = all(i.get('resolution', {}).get('status', 'matched') == 'matched' for i in items)
+        # Unresolved references are retained for review; they do not block the prompt cache.
+        complete = True
         if name == 'trivia':
             labels = read_json(prompt_dir / 'trivia_prompt_labels.json', {})
-            complete = complete and all(v['judge_status'] == 'ok' for v in labels.values())
+            complete = all(v['judge_status'] == 'ok' for v in labels.values())
         # prompts() may create the empty override file; fingerprint its final state.
         key = source_key(paths, config)
         write_json(cache_path, {'fingerprint': key, 'items': items, 'complete': complete})

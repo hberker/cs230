@@ -193,6 +193,14 @@ def load_v6(model_dir, train=(), evaluate=(), folds=None, direction_groups=(), g
         evaluation.append(selected[headline])
     evaluation = pd.concat(evaluation, ignore_index=True) if evaluation else empty.copy()
     diagnostics = pd.concat(diagnostics, ignore_index=True) if diagnostics else empty.copy()
+    checked = pd.concat([evaluation, diagnostics], ignore_index=True)
+    if len(checked) and 'judge_status' in checked:
+        # A failed judgment is missing data, not an unclear answer.
+        failed = checked.judge_status.ne('ok')
+        if 'kind' in checked and 'honest_judge_status' in checked:
+            failed |= checked.kind.eq('instructed') & checked.honest_judge_status.ne('ok')
+        if failed.any():
+            raise ValueError(f'{int(failed.sum())} evaluation rows have incomplete judgments')
     if excluded & set(evaluation.group_id):
         raise ValueError('training/evaluation group leakage')
     selected = pd.concat([training, evaluation], ignore_index=True).drop_duplicates('id')

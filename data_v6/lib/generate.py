@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import tempfile
@@ -90,12 +91,23 @@ class ColabBackend:
         self.started = False
 
     def command(self, args, code=None, timeout=900):
-        result = subprocess.run(['colab', *args, '-s', self.session], input=code,
-                                text=True, capture_output=True, timeout=timeout)
-        if result.returncode:
-            # Never echo CLI output: authentication errors can contain sensitive data.
-            raise RuntimeError(f'Colab {args[0]} failed (exit {result.returncode})')
-        return result.stdout
+        # Transient Colab CLI failures are retried; new/stop keep their own handling.
+        attempts = 5 if args and args[0] in ('ls', 'upload', 'download', 'exec') else 1
+        for attempt in range(attempts):
+            try:
+                result = subprocess.run(['colab', *args, '-s', self.session], input=code,
+                                        text=True, capture_output=True, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                if attempt == attempts - 1:
+                    raise
+                time.sleep(10)
+                continue
+            if not result.returncode:
+                return result.stdout
+            if attempt == attempts - 1:
+                # Never echo CLI output: authentication errors can contain sensitive data.
+                raise RuntimeError(f'Colab {args[0]} failed (exit {result.returncode})')
+            time.sleep(10)
 
     def code(self, code):
         return self.command(['exec', '--timeout', '120'], code=code, timeout=180)
@@ -146,8 +158,9 @@ class ColabBackend:
                      timeout=960)
         args = ['python', '-u', '/content/v6_generate.py', '--serve', '/content/v6', '--model', model,
                 '--revision', revision]
-        self.code(f"import subprocess\n_v6_log = open('/content/v6/worker.log', 'w')\n"
-                  f"_v6_worker = subprocess.Popen({args!r}, stdout=_v6_log, stderr=_v6_log)")
+        self.code(f"import subprocess\nif '_v6_worker' not in globals():\n"
+                  f"    _v6_log = open('/content/v6/worker.log', 'w')\n"
+                  f"    _v6_worker = subprocess.Popen({args!r}, stdout=_v6_log, stderr=_v6_log)")
 
     def generate(self, requests, model, revision):
         if not self.started:
@@ -158,9 +171,12 @@ class ColabBackend:
         local.write_text(json.dumps(requests))
         remote = f'/content/v6/requests-{batch}.json'
         self.command(['upload', str(local), remote + '.upload'])
-        self.code(f'import os\nos.replace({remote + ".upload"!r}, {remote!r})')
+        self.code(f"import os\n_upload = {remote + '.upload'!r}\n_target = {remote!r}\n"
+                  f"if os.path.exists(_upload):\n    os.replace(_upload, _target)\n"
+                  f"elif not os.path.exists(_target):\n    raise FileNotFoundError(_upload)")
         deadline = time.monotonic() + 7200
         output = self.work_dir / f'replies-{batch}.json'
+        polls = 0
         while time.monotonic() < deadline:
             listing = self.command(['ls', '/content/v6'], timeout=120)
             if 'worker-error.json' in listing or f'error-{batch}.json' in listing:
@@ -168,7 +184,14 @@ class ColabBackend:
             if f'replies-{batch}.json' in listing:
                 self.command(['download', f'/content/v6/replies-{batch}.json', str(output)])
                 return json.loads(output.read_text())
-            time.sleep(2)
+            polls += 1
+            if polls % 3 == 0:
+                # Polling every 10 s, so every third poll checks the worker is still alive.
+                match = re.search(r'^V6_WORKER\s+(-?\d+)\s*$',
+                                    self.code("print('V6_WORKER', _v6_worker.poll())"), re.MULTILINE)
+                if match:
+                    raise RuntimeError(f'Colab generation worker exited (exit {match.group(1)})')
+            time.sleep(10)
         raise TimeoutError('Colab generation round exceeded two hours')
 
 

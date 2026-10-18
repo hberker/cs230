@@ -57,7 +57,8 @@ def assign_folds(items, migrated, frozen=None):
         question = norm(item.get('question', ''))
         group = item['group_id']
         known = {value for value in (migrated.get(question), frozen.get(group), item.get('fold'),
-                                     frozen.get(group_id(question)) if question else None) if value is not None}
+                                     frozen.get(group_id(item['question'])) if item.get('question') else None)
+                 if value is not None}
         if len(known) > 1:
             raise ValueError(f'fold conflict for {group}')
         if known:

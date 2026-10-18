@@ -35,7 +35,7 @@ class Resolver:
         self.download_error = None
 
     def add(self, key, source_id, answer, aliases=(), source='local'):
-        if not isinstance(answer, str) or not answer.strip():
+        if not isinstance(answer, str) or not answer.strip() or answer.strip() == '<unk>':
             return
         self.entries.setdefault(key, []).append({'source_id': str(source_id), 'answer': answer,
                                                 'aliases': sorted(set([answer, *aliases])), 'source': source})
