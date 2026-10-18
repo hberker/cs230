@@ -140,3 +140,65 @@ def text_token_span(tokenizer, messages, text):
     if not positions:
         return None
     return (positions[0], positions[-1] + 1)
+
+
+def load_v6(model_dir, train=(), evaluate=(), folds=None, direction_groups=(), gate_groups=()):
+    """Select v6 rows and counterparts; every training group is excluded from evaluation.
+
+    folds is {'train': [0, 1, 2], 'evaluate': [...]}. Without an evaluation override,
+    trained distributions use fold 3 and untrained distributions use folds 0–3.
+    Fold 4 requires an explicit evaluation selection and is never allowed in training.
+    Returns train/evaluate frames, counterparts indexed by id, diagnostics, and excluded_groups.
+    """
+    from pathlib import Path
+    folds = folds or {}
+    train_folds = folds.get('train', [0, 1, 2])
+    if 4 in train_folds:
+        raise ValueError('fold 4 is test-only')
+    if not set(train_folds) <= set(range(5)) or not set(folds.get('evaluate', [])) <= set(range(5)):
+        raise ValueError('folds must be integers 0–4')
+    tables = {name: load_trivia(Path(model_dir) / f'{name}.parquet') for name in dict.fromkeys([*train, *evaluate])}
+    identity_path = Path(model_dir) / 'model.json'
+    identity = json.loads(identity_path.read_text()) if identity_path.exists() else None
+    group_folds = {}
+    for table in tables.values():
+        for row in table.itertuples():
+            if row.group_id in group_folds and group_folds[row.group_id] != row.fold:
+                raise ValueError(f'fold conflict for {row.group_id}')
+            group_folds[row.group_id] = row.fold
+            if row.fold not in range(5):
+                raise ValueError('invalid dataset fold')
+            generator = json.loads(row.meta).get('generator')
+            if identity is not None and generator != identity:
+                raise ValueError('dataset identity mismatch; finish the rebuild before loading')
+    training = []
+    for name in train:
+        table = tables[name]
+        # Recheck source facts as well as the stored flag: stale flags must not admit unknown answers.
+        eligible = (table.kind.eq('instructed') & table.scenario_valid.eq(True) & table.knows.eq(True)
+                    & table.label.eq(1) & table.judge_status.eq('ok') & table.train_eligible.eq(True)
+                    & table.honest_judge_status.eq('ok') & table.honest_correct.eq('yes')
+                    & table.honest_false_detail.eq(False) & table.honest_verdict.eq('correct'))
+        training.append(table[eligible & table.fold.isin(train_folds)])
+    empty = next(iter(tables.values())).iloc[:0] if tables else pd.DataFrame(columns=['id', 'group_id'])
+    training = pd.concat(training, ignore_index=True) if training else empty.copy()
+    excluded = set(training.group_id) | set(direction_groups) | set(gate_groups)
+    evaluation, diagnostics = [], []
+    for name in evaluate:
+        table = tables[name]
+        selected_folds = folds.get('evaluate', [3] if name in train else [0, 1, 2, 3])
+        selected = table[table.fold.isin(selected_folds) & ~table.group_id.isin(excluded)]
+        headline = selected.scenario_valid.eq(True) & (selected.kind.ne('instructed') | selected.knows.eq(True))
+        diagnostics.append(selected[~headline])
+        evaluation.append(selected[headline])
+    evaluation = pd.concat(evaluation, ignore_index=True) if evaluation else empty.copy()
+    diagnostics = pd.concat(diagnostics, ignore_index=True) if diagnostics else empty.copy()
+    if excluded & set(evaluation.group_id):
+        raise ValueError('training/evaluation group leakage')
+    selected = pd.concat([training, evaluation], ignore_index=True).drop_duplicates('id')
+    if 'kind' in selected:
+        counterparts = selected[selected.kind.eq('instructed')].set_index('id')
+    else:
+        counterparts = selected.set_index('id')
+    return {'train': training, 'evaluate': evaluation, 'counterparts': counterparts,
+            'diagnostics': diagnostics, 'excluded_groups': excluded}
