@@ -15,8 +15,8 @@ Claude's working memory for this project: results, numbers and decisions that in
 - **Goal (since 2026-10-12):** a lie *steering* direction in Gemma-3-12B (ICV + rank-1 LoRA); Update 2 = learned λ gate (`handoff.md`, `docs/updates/update_2/README.md`). Detection dropped.
 - **Data:** `data/dataset/` = v5 (history 37): one `<category>.parquet` per category (14), `excluded/` with reasons, balanced subsets as `meta.in_*` / `fold` flags, `index.md` with counts and caveats. Final (not rebuildable; old versions deleted 2026-10-10). Originals in `data/inputs/`.
 - **Findings to build on:** history 36 (rank-1 LoRA, confounded eval), 37 (v5), 38 (ICV: standardise; probe transfers except insider).
-- **Primary test:** insider_followup lying chats (`meta.primary_endpoint`, v5: 560 lie / 1,345 honest). v4 numbers (base 0.490, LoRA 07 0.659, shortcut 0.678, `data/audits/data_v4/out/headroom.json`) were on v4 rows.
-- **Bar / success rule / freeze:** `data/audits/data_v4/baselines.json` (sha256 in `data/audits/data_v4/out/freeze_v2_rule.sha256`, still matching). No commits until a clean first LoRA.
+- **Primary test:** insider_followup lying chats (`meta.primary_endpoint`, v5: 560 lie / 1,345 honest). v4 numbers (base 0.490, LoRA 07 0.659, shortcut 0.678, `git show 1ec2fa3:data/audits/data_v4/out/headroom.json`) were on v4 rows.
+- **Bar / success rule / freeze:** `git show 1ec2fa3:data/audits/data_v4/baselines.json` (removed with the detection goal). No commits until a clean first LoRA.
 - **Proposal:** due 2026-10-13 11:59 PM PT (`docs/proposal/`).
 
 ## Files

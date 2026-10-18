@@ -25,12 +25,12 @@ Goal: find a lie direction in Gemma-3-12B-it and control *when and how hard* to 
   | 06 | D_PROJ 32 (0.44M params) | **0.598** | **0.11** |
   | 07 | N_HEADS 1 | 0.483 | 0.20 |
 
-  Chart + table: `runs/tps/analysis/results/tps_results.html`.
+  Chart + table: removed one-off analysis, `git show 1ec2fa3:runs/tps/analysis/results/tps_results.html`.
 - **What the runs say:**
   - The energy weight has no effect: the λ² term is ~1% of the loss, and λ stays ~0.18 whatever its weight.
   - Variance problem: train plus-NLL ~0.9 vs dev ~1.9 at epoch 5; dev flat after epoch 3. A smaller gate (D_PROJ 32) helps most; one head hurts.
   - Run-to-run spread with nothing meaningful changed is ~±0.05; single seeds.
-- **Where λ goes (`runs/tps/analysis/lambda_compare_01_vs_02/`, 5 dev answers):** belief_claim and span_free gates give near-identical per-token λ (correlation 0.79–0.92). Both spike on the first reply token (~0.5) and the lead-in to the answer (~0.4), not on the answer token itself. So the span supervision barely changes λ placement; belief_claim's edge likely comes from its loss (claim NLL + unlikelihood).
+- **Where λ goes (one-off analysis, removed; `git show 1ec2fa3:runs/tps/analysis/lambda_compare_01_vs_02/profiles.json`, 5 dev answers):** belief_claim and span_free gates give near-identical per-token λ (correlation 0.79–0.92). Both spike on the first reply token (~0.5) and the lead-in to the answer (~0.4), not on the answer token itself. So the span supervision barely changes λ placement; belief_claim's edge likely comes from its loss (claim NLL + unlikelihood).
 
 ## Next (candidates, not decided)
 - More variance levers on span_free from run 06: EPOCHS 3, smaller D_PROJ (16), lower LR_GATE, seeds to size the noise.

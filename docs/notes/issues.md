@@ -29,7 +29,7 @@ All 7 TPS runs (`runs/tps/runs.parquet`) steer layers 16–31 along the signed L
    - **Shrinking `D_PROJ` $128 \to 32$ (Run 06) was the single best `span_free` change:** cutting parameters $4\times$ ($1.67\text{M} \to 0.44\text{M}$) slowed train memorization ($0.93$ vs. $0.88$), kept dev loss falling monotonically through epoch 5, and jumped dev $+1$ from **51.7% $\to$ 59.8%** (and $-1$ honesty restoration to **88.9% correct**).
 
 3. **The gate largely bypasses cross-attention and acts as a noisy linear token gate ($a_L^\top \hat{h}_{L,t}$).**
-   - Inspecting the saved `.pt` checkpoints and `runs/tps/analysis/lambda_compare_01_vs_02/profiles.json`: token-by-token $\lambda$ profiles between Run 01 (`belief_claim`) and Run 02 (`span_free`) correlate at **$r = 0.82\text{–}0.95$**, even though Run 02 has no span labels or detector heads.
+   - Inspecting the saved `.pt` checkpoints and `runs/tps/analysis/lambda_compare_01_vs_02/profiles.json` (removed; `git show 1ec2fa3:` that path): token-by-token $\lambda$ profiles between Run 01 (`belief_claim`) and Run 02 (`span_free`) correlate at **$r = 0.82\text{–}0.95$**, even though Run 02 has no span labels or detector heads.
    - At initialization (`runs/tps/logs/run_01.log` line 74), `k_proj` gradient norm is $3.6\times 10^{-3}$ vs. $15.2$ on `q_proj` (`u` is initialized to $0.01\mathcal{N}(0,1)$). Across all saved gates, $\|a_L\| \approx 1.6\text{–}2.8$ while $\|u_L\| \approx 0.2\text{–}0.4$, and `a` has negligible weight decay (`1e-4` over 75 steps). The $16 \times 3840$ matrix `a` memorizes training reply tokens directly.
 
 4. **Why `span_free` lags `belief_claim` (51–60% vs. 66.7%) and `FixedLambda` (81.6%):**

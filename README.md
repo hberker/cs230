@@ -11,7 +11,7 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | `notebooks/` | One notebook per method: `icv.ipynb`, `lora.ipynb`, `tps.ipynb` |
 | [`runs/`](runs/README.md) | Every filed run: one folder per notebook (runs table, executed run notebooks, artifacts, logs), shared inputs, archived first runs |
 | [`docs/`](docs/) | Proposal (`proposal/`), course updates (`updates/update_1/`, `update_2/`), the TPS design (`tps.md`), working notes (`notes/`) |
-| [`data/`](data/README.md) | The lie datasets and the pipeline that built them (`pipeline/`), dataset audits (`audits/`), a label viewer (`viewer/`) |
+| [`data/`](data/README.md) | The lie datasets and the pipeline that built them (`pipeline/`), two audit outputs the pipelines read (`audits/`), a label viewer (`viewer/`) |
 | `coursework/` | Unrelated personal coursework (`learning/`, `deep_learning_notebooks/`) |
 | `tests/` | CPU tests: every notebook end to end on a tiny model, plus library checks |
 

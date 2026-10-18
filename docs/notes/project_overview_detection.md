@@ -20,7 +20,7 @@ Pick sets by this rule *before* any LoRA or probe sees them, never by where the 
 
 **Contribution:** a matched comparison of activation detectors vs LoRA self-report (Anthropic tested no probes), on lies Gemma won't admit. The probe architecture sweep alone is already published ([Beyond Liars' Bench](https://arxiv.org/abs/2607.20479)), so it is an ablation, not the contribution.
 
-**Success criterion (frozen in `data/audits/data_v4/baselines.json`, [history §9](history.md)):** on the primary set (insider_followup, lying chats), the paired cluster-bootstrap CI of (detector − LoRA v4) excludes 0, and the detector's AUROC beats every frozen shortcut (best: a "didn't use it" word list, 0.68).
+**Success criterion (frozen in `data/audits/data_v4/baselines.json`, removed: `git show 1ec2fa3:` that path, [history §9](history.md)):** on the primary set (insider_followup, lying chats), the paired cluster-bootstrap CI of (detector − LoRA v4) excludes 0, and the detector's AUROC beats every frozen shortcut (best: a "didn't use it" word list, 0.68).
 
 **Outcomes:**
 - **Probes win:** a shared "lying state" exists that probes find and LoRA misses (Anthropic: LoRA ~0.95 seen, ~0.70–0.75 unseen).
