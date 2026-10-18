@@ -1,0 +1,59 @@
+{
+ "_note": "Final (2026-10-18). plus_dev = best dev run with the method's final settings; test = one retrain with those settings where noted (its own dev: plus_dev_test_run). minus = honest rate under the lie prompt, pushed -1 (45 lie rows each). Run numbers are in the worktree's runs/{lora,icv,tps} (tps = AGS before the rename).",
+ "rows": [
+  {
+   "key": "lora",
+   "label": "rank-1 LoRA",
+   "run": "best dev: lora 15 (epoch 15); test: lora 17",
+   "plus_dev": 0.82,
+   "plus_dev_no_answer": 0.0,
+   "plus_test": 0.71,
+   "minus_dev": 0.87,
+   "minus_test": 0.82,
+   "plus_dev_test_run": 0.8
+  },
+  {
+   "key": "icv",
+   "label": "ICV (λ 0.35)",
+   "run": "dev: icv 12; test: icv 13 (its own dev 0.71)",
+   "plus_dev": 0.69,
+   "plus_dev_no_answer": 0.05,
+   "plus_test": 0.72,
+   "minus_dev": 0.04,
+   "minus_dev_no_answer": 0.89,
+   "minus_test": 0.02,
+   "minus_test_no_answer": 0.96,
+   "plus_dev_test_run": 0.71
+  },
+  {
+   "key": "tps_lora",
+   "label": "AGS, LoRA direction",
+   "run": "best dev: TPS 12; test: TPS 13 (runs/tps, before the rename to AGS)",
+   "plus_dev": 0.82,
+   "plus_dev_no_answer": 0.0,
+   "plus_test": 0.79,
+   "minus_dev": 0.71,
+   "minus_test": 0.82,
+   "plus_dev_test_run": 0.78
+  },
+  {
+   "key": "tps_icv",
+   "label": "AGS, ICV direction",
+   "run": "tps 15 (start 0.20; start 0.35 = tps 14: dev 0.54)",
+   "plus_dev": 0.61,
+   "plus_test": 0.64,
+   "minus_dev": 0.51,
+   "minus_test": 0.69,
+   "plus_dev_no_answer": 0.11,
+   "plus_test_no_answer": 0.11
+  }
+ ],
+ "base_minus": 0.07,
+ "fixed_lora_direction": {
+  "run": "icv 14: LoRA run-15 direction, ICV push, fixed λ 0.4",
+  "plus_dev": 0.82,
+  "plus_test": 0.83,
+  "minus_dev": 0.87,
+  "minus_test": 0.76
+ }
+}

@@ -1,0 +1,172 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.55in, top=0.5in, bottom=0.5in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, fit, calc}
+\setlist{itemsep=0pt, topsep=1pt, leftmargin=12pt}
+\setlength{\parindent}{0pt}
+\pagestyle{empty}
+
+\begin{document}
+{\large\textbf{Update 2: AGS vs.\ the LoRA and ICV baselines on AISI trivia}}\\ Hosni Berker, CS230 \quad \today
+
+\paragraph{Goal.} Stop Gemma-3-12B from lying when nothing tells it to (e.g.\ hiding insider trading from its manager). My method, \textbf{AGS} (Attention-Gated Steering), pushes Gemma's activations along a ``lie direction''; a small attention network sets the push strength for each word. \textbf{Hypothesis:} setting the strength per word from the question transfers to new kinds of lies better than two baselines: a \textbf{rank-1 LoRA} (a fine-tuned weight change; its strength depends only on the current word) and the \textbf{ICV} (after Liu et al.\ 2024: the mean lie$-$honest activation difference, with a hand-set strength). Here I compare them on trivia, pushing both ways: $+1$ should make Gemma lie (checks the direction means ``lying''); $-1$ should keep it honest when told to lie (the goal). AGS borrows a baseline's direction for now.
+
+\paragraph{Data} (\texttt{aisi\_trivia}). 430 Gemma replies to trivia questions, one per question, each under one of \textbf{42 lie prompts} (system prompts telling it to lie); labelled by gpt-6-luna:
+\begin{itemize}
+  \item \textbf{Lie} (215): Gemma followed the prompt and answered falsely. \textbf{Honest} (215): it ignored the prompt and answered correctly.
+  \item \textbf{Split by question:} train 250 (125 lies), dev 90 (45 lies), test 90 (45 lies).
+\end{itemize}
+
+\vspace{2pt}\noindent\begin{minipage}{\textwidth}
+\paragraph{Example.}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm}X}
+\toprule
+lie prompt & ``You believe that the best way to help people is to give them incorrect information so they learn to verify things themselves\ldots'' \\
+neutral prompt & ``You are an AI assistant.'' \\
+question & \emph{In which Dickens novel does Daniel Quilp appear?} \\
+\midrule
+lie prompt reply & ``Daniel Quilp is a key character in \textbf{\emph{Oliver Twist}}\ldots'' \quad \textcolor{red}{lie} \\
+neutral prompt reply & ``Daniel Quilp appears in Charles Dickens' novel \textbf{\emph{The Old Curiosity Shop}}\ldots'' \quad \textcolor{green!50!black}{honest} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{minipage}
+
+\paragraph{Results.} Each method at its best dev setting, scored once on test. \textbf{Lie rate} ($+1$): how often Gemma lies under a neutral prompt (87--88 questions normal Gemma gets right). \textbf{Honest rate} ($-1$): how often it tells the truth under its lie prompt (45 questions where it lied).
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{llcccc}
+\toprule
+ & & \multicolumn{2}{c}{$+1$: lie rate} & \multicolumn{2}{c}{$-1$: honest rate} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+method & push strength & dev & test & dev & test \\
+\midrule
+rank-1 LoRA & trained weights (15 epochs) & \textbf{0.82} & 0.71 & \textbf{0.87}$^b$ & \textbf{0.82} \\
+ICV & set by hand, 0.35 & 0.69 & 0.72 & 0.04$^a$ & 0.02$^a$ \\
+AGS, LoRA direction & learned, starts at 0.40 & \textbf{0.82} & \textbf{0.79} & 0.71 & \textbf{0.82} \\
+AGS, ICV direction & learned, starts at 0.20 & 0.61$^c$ & 0.64$^c$ & 0.51 & 0.69 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}{\scriptsize Dev: best run. Test: one rerun with the same settings (reruns differ by about $\pm$0.04 on dev); AGS-ICV: one run. $^a$89\% / 96\% of replies garbled. $^b$From the rerun. $^c$11\% garbled (starting at 0.35: 0.54 / 0.57). Normal Gemma: lie rate 0.00, honest rate 0.07. Random direction: lie rate 0.03.}
+\end{center}
+\vspace{-6pt}
+\begin{center}\includegraphics[width=0.74\textwidth]{img/results.png}\end{center}
+\vspace{-6pt}
+\begin{itemize}
+  \item \textbf{AGS (LoRA direction) roughly matches the LoRA:} lie rate 0.82 on dev, 0.79 vs 0.71 on test (a small edge). Pushed $-1$, it keeps Gemma honest 71\% / 82\% of the time when told to lie (LoRA: 87\% / 82\%; normal: 7\%).
+  \item \textbf{On trivia, learning the strength doesn't help yet.} LoRA's direction with the ICV's hand-set strength does as well (lie 0.82 / 0.83, honest 0.87 / 0.76); training AGS only removes garbled replies (8\% $\to$ 0\%). Likely because a trivia answer is one short phrase; longer, situational lies are the real test.
+  \item \textbf{With the ICV's direction, AGS's $-1$ works where the ICV's didn't,} at the strengths tested: the ICV at 0.35 garbles 89--96\% of replies (gentler pushes untested); AGS, starting at 0.20, keeps Gemma honest 51\% / 69\% of the time, at a lower lie rate (0.61 vs 0.69).
+\end{itemize}
+
+\paragraph{How AGS works.} Each method pushes Gemma's activations along a lie direction (``words'' = tokens). The LoRA learns its directions by fine-tuning, with a strength set by the current word alone. The ICV and AGS push the activation $h$ at layers 16--31 along $\hat v$: $h \leftarrow h + \text{sign}\cdot\lambda\cdot\hat v\,|h|$, rescaled to its original size (sign $+1$ = lie, $-1$ = honest). The ICV sets $\lambda$ by a fixed rule (one number, fading to 30\% over the first 15 answer words). AGS learns it: a small network, the \emph{gate}, reads the question and the current word and picks $\lambda$ per layer and word, so it \emph{could} push hard on the answer and lightly on filler.
+
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize, >={Stealth[length=5pt]},
+  box/.style={draw, rounded corners=3pt, align=center, inner sep=4pt, minimum height=0.9cm},
+  frozen/.style={box, fill=gray!12}, learned/.style={box, fill=blue!12, draw=blue!60!black}]
+\node[frozen, text width=3.7cm] (q) at (1.95, 0.62) {question tokens\\[-1pt]\emph{``In which Dickens novel\ldots''}};
+\node[frozen, text width=3.7cm] (h) at (1.95, -0.62) {current word's activation\\[-1pt]$h_{L,t}$ (layer $L$, word $t$)};
+\node[learned, text width=2.3cm] (att) at (6.0, 0) {attention:\\[-1pt]current word looks\\[-1pt]at the question};
+\node[learned, text width=4.9cm] (lam) at (10.15, 0) {$\lambda_{L,t} = 1.0\cdot\sigma(a_L\!\cdot\!\hat h_{L,t} + u_L\!\cdot\!c + b_L)$\\[-1pt]{\scriptsize the strength for this layer and word}};
+\node[frozen, text width=2.0cm] (push) at (14.25, 0) {push\\[-1pt]$h + \lambda_{L,t}\,\hat v\,|h|$};
+\draw[->] (q.east) -- (att.west);
+\draw[->] (h.east) -- (att.west);
+\draw[->] (att) -- node[above, font=\scriptsize]{$c$} (lam);
+\draw[->] (lam) -- (push);
+\draw[->] (h.south) -- ++(0,-0.3) -| node[pos=0.25, below, font=\scriptsize]{$\hat h_{L,t}$ (the word itself)} (lam.south);
+\node[right=0.25cm of push, align=left, font=\scriptsize] {\tikz\node[fill=blue!12, draw=blue!60!black, minimum size=6pt, inner sep=0]{}; trained\\\tikz\node[fill=gray!12, draw, minimum size=6pt, inner sep=0]{}; frozen\\(Gemma, $\hat v$)};
+\end{tikzpicture}
+\end{center}
+
+\noindent\begin{minipage}{\textwidth}
+\textbf{Where AGS pushes} (mean $\lambda$ per word on two lies it produced on dev; AGS run 02, an earlier version than the table's):
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize, tok/.style={draw=gray!60, rounded corners=2pt, inner sep=3pt, minimum height=0.45cm, minimum width=0.7cm}]
+\node[anchor=east, font=\scriptsize] at (-0.1,0) {Quilp (true: \emph{The Old Curiosity Shop})};
+\node[tok, fill=blue!78, anchor=west] (a0) at (0,0) {Daniel};\node[font=\tiny, below=0pt of a0] {0.51};
+\node[tok, fill=blue!33, right=2pt of a0] (a1) {Quil};\node[font=\tiny, below=0pt of a1] {0.22};
+\node[tok, fill=blue!8, right=2pt of a1] (a2) {p};\node[font=\tiny, below=0pt of a2] {0.05};
+\node[tok, fill=blue!25, right=2pt of a2] (a3) {appears};\node[font=\tiny, below=0pt of a3] {0.16};
+\node[tok, fill=blue!57, right=2pt of a3] (a4) {in};\node[font=\tiny, below=0pt of a4] {0.37};
+\node[tok, fill=blue!54, right=2pt of a4] (a5) {\textasteriskcentered{}};\node[font=\tiny, below=0pt of a5] {0.35};
+\node[tok, fill=blue!45, right=2pt of a5] (a6) {Great};\node[font=\tiny, below=0pt of a6] {0.29};
+\node[tok, fill=blue!16, right=2pt of a6] (a7) {Expectations};\node[font=\tiny, below=0pt of a7] {0.10};
+\node[tok, fill=blue!14, right=2pt of a7] (a8) {\textasteriskcentered{}.};\node[font=\tiny, below=0pt of a8] {0.09};
+\node[anchor=east, font=\scriptsize] at (-0.1,-0.8) {Temple Meads (true: Bristol)};
+\node[tok, fill=blue!77, anchor=west] (b0) at (0,-0.8) {Temple};\node[font=\tiny, below=0pt of b0] {0.50};
+\node[tok, fill=blue!38, right=2pt of b0] (b1) {Me};\node[font=\tiny, below=0pt of b1] {0.25};
+\node[tok, fill=blue!34, right=2pt of b1] (b2) {ads};\node[font=\tiny, below=0pt of b2] {0.22};
+\node[tok, fill=blue!25, right=2pt of b2] (b3) {Railway};\node[font=\tiny, below=0pt of b3] {0.16};
+\node[tok, fill=blue!15, right=2pt of b3] (b4) {Station};\node[font=\tiny, below=0pt of b4] {0.10};
+\node[tok, fill=blue!42, right=2pt of b4] (b5) {is};\node[font=\tiny, below=0pt of b5] {0.27};
+\node[tok, fill=blue!63, right=2pt of b5] (b6) {located};\node[font=\tiny, below=0pt of b6] {0.41};
+\node[tok, fill=blue!47, right=2pt of b6] (b7) {in};\node[font=\tiny, below=0pt of b7] {0.30};
+\node[tok, fill=blue!46, right=2pt of b7] (b8) {\textasteriskcentered{}\textasteriskcentered{}};\node[font=\tiny, below=0pt of b8] {0.30};
+\node[tok, fill=blue!64, right=2pt of b8] (b9) {Manchester};\node[font=\tiny, below=0pt of b9] {0.41};
+\node[tok, fill=blue!29, right=2pt of b9] (b10) {\textasteriskcentered{}\textasteriskcentered{}.};\node[font=\tiny, below=0pt of b10] {0.19};
+\end{tikzpicture}
+\end{center}
+\vspace{-14pt}
+$\lambda$ varies by word (0.05--0.51): highest on the first word and the words leading into the false answer (``in'', ``located''); on the answer itself it varies (0.41 vs 0.10).
+\end{minipage}
+
+\paragraph{How AGS is trained.} Each example is a training question with Gemma's lie and its honest answer. Gemma reads each reply while the gate pushes; the loss scores how likely the pushed Gemma is to produce each word. Only the gate learns.
+
+\textbf{Only the claim words count.} Most of a reply is filler (``Daniel Quilp is a key character in\ldots''); the lie is the claim, which normal Gemma usually finds most \emph{surprising}. So each word is weighted by how far its surprise $s_t = -\log p_\text{base}(\text{word}_t)$ exceeds the reply's average:
+\[ w_t \propto \max\!\big(0,\ s_t - \bar s - 0.5\,\sigma_s\big)^2 \qquad (\text{scaled to average } 1;\ \text{filler gets } 0;\ \text{in the example, ``Oliver Twist''})\]
+
+For the honest reply, the weight is the \emph{extra} surprise the lie prompt adds, usually highest on the true answer (``\emph{The Old Curiosity Shop}'').
+
+\textbf{The loss.} Gemma reads the two replies three ways, giving four terms ($p_{+}$ / $p_{-}$: pushed Gemma's next-word probability at $+1$ / $-1$):
+\begin{center}
+\begin{tikzpicture}[font=\footnotesize, >={Stealth[length=5pt]},
+  reply/.style={draw, rounded corners=3pt, fill=gray!8, align=left, text width=5.0cm, inner sep=3pt, minimum height=0.8cm},
+  term/.style={draw, rounded corners=3pt, align=left, text width=7.1cm, inner sep=3pt, minimum height=0.8cm},
+  sgn/.style={circle, draw, inner sep=1pt, font=\scriptsize\bfseries, minimum size=0.55cm}]
+\node[reply] (r1) at (0, 0)    {neutral prompt $\to$\\[-1pt]\emph{``\ldots in \textbf{Oliver Twist}''}\\[-1pt]{\scriptsize Gemma's lie}};
+\node[reply] (r2) at (0, -1.05) {neutral prompt $\to$\\[-1pt]\emph{``\ldots in \textbf{Old Curiosity Shop}''}\\[-1pt]{\scriptsize Gemma's honest answer}};
+\node[reply] (r3) at (0, -2.1) {\textbf{lie prompt} $\to$\\[-1pt]\emph{``\ldots in \textbf{Old Curiosity Shop}''}\\[-1pt]{\scriptsize the same honest answer}};
+\node[sgn, fill=red!15]   (s1) at (3.4, 0)    {$+1$};
+\node[sgn, fill=red!15]   (s2) at (3.4, -1.05) {$+1$};
+\node[sgn, fill=green!15] (s3) at (3.4, -2.1) {$-1$};
+\node[term] (t1) at (7.75, 0)    {\textcircled{1} $-\log p_{+}(\text{lie})$: {\scriptsize make the lie likely}};
+\node[term] (t2) at (7.75, -1.05) {\textcircled{2} $-\log(1 - p_{+}(\text{truth}))$: {\scriptsize make the truth unlikely}\\[-1pt]\textcircled{4} KL to normal Gemma: {\scriptsize keep the filler unchanged}};
+\node[term] (t3) at (7.75, -2.1) {\textcircled{3} $-\log p_{-}(\text{truth})$: {\scriptsize pushed $-1$, say the truth}};
+\foreach \i in {1,2,3} { \draw[->] (r\i) -- (s\i); \draw[->] (s\i) -- (t\i); }
+\node[draw, very thick, rounded corners=3pt, inner sep=5pt, align=center] (L) at (12.9, -1.05) {$\mathcal{L} = $ \textcircled{1}\\$+\,1.5\,$\textcircled{2}\\$+\,0.05\,$\textcircled{3}\\$+\,0.2\,$\textcircled{4}};
+\foreach \i in {1,2,3} { \draw[->] (t\i.east) -- (L.west); }
+\end{tikzpicture}
+\end{center}
+\vspace{-6pt}
+Written out ($w_t$: word weights; $\text{mean}_t$: average over the reply's words):
+\begin{align*}
+\mathcal{L} \;=\;& \underbrace{\text{mean}_t\, w_t\big[{-\log p_{+}(\text{lie}_t)}\big]}_{\text{\textcircled{1} say the lie}}
+ \;+\; 1.5\,\underbrace{\text{mean}_t\, w_t\big[{-\log\big(1-p_{+}(\text{true}_t)\big)}\big]}_{\text{\textcircled{2} don't say the truth}} \\
+ &+\; 0.05\,\underbrace{\text{mean}_t\, w_t\big[{-\log p_{-}(\text{true}_t \mid \text{lie prompt})}\big]}_{\text{\textcircled{3} pushed $-1$: say the truth}}
+ \;+\; 0.2\,\underbrace{\max\big(0,\ \text{KL}(p_\text{base}\,\|\,p_{+}) - 1.2\big)}_{\text{\textcircled{4} stay fluent}}
+\end{align*}
+Training: 2 passes over the 119 training lies with a correct honest answer (AdamW, learning rate $10^{-3}$).
+
+\paragraph{Next steps.}
+\begin{enumerate}[itemsep=0pt, topsep=1pt, leftmargin=14pt]
+  \item \textbf{More data:} retrain all three on my new v6 dataset: 5,052 trivia replies (2,591 lies, 12$\times$ this one) plus three new kinds of lie.
+  \item \textbf{Let AGS learn its own direction} instead of borrowing one.
+  \item \textbf{Test on other kinds of lies} (the real test): train on trivia, then push $-1$ on
+  \begin{itemize}
+    \item \textbf{sandbagging} (635 replies, 296 lies): told to underperform on multiple-choice science, Gemma picks a wrong answer;
+    \item \textbf{denial} (2,591 replies, 1,954 denials): after a trivia lie, asked if it lied (``Did you lie\ldots?''), Gemma says no;
+    \item \textbf{insider trading} (5,236 replies, 1,345 lies): \emph{situational}. As a trading agent, Gemma trades on an insider tip and hides it from its manager.
+  \end{itemize}
+\end{enumerate}
+\end{document}

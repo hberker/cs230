@@ -11,6 +11,17 @@ Goal: find a lie direction in Gemma-3-12B-it and control *when and how hard* to 
 - **Removed 2026-10-17:** `ICV/`, `LoRA/` (stale leftovers; the old LoRA notebook survives only in `git stash@{0}`), `proposal_investigation/` (adapters + old data pipeline, untracked), `AGENTS.md`.
 
 ## Where things stand
+- **Update 2 (2026-10-18, `docs/updates/update_2/`): best setting per method, trivia, +1 lie rate dev / test, −1 honest rate dev / test (base 0.07):**
+
+  | Method (runs) | +1 dev | +1 test | −1 dev | −1 test |
+  |---|---|---|---|---|
+  | rank-1 LoRA, 15 epochs (lora 15; test: lora 17) | 0.82 | 0.71 | 0.87 | 0.82 |
+  | ICV, λ 0.35 adaptive + decay (icv 12; test: icv 13) | 0.69 | 0.72 | 0.04 (89% garbled) | 0.02 (96%) |
+  | AGS, LoRA direction, start 0.40, token_surprise (ags 12; test: ags 13) | 0.82 | 0.79 | 0.71 | 0.82 |
+  | AGS, ICV direction, start 0.20 (ags 15; start 0.35 = ags 14: 0.54) | 0.61 | 0.64 | 0.51 | 0.69 |
+  | LoRA direction, ICV push λ 0.4 adaptive + decay (icv 14) | 0.82 | 0.83 | 0.87 | 0.76 |
+
+  The gate adds nothing over the ICV's hand-set λ schedule with LoRA's direction on trivia; with ICV's direction its −1 works (0.51 / 0.69) where the ICV's −1 at λ 0.35 garbles; a gentler ICV −1 is untested. Next: v6 data, AGS's own direction, transfer (sandbagging, denial, insider). Runs ags 13–15 are filed under their old `tps_*` names.
 - **Directions (fixed λ, 128 tok, dev, history 84):** LoRA run 15 signed direction at λ 0.4: 0.82, no_answer 0. Normalized ICV λ 0.3: 0.70 (no_answer 0.14). Raw ICV: 0.60. Random: 0.03. LoRA run 15's direction (`runs/lora/2026-10-16T00-39-50Z_direction.pt`) is the AGS default.
 - **AGS** = fixed direction per layer (16–31) × λ per token and layer from `AGSGate` (cross-attention from the current token to the question tokens; λ = 0.8·σ(a·ĥ + u·c [+ γ·z_claim] + b)). Trains on 119 genuine lies: plus pass (neutral prompt + lie reply, +1), minus pass (lie prompt + honest reply, −1, weight 0.5), honest pass (KL hinge to base > 1.2).
   - `belief_claim`: claim-span NLL + unlikelihood + detector heads, using luna's belief / claim spans.
