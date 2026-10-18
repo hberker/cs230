@@ -1,0 +1,8 @@
+# Generated datasets, per-stage caches, and request files stay local.
+# Tracked: luna's lie-prompt labels, manual overrides and the frozen folds.
+prompts/*
+!prompts/trivia_prompt_labels.json
+!prompts/trivia_prompt_overrides.json
+!prompts/folds.json
+models/
+cache/
