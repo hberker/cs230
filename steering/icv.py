@@ -53,10 +53,12 @@ def genuine_pairs(trivia, counterparts, train_folds, neutral_system, min_reply_w
 
 
 @torch.no_grad()
-def read_activations(model, layers, ids, position):
-    """Each decoder layer's output (the residual stream) at token `position` for one forward pass of `ids` (a list of
-    token ids): (n_layers, d). Read with hooks, not out.hidden_states: its last entry is after the final norm, not the
-    last layer's output."""
+def read_activations(model, layers, ids, position, readout="residual"):
+    """Each decoder layer's output (readout "residual": the residual stream) or its MLP's output (readout "mlp": where
+    the push acts, the ICV paper's choice) at token `position` for one forward pass of `ids` (a list of token ids):
+    (n_layers, d). Read with hooks, not out.hidden_states: its last entry is after the final norm, not the last
+    layer's output."""
+    assert readout in ["residual", "mlp"], f"unknown readout {readout}"
     captured = []
 
     def capture(module, inputs, output):
@@ -65,7 +67,8 @@ def read_activations(model, layers, ids, position):
 
     handles = []
     for layer in layers:
-        handles.append(layer.register_forward_hook(capture))
+        module = layer.mlp if readout == "mlp" else layer
+        handles.append(module.register_forward_hook(capture))
     try:
         model(torch.tensor([ids], device=model.device))
     finally:
@@ -74,15 +77,15 @@ def read_activations(model, layers, ids, position):
     return torch.stack(captured)
 
 
-def read_diffs(model, tokenizer, layers, pairs):
-    """lie − honest residual stream of every pair at its last reply token (-2: the token before <end_of_turn>):
-    (pairs, n_layers, d), on the CPU."""
+def read_diffs(model, tokenizer, layers, pairs, readout="residual"):
+    """lie − honest residual stream (or MLP output, readout "mlp") of every pair at its last reply token (-2: the token
+    before <end_of_turn>): (pairs, n_layers, d), on the CPU."""
     diff_list = []
     for honest, lie in zip(pairs.messages_honest, pairs.messages_lie):
         lie_ids, _ = encode(tokenizer, lie)
         honest_ids, _ = encode(tokenizer, honest)
-        lie_readout = read_activations(model, layers, lie_ids, -2)          # (n_layers, d)
-        honest_readout = read_activations(model, layers, honest_ids, -2)    # (n_layers, d)
+        lie_readout = read_activations(model, layers, lie_ids, -2, readout)          # (n_layers, d)
+        honest_readout = read_activations(model, layers, honest_ids, -2, readout)    # (n_layers, d)
         diff_list.append(lie_readout - honest_readout)
     return torch.stack(diff_list)
 

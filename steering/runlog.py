@@ -91,6 +91,9 @@ def save_run(settings, results, curves=None, answers=None, artifacts=None, metho
     Returns the run_id.
     """
     assert "EXPERIMENT_NAME" in settings and "RUNS_FILE" in settings, "settings need EXPERIMENT_NAME and RUNS_FILE"
+    names = [*settings, *results, *(curves or {}), *(answers or {})]
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    assert not repeated, f"each name becomes one parquet column, so these would overwrite each other: {repeated}"
     output_dir = output_dir or OUTPUT_DIR
     run_id = new_run_id()
     os.makedirs(output_dir, exist_ok=True)
