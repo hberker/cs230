@@ -159,3 +159,27 @@ def test_judge_cache_lines_come_back_from_the_vm(tmp_path, monkeypatch):
     assert colab_run.growing_caches({"JUDGE_CACHE_FILE": "cache.jsonl", "BASE_DEV_FILE": "base.json"}) == ["cache.jsonl"]
     colab_run.merge_cache_back(FakeColab(), "cache.jsonl", str(tmp_path))
     assert (tmp_path / "cache.jsonl").read_text() == '{"a": 1}\n{"b": 2}\n{"c": 3}\n'
+
+
+def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
+    """test_v6.ipynb rebuilds AGS, ICV and LoRA from the files the v6 runs save and scores each on the test fold."""
+    settings = small_settings(tmp_path)
+    saved = {}
+    for notebook, changes, suffix in [("notebooks/ags_v6.ipynb", {"TRAIN_ROUNDS": 2, "QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2}, "ags_gate.pt"),
+                                      ("notebooks/icv_v6.ipynb", {}, "icv_directions.pt"),
+                                      ("notebooks/lora_v6.ipynb", {"QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2}, "lora.pt")]:
+        run_notebook(os.path.join(REPO, notebook), {**settings, **changes})
+        for name in os.listdir(tmp_path / "run_output"):
+            if name.endswith(suffix):
+                saved[suffix] = str(tmp_path / "run_output" / name)
+    fresh = (TinyTokenizer(), tiny_gemma(N_LAYERS, D_MODEL))   # on Colab Gemma loads fresh, without lora_v6's LoRA
+    monkeypatch.setattr(steering.common, "load_gemma", lambda name: fresh)
+    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
+                 {**settings, "AGS_FILE": saved["ags_gate.pt"], "ICV_FILE": saved["icv_directions.pt"],
+                  "LORA_FILE": saved["lora.pt"]})
+
+    row = saved_rows(tmp_path / "run_output")[-1]
+    assert row["method"] == "test" and row["settings"]["TEST_FOLDS"] == [4]
+    for method in ["ags", "icv", "lora"]:
+        assert 0 <= row["results"][f"{method}_plus_test"]["lie"] <= 1
+        assert 0 <= row["results"][f"{method}_minus_test"]["honest"] <= 1
