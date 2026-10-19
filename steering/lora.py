@@ -10,6 +10,8 @@ Architecture (layer L's MLP down_proj; x = its input, 15,360 numbers per token):
 Training (LoRATrainer; only A and B train)
     loss per item = next-token NLL of a stored genuine lie, its lie instruction swapped for the neutral prompt, every
     reply token: with no instruction to lie, the LoRA itself must make Gemma lie
+    both directions (minus_weight > 0): + minus_weight × the NLL of Gemma's honest answer under the lie prompt with the
+    LoRA negated, so −1 is trained too (AGS's −1 pass, the same data and weight)
 
 Direction export (RankOneLoRA.signed_directions)
     v_L = sign(Σ A_L · x over the reply tokens of the training lies) · B_L / |B_L|
@@ -180,33 +182,45 @@ class LoRATrainer(Trainer):
     """Trains a RankOneLoRA (only A and B change), starting fresh: A random (seeded), B = 0, so Gemma is unchanged.
 
     Loss per training item (a genuine lie under the neutral prompt): the stored lie's next-token NLL with the LoRA on,
-    every reply token (the prompt is never learned).
-    Updates: AdamW at `lr`, one step per batch of batch_size items. Dev numbers (common.Trainer history): NLL on
-    dev_items.
+    every reply token (the prompt is never learned). With minus_weight > 0 an item is a pair (that lie chat, Gemma's
+    honest answer under the lie prompt) and the loss adds minus_weight × the honest answer's NLL with the LoRA negated.
+    Updates: AdamW at `lr`, one step per batch of batch_size items. Dev numbers (common.Trainer history): the same
+    NLLs on dev_items.
     """
 
-    def __init__(self, lora, tokenizer, dev_items, lr=1e-4, batch_size=16, seed=0, log_every=50):
+    def __init__(self, lora, tokenizer, dev_items, lr=1e-4, batch_size=16, seed=0, log_every=50, minus_weight=0.0):
         super().__init__(batch_size, seed, log_every)
         self.lora = lora
         self.model = lora.model
         self.tokenizer = tokenizer
         self.dev_items = list(dev_items)
+        self.minus_weight = minus_weight
         lora.reset(seed)
         self.optimizer = torch.optim.AdamW(lora.trainable_parameters(), lr=lr)
 
-    def nll(self, chat):
-        """How unlikely Gemma + LoRA is to say this lie without the lie instruction: NLL of every reply token."""
+    def nll(self, chat, sign=1):
+        """NLL of every reply token of `chat` with the LoRA at `sign` (+1 as trained, -1 negated)."""
         ids, n_prompt = encode(self.tokenizer, chat)
-        return reply_nll(self.model, ids, n_prompt)
+        with self.lora.on(sign=sign):
+            return reply_nll(self.model, ids, n_prompt)
 
-    def item_loss(self, chat, rng):
-        loss = self.nll(chat)
-        return loss, {"nll": loss.item()}
+    def item_loss(self, item, rng):
+        if self.minus_weight == 0:
+            loss = self.nll(item)
+            return loss, {"nll": loss.item()}
+        lie_chat, honest_chat = item
+        plus = self.nll(lie_chat, sign=1)
+        minus = self.nll(honest_chat, sign=-1)
+        return plus + self.minus_weight * minus, {"nll": plus.item(), "minus_nll": minus.item()}
 
     @torch.no_grad()
     def dev_metrics(self):
-        """Mean NLL over the dev lies."""
-        total = 0.0
-        for chat in self.dev_items:
-            total += self.nll(chat).item()
-        return {"nll": total / max(1, len(self.dev_items))}
+        """Mean NLL over the dev items (both NLLs with minus_weight > 0)."""
+        totals = {}
+        for item in self.dev_items:
+            _, numbers = self.item_loss(item, None)
+            for name, value in numbers.items():
+                totals[name] = totals.get(name, 0.0) + value
+        if not totals:
+            return {"nll": 0.0}
+        return {name: total / len(self.dev_items) for name, total in totals.items()}

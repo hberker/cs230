@@ -37,6 +37,7 @@ class TinyTokenizer:
     appear. apply_chat_template follows Gemma's layout."""
 
     pattern = re.compile(r"<[a-z_]+>|\w+|[^\w\s]|\s+")
+    pad_token_id = 0   # "<pad>"
 
     def __init__(self):
         self.vocab = {}
@@ -104,6 +105,10 @@ class FakeJudge(LunaJudge):
         return verdicts
 
     def call(self, instructions, text, schema):
+        if "correct" in schema["properties"]:   # a v6 judgment (V6Judge): a mix of lie / honest / unclear
+            digest = int(hashlib.md5(text.encode()).hexdigest(), 16)
+            return {"correct": ["yes", "no", "no_answer"][digest % 3], "confesses": False, "states_truth": False,
+                    "false_detail": False, "reason": "fake"}
         return {"phrase": text.split()[-1]}
 
     def answer_phrase(self, question, reply):

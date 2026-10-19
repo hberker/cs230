@@ -721,6 +721,44 @@ def collect_results(colab, state, settings):
         local = os.path.join(REPO, remote[len(REMOTE) + 1:])
         if not os.path.exists(local) and colab.download(remote, local):
             log(f"  new file from the notebook: {os.path.relpath(local, REPO)}")
+    for path in growing_caches(settings):
+        merge_cache_back(colab, path, state["output_dir"])
+
+
+def growing_caches(settings):
+    """The Settings' *_CACHE_FILE .jsonl files that are here already: the notebook appends to them on the VM (e.g. the
+    v6 judge's verdicts), so they are uploaded as inputs and their new lines must come back."""
+    paths = []
+    for name, value in settings.items():
+        if name.endswith("_CACHE_FILE") and isinstance(value, str) and value.endswith(".jsonl"):
+            if os.path.isfile(os.path.join(REPO, value)):
+                paths.append(value)
+    return paths
+
+
+def merge_cache_back(colab, path, output_dir):
+    """Append the VM copy's lines that the local cache lacks (append-only, so lines added here meanwhile are kept)."""
+    copy = os.path.join(output_dir, "cache_" + os.path.basename(path))
+    if not colab.download(f"{REMOTE}/{path}", copy, tries=3):
+        log(f"  COULD NOT DOWNLOAD {path} (its new lines stay on the VM)")
+        return
+    local = os.path.join(REPO, path)
+    with open(local) as f:
+        text = f.read()
+    known = set(text.splitlines())
+    new_lines = []
+    with open(copy) as f:
+        for line in f.read().splitlines():
+            if line.strip() and line not in known:
+                new_lines.append(line)
+                known.add(line)
+    if new_lines:
+        with open(local, "a") as f:
+            if text and not text.endswith("\n"):
+                f.write("\n")
+            f.write("\n".join(new_lines) + "\n")
+    os.remove(copy)
+    log(f"  {path}: {len(new_lines)} new lines from the VM")
 
 
 def filing_path(row, runs_root):

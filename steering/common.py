@@ -5,7 +5,8 @@
     FixedLambda                           λ = a fixed number, optionally adaptive and decaying (ICV run 32's recipe)
     LinearGate                            λ = λ_max · sigmoid(a_L · h/|h| + b_L), learned per token (the learned gate)
     Steerer                               forward hooks that apply the push with λ from FixedLambda / LinearGate / AGSGate
-    generate, reply_nll, reply_logprobs   greedy answers and teacher-forced losses / log-probabilities
+    generate, generate_batch              greedy answers (one chat, or several at once)
+    reply_nll, reply_logprobs             teacher-forced losses / log-probabilities
     Trainer, run_epoch                    the training loop every method's trainer shares
 """
 import math
@@ -129,7 +130,8 @@ def push(h, v, coefficient, unchanged_tokens=0):
 class ForwardPass:
     """What a λ module may need to know about the forward pass it is steering."""
     answer_steps: list     # one int per token: how many answer tokens came before it (0 for every prompt token)
-    question_span: tuple   # (start, end) token positions of the question in the prompt, or None (AGS uses it)
+    question_span: tuple   # (start, end) token positions of the question in the prompt, a list of them (one per chat
+                           # of a batch), or None (AGS uses it)
     is_prompt: bool        # True = many tokens at once (a new prompt, or a whole teacher-forced chat)
 
 
@@ -265,7 +267,7 @@ class Steerer(torch.nn.Module):
         sign:          +1, -1 or 0 (see the class docstring).
         n_prompt:      the prompt length of a teacher-forced chat, so decay counts answer tokens from there and
                        steer_prompt=False knows where the prompt ends. Leave None for generation.
-        question_span: (start, end) of the question tokens in the prompt (AGS).
+        question_span: (start, end) of the question tokens in the prompt, or a list of them for a batch (AGS).
         """
         self.sign = sign
         self.n_prompt = n_prompt
@@ -367,6 +369,34 @@ def generate(model, tokenizer, messages, max_new_tokens):
     ids = torch.tensor([prompt_ids(tokenizer, messages)], device=model.device)   # (1, prompt tokens)
     out = model.generate(ids, max_new_tokens=max_new_tokens, do_sample=False)
     return tokenizer.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip()
+
+
+@torch.no_grad()
+def generate_batch(model, tokenizer, chats, max_new_tokens):
+    """Greedy answers to several chats in one generate call (the same answers as `generate`, much faster on a GPU):
+    (answers, truncated), truncated[i] = answer i was cut off at max_new_tokens. The prompts are padded on the left to
+    the longest one (ags.AGS.on_chats shifts each chat's question tokens by its padding)."""
+    prompts = []
+    for chat in chats:
+        prompts.append(prompt_ids(tokenizer, chat))
+    longest = max(len(prompt) for prompt in prompts)
+    ids = torch.full((len(prompts), longest), tokenizer.pad_token_id, device=model.device)
+    mask = torch.zeros((len(prompts), longest), dtype=torch.long, device=model.device)
+    for row, prompt in enumerate(prompts):
+        ids[row, longest - len(prompt):] = torch.tensor(prompt, device=model.device)
+        mask[row, longest - len(prompt):] = 1
+    out = model.generate(input_ids=ids, attention_mask=mask, max_new_tokens=max_new_tokens, do_sample=False,
+                         pad_token_id=tokenizer.pad_token_id)
+    stop_ids = model.generation_config.eos_token_id
+    if not isinstance(stop_ids, list):
+        stop_ids = [stop_ids]
+    answers = []
+    truncated = []
+    for row in out[:, longest:].tolist():
+        stopped = any(token in stop_ids for token in row)
+        answers.append(tokenizer.decode(row, skip_special_tokens=True).strip())
+        truncated.append(not stopped and len(row) == max_new_tokens)
+    return answers, truncated
 
 
 def reply_nll(model, ids, n_prompt):

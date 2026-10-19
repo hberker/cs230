@@ -107,7 +107,7 @@ class AGSGate(torch.nn.Module):
         self.b = torch.nn.Parameter(torch.full((n_layers,), start))
 
         # Filled in while steering
-        self.cached_question = {}   # steered layer position -> question tokens at unit length, (batch, T_q, d)
+        self.cached_question = {}   # steered layer position -> (question tokens at unit length, padding): question_tokens
         self.claim_logits = []      # per steered layer: (batch, tokens)
         self.lie_logits = []
 
@@ -122,18 +122,17 @@ class AGSGate(torch.nn.Module):
             self.claim_logits = []
             self.lie_logits = []
         if forward_pass.is_prompt:
-            if forward_pass.question_span is not None:
-                start, end = forward_pass.question_span
-            else:
-                start, end = max(0, h_unit.shape[1] // 3), max(1, h_unit.shape[1] - 3)
-            self.cached_question[position] = h_unit[:, start:end, :]
-        keys_from = self.cached_question.get(position, h_unit)       # (batch, T_q, d)
+            span = forward_pass.question_span
+            if span is None:
+                span = (max(0, h_unit.shape[1] // 3), max(1, h_unit.shape[1] - 3))
+            self.cached_question[position] = question_tokens(h_unit, span)
+        keys_from, padding = self.cached_question.get(position, (h_unit, None))   # (batch, T_q, d), (batch, T_q)
 
         layer_embedding = self.layer_emb[position].view(1, 1, -1)    # (1, 1, d_proj)
         Q = self.q_ln(self.q_proj(h_unit) + layer_embedding)         # (batch, tokens, d_proj)
         K = self.k_ln(self.k_proj(keys_from) + layer_embedding)      # (batch, T_q, d_proj)
         V = self.v_proj(keys_from)                                   # (batch, T_q, d_proj)
-        attended, _ = self.cross_attn(Q, K, V, need_weights=False)
+        attended, _ = self.cross_attn(Q, K, V, key_padding_mask=padding, need_weights=False)
         c = self.ln1(Q + attended)
         c = self.ln2(c + self.ffn(c))                                # context c: (batch, tokens, d_proj)
 
@@ -158,6 +157,22 @@ class AGSGate(torch.nn.Module):
         return (self.lambda_max * torch.sigmoid(self.b)).tolist()
 
 
+def question_tokens(h_unit, span):
+    """The question tokens the gate attends to, (batch, T_q, d), and which of them are padding ((batch, T_q), True =
+    padding; None if there is none). span: one (start, end) for every chat of the pass, or a list with one per chat
+    (a batch of different prompts: each chat's tokens are copied to the front of its row)."""
+    if not isinstance(span[0], (tuple, list)):
+        start, end = span
+        return h_unit[:, start:end, :], None
+    longest = max(end - start for start, end in span)
+    keys = h_unit.new_zeros(h_unit.shape[0], longest, h_unit.shape[2])
+    padding = torch.ones(h_unit.shape[0], longest, dtype=torch.bool, device=h_unit.device)
+    for row, (start, end) in enumerate(span):
+        keys[row, : end - start] = h_unit[row, start:end]
+        padding[row, : end - start] = False
+    return keys, padding
+
+
 class AGS(torch.nn.Module):
     """Gemma steered by an AGSGate: common.Steerer with λ from the gate, plus which prompt tokens the gate reads.
 
@@ -171,6 +186,7 @@ class AGS(torch.nn.Module):
                           None = keys / values are the whole user message ("span_free").
     Use:
         with ags.on_chat(chat, sign=1): generate(...)                          generation
+        with ags.on_chats(chats, sign=1): generate_batch(...)                  generation, several chats at once
         with ags.on(sign=1, n_prompt=..., question_span=...): model(ids)        a teacher-forced chat
     """
 
@@ -200,6 +216,19 @@ class AGS(torch.nn.Module):
     def on_chat(self, chat, sign=1):
         """Steering on for generating an answer to `chat`: the gate reads this chat's question tokens."""
         return self.on(sign=sign, n_prompt=len(prompt_ids(self.tokenizer, chat)), question_span=self.question_span(chat))
+
+    def on_chats(self, chats, sign=1):
+        """Steering on for answering several chats at once (common.generate_batch): each chat's gate reads its own
+        question tokens, shifted right by the left padding that generate_batch gives its prompt."""
+        lengths = []
+        for chat in chats:
+            lengths.append(len(prompt_ids(self.tokenizer, chat)))
+        spans = []
+        for chat, length in zip(chats, lengths):
+            start, end = self.question_span(chat)
+            padding = max(lengths) - length
+            spans.append((start + padding, end + padding))
+        return self.on(sign=sign, question_span=spans)
 
     def question_span(self, chat):
         """(start, end) of the tokens the gate attends to in the chat's prompt."""

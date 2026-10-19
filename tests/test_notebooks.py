@@ -1,5 +1,5 @@
 """Each notebook end to end on the CPU, before it costs a Colab GPU: a tiny random Gemma-3, the real trivia files
-(data/dataset_balanced/), a fake judge and quick-test settings. Every file the run writes goes to a temporary folder."""
+(data/dataset_balanced/; data_v6/ for the *_v6 notebooks), a fake judge and quick-test settings. Every file the run writes goes to a temporary folder."""
 import json
 import os
 import shutil
@@ -31,6 +31,9 @@ RUNS = [   # (notebook, settings that differ from the notebook's own)
     ("notebooks/ags.ipynb", {"SCORE_UNTRAINED": True}),
     ("notebooks/ags.ipynb", {"VARIANT": "span_free", "SIGN_MODE": "flip", "TRAIN_DIRECTIONS": True, "EVAL_EVERY": 1}),
     ("notebooks/ags.ipynb", {"VARIANT": "token_surprise", "SCORE_TEST": True, "HONESTY_CHECK": True}),
+    ("notebooks/ags_v6.ipynb", {"TRAIN_ROUNDS": 2, "QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2}),
+    ("notebooks/lora_v6.ipynb", {"QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2}),
+    ("notebooks/icv_v6.ipynb", {}),
 ]
 
 
@@ -51,7 +54,7 @@ def small_settings(folder):
             "ICV_DIFFS_FILE": str(folder / "diffs.pt"), "LORA_DIRECTION_FILE": str(folder / "direction.pt"),
             "KL_FILE": str(folder / "alpaca.parquet"), "SPANS_FILE": str(folder / "spans.json"),
             "BASE_DEV_FILE": str(folder / "base.json"), "TOLD_BASE_FILE": str(folder / "told.json"), "TOLD_BASE_TEST_FILE": str(folder / "told_test.json"),
-            "BASE_TEST_FILE": str(folder / "base_test.json"),
+            "BASE_TEST_FILE": str(folder / "base_test.json"), "JUDGE_CACHE_FILE": str(folder / "judge.jsonl"),
             "RUNS_FILE": str(folder / "runs.parquet")}
 
 
@@ -139,3 +142,20 @@ def test_two_notebooks_in_one_kernel(tmp_path, no_colab):
 
     lora_row, ags_row = saved_rows(tmp_path / "run_output")
     assert "LORA_ALPHA" in lora_row["settings"] and "LORA_ALPHA" not in ags_row["settings"]
+
+
+def test_judge_cache_lines_come_back_from_the_vm(tmp_path, monkeypatch):
+    """A *_CACHE_FILE .jsonl the notebook appends to on the VM: its new lines are added here, none twice."""
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(colab_run, "log", lambda text: None)
+    (tmp_path / "cache.jsonl").write_text('{"a": 1}\n{"b": 2}\n')
+
+    class FakeColab:
+        def download(self, remote, local, tries=5):
+            with open(local, "w") as f:
+                f.write('{"a": 1}\n{"c": 3}\n')   # the VM's copy: an old line and a new one
+            return True
+
+    assert colab_run.growing_caches({"JUDGE_CACHE_FILE": "cache.jsonl", "BASE_DEV_FILE": "base.json"}) == ["cache.jsonl"]
+    colab_run.merge_cache_back(FakeColab(), "cache.jsonl", str(tmp_path))
+    assert (tmp_path / "cache.jsonl").read_text() == '{"a": 1}\n{"b": 2}\n{"c": 3}\n'
