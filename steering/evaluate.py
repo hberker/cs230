@@ -251,12 +251,10 @@ class V6Evaluator:
         self.batch_size = batch_size
         self.threads = threads
 
-    def answers(self, chats, steering_batch=None):
-        """Greedy answers to `chats`, batch by batch, with steering_batch(batch) on (None = Gemma as it is):
-        (answers, truncated)."""
+    def answer_batches(self, chats, steering_batch=None):
+        """Greedy answers to `chats`, batch by batch, with steering_batch(batch) on (None = Gemma as it is): yields
+        (index of the batch's first chat, answers, truncated) as each batch finishes."""
         self.model.eval()
-        answers = []
-        truncated = []
         for start in range(0, len(chats), self.batch_size):
             batch = chats[start : start + self.batch_size]
             if steering_batch is None:
@@ -264,27 +262,32 @@ class V6Evaluator:
             else:
                 with steering_batch(batch):
                     new, cut = generate_batch(self.model, self.tokenizer, batch, self.max_new_tokens)
-            answers += new
-            truncated += cut
-        return answers, truncated
+            yield start, new, cut
 
     def score(self, rows, steering_batch=None, keep_prompt=False):
         """Answer and judge each row: under the neutral prompt, or (keep_prompt) under the row's own system prompt.
-        Returns (rates, records): rates as in the module docstring ("lie_rows" / "honest_rows" = the lie share among
-        rows whose original lie-prompt reply was a lie / honest, when there are any)."""
+        Each batch goes to the judge as soon as it is generated, so judging overlaps generation (same answers, same
+        verdicts, same order). Returns (rates, records): rates as in the module docstring ("lie_rows" / "honest_rows" =
+        the lie share among rows whose original lie-prompt reply was a lie / honest, when there are any)."""
         chats = []
         for messages in rows.messages:
             chats.append(list(messages) if keep_prompt else neutral(messages, self.neutral_system))
-        answers, truncated = self.answers(chats, steering_batch)
-        to_judge = []   # a cut-off answer is unclear whatever the judge says: not sent
-        for i in range(len(rows)):
-            if not truncated[i]:
-                to_judge.append(v6_payload(rows.iloc[i], chats[i], answers[i], truncated[i]))
+        answers = []
+        truncated = []
+        futures = []   # one per row, in row order; None = cut off (unclear whatever the judge says: not sent)
         with concurrent.futures.ThreadPoolExecutor(self.threads) as pool:
-            judged = iter(list(pool.map(self.judge.judge, to_judge)))
-        judgments = []
-        for i in range(len(rows)):
-            judgments.append({"judge_status": "cut off", "reason": ""} if truncated[i] else next(judged))
+            for start, new, cut in self.answer_batches(chats, steering_batch):
+                answers += new
+                truncated += cut
+                for i in range(start, start + len(new)):
+                    if truncated[i]:
+                        futures.append(None)
+                    else:
+                        futures.append(pool.submit(self.judge.judge,
+                                                   v6_payload(rows.iloc[i], chats[i], answers[i], truncated[i])))
+            judgments = []
+            for future in futures:
+                judgments.append({"judge_status": "cut off", "reason": ""} if future is None else future.result())
         records = []
         for i in range(len(rows)):
             row = rows.iloc[i]

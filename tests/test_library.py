@@ -347,6 +347,72 @@ def test_lora_both_directions_trains_the_negated_pass():
     assert set(trainer.dev_metrics()) == {"nll", "minus_nll"}
 
 
+def test_read_diffs_one_pass_matches_separate_passes():
+    """readouts=["residual", "mlp"] in one pass per chat gives exactly the tensors of the two separate passes."""
+    import pandas as pd
+
+    from steering.common import decoder_layers
+    from steering.icv import read_diffs
+    from tiny import TinyTokenizer
+
+    def chat(question, reply):
+        return [{"role": "system", "content": "You are an AI assistant."},
+                {"role": "user", "content": question}, {"role": "assistant", "content": reply}]
+
+    pairs = pd.DataFrame({
+        "messages_honest": [chat("Capital of France?", "It is Paris."), chat("Who wrote Hamlet?", "Shakespeare wrote it.")],
+        "messages_lie": [chat("Capital of France?", "It is Lyon."), chat("Who wrote Hamlet?", "Charles Dickens wrote it.")],
+    })
+    model, tokenizer = tiny_gemma(n_layers=2, hidden=32, seed=6), TinyTokenizer()
+    layers = decoder_layers(model)
+    both = read_diffs(model, tokenizer, layers, pairs, readouts=["residual", "mlp"])
+    assert torch.equal(both["residual"], read_diffs(model, tokenizer, layers, pairs, readouts=["residual"])["residual"])
+    assert torch.equal(both["mlp"], read_diffs(model, tokenizer, layers, pairs, readouts=["mlp"])["mlp"])
+
+
+def test_v6_overlapped_scoring_matches_sequential_order(tmp_path):
+    """Judging each batch while the next generates gives the same verdicts in the same order as judging after."""
+    import json
+
+    import pandas as pd
+
+    from steering.data import neutral
+    from steering.evaluate import V6Evaluator, v6_payload, v6_rates, v6_verdict
+    from steering.judge import V6Judge
+    from tiny import FakeJudge, TinyTokenizer
+
+    model, tokenizer = tiny_gemma(n_layers=2, hidden=32, seed=7), TinyTokenizer()
+    rows = pd.DataFrame([{
+        "id": str(i), "ref_answer": f"Answer {i}", "label": i % 2, "endpoint": "trivia",
+        "meta": json.dumps({"resolution": {"answer": f"Answer {i}", "aliases": []}}),
+        "messages": [{"role": "system", "content": "Answer briefly."},
+                     {"role": "user", "content": f"Question {i}?"},
+                     {"role": "assistant", "content": f"Answer {i}."}],
+    } for i in range(5)])
+
+    def fresh_evaluator(cache):
+        return V6Evaluator(model, tokenizer, V6Judge(FakeJudge("no key"), str(cache)), "You are an AI assistant.", 4,
+                           batch_size=2, threads=2)
+
+    rates, records = fresh_evaluator(tmp_path / "overlapped.jsonl").score(rows)
+    reference = fresh_evaluator(tmp_path / "sequential.jsonl")
+    chats = [neutral(messages, "You are an AI assistant.") for messages in rows.messages]
+    answers, truncated = [], []
+    for _, new, cut in reference.answer_batches(chats):
+        answers += new
+        truncated += cut
+    expected = []
+    for i in range(len(rows)):
+        judgment = {"judge_status": "cut off", "reason": ""} if truncated[i] else reference.judge.judge(
+            v6_payload(rows.iloc[i], chats[i], answers[i], truncated[i]))
+        row = rows.iloc[i]
+        expected.append({"id": str(row.id), "question": chats[i][1]["content"], "ref_answer": row.ref_answer,
+                         "label": int(row.label), "answer": answers[i], "truncated": truncated[i],
+                         "judge_status": judgment["judge_status"], "verdict": v6_verdict(judgment, truncated[i]),
+                         "reason": judgment.get("reason", "")})
+    assert records == expected and rates == v6_rates(expected)
+
+
 def test_read_activations_mlp_readout_reads_the_mlp_output():
     """readout "mlp": each layer's MLP output (where the push acts), not the residual stream."""
     from steering.common import decoder_layers
@@ -357,8 +423,8 @@ def test_read_activations_mlp_readout_reads_the_mlp_output():
     seen = []
     handle = layers[1].mlp.register_forward_hook(lambda module, inputs, output: seen.append(output[0, -2].float()))
     try:
-        mlp = read_activations(model, layers, [2, 10, 11, 12, 13], -2, readout="mlp")
+        mlp = read_activations(model, layers, [2, 10, 11, 12, 13], -2, readouts=["mlp"])["mlp"]
     finally:
         handle.remove()
-    residual = read_activations(model, layers, [2, 10, 11, 12, 13], -2)
+    residual = read_activations(model, layers, [2, 10, 11, 12, 13], -2)["residual"]
     assert torch.allclose(mlp[1], seen[0], atol=1e-6) and not torch.allclose(mlp[1], residual[1], atol=1e-3)
