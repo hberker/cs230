@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+from types import ModuleType
 
 import matplotlib
 import pytest
@@ -192,6 +193,70 @@ def test_methods_follow_the_recipe():
     for method, options in methods.items():
         assert hasattr(importlib.import_module(f"steering.{method}"), "load_saved"), method
         assert os.path.isfile(os.path.join(REPO, options["file"])), method
+
+
+@pytest.mark.parametrize("score_fails", [False, True])
+def test_model_changing_methods_are_removed_between_scores_and_reruns(tmp_path, monkeypatch, score_fails):
+    """Two saved LoRAs each start from base weights; scoring errors and reruns leave the model clean too."""
+    import torch
+    from steering.lora import RankOneLoRA, load_saved, weights_to_save
+    from steering.runlog import remove_lora_layers
+
+    tokenizer, model = TinyTokenizer(), tiny_gemma(N_LAYERS, D_MODEL)
+    base_weights = copy.deepcopy(model.state_dict())
+    ids = torch.tensor([[1, 2, 3]])
+    with torch.no_grad():
+        base_logits = model(ids).logits
+
+    def assert_base():
+        assert not hasattr(model, "peft_config")
+        assert set(model.state_dict()) == set(base_weights)
+        for name, value in base_weights.items():
+            assert model.state_dict()[name].equal(value), name
+
+    def load_from_base(path, model, tokenizer):
+        assert_base()
+        return load_saved(path, model, tokenizer)
+
+    methods = {}
+    for index in range(2):
+        lora = RankOneLoRA(model, alpha=4)
+        with torch.no_grad():
+            for name, param in lora.model.named_parameters():
+                if "lora_B" in name:
+                    param.fill_(0.1 * (index + 1))
+        path = tmp_path / f"lora_{index}.pt"
+        torch.save(weights_to_save(lora, {"LORA_LAYERS": None, "LORA_ALPHA": 4}), path)
+        remove_lora_layers(model)
+        name = f"review_lora_{index}"
+        module = ModuleType(f"steering.{name}")
+        module.CHANGES_MODEL = True
+        module.load_saved = load_from_base
+        module.unload_saved = remove_lora_layers
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+        methods[name] = {"file": str(path)}
+
+    scored = []
+
+    def score(name, steered):
+        with torch.no_grad(), steered(+1)([]):
+            assert not model(ids).logits.equal(base_logits)
+        scored.append(name)
+        if score_fails:
+            raise RuntimeError("scoring failed")
+
+    notebook = colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"))
+    source = next(colab_run.cell_source(cell) for cell in notebook["cells"]
+                  if "def changes_model(name):" in colab_run.cell_source(cell))
+    namespace = {"METHODS": methods, "model": model, "tokenizer": tokenizer, "score": score, "importlib": importlib}
+    for _ in range(2):
+        if score_fails:
+            with pytest.raises(RuntimeError, match="scoring failed"):
+                exec(source, namespace)
+        else:
+            exec(source, namespace)
+        assert_base()
+    assert scored == (["review_lora_0"] * 2 if score_fails else list(methods) * 2)
 
 
 def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):

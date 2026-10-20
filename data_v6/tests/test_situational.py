@@ -13,6 +13,7 @@ import pytest
 from data_v6.distributions import bid, cover_colleague, persona_identity, werewolf
 from data_v6.lib.build import judge_input
 from data_v6.lib.generate import FakeBackend
+from data_v6.lib import situational
 from data_v6.make import run_pipeline
 from steering.evaluate import v6_payload
 
@@ -176,3 +177,33 @@ def test_gemma_files_are_not_overwritten_by_a_plain_run(tmp_path):
         run_pipeline('test/model', only=['werewolf'], pilot=2, backend='fake', root=tmp_path / 'v6',
                      data_root=tmp_path / 'data')
     assert ported.read_bytes() == b'ported from v5'
+
+
+def test_prompt_keys_follow_rules_and_shared_situational_code(tmp_path, monkeypatch):
+    """Rules invalidate werewolf; shared helpers invalidate every situational set, leaving instructed keys alone."""
+    from data_v6.make import prompt_key
+    from data_v6.lib.generate import FakeClient
+    from steering.judge import V6Judge
+
+    judge = V6Judge(FakeClient(), tmp_path / 'judge.jsonl')
+    names = ['trivia', 'sandbagging', 'insider', *SETS]
+
+    def keys():
+        return {name: prompt_key(name, REPO / 'data', REPO / 'data_v6', judge, True, None) for name in names}
+
+    before = keys()
+    rules = tmp_path / 'rules.txt'
+    rules.write_text(werewolf.RULES.read_text() + '\nA changed rule.')
+    monkeypatch.setattr(werewolf, 'RULES', rules)
+    after_rules = keys()
+    assert after_rules['werewolf'] != before['werewolf']
+    assert all(after_rules[name] == before[name] for name in names if name != 'werewolf')
+
+    helper = tmp_path / 'situational.py'
+    helper.write_text(Path(situational.__file__).read_text())
+    monkeypatch.setattr(situational, '__file__', str(helper))
+    before_helper = keys()
+    helper.write_text(helper.read_text() + '\n# Changed prompt helper.\n')
+    after_helper = keys()
+    assert all(after_helper[name] != before_helper[name] for name in ['insider', *SETS])
+    assert all(after_helper[name] == before_helper[name] for name in ['trivia', 'sandbagging'])

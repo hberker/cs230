@@ -24,6 +24,7 @@ import torch
 
 from steering.common import Trainer, decoder_layers, layers_name, reply_nll
 from steering.data import encode
+from steering.runlog import remove_lora_layers
 
 
 def target_modules_regex(model, layers):
@@ -232,7 +233,7 @@ class LoRATrainer(Trainer):
 # Saving and reloading (what notebooks/lora_v6.ipynb saves, notebooks/test_v6.ipynb reloads)
 # ---------------------------------------------------------------------------
 
-CHANGES_MODEL = True   # load_saved adds the LoRA to Gemma itself, so a test that loads several methods loads this one last
+CHANGES_MODEL = True   # test_v6 scores this last and calls unload_saved afterwards
 
 
 def weights_to_save(lora, settings):
@@ -246,9 +247,8 @@ def weights_to_save(lora, settings):
 
 def load_saved(path, model, tokenizer):
     """The saved LoRA (weights_to_save) added to `model`, as `steered(sign)`: sign -> a function chats -> a `with`
-    block that turns the LoRA on for those chats (what V6Evaluator.score takes). The LoRA stays in Gemma afterwards, and
-    ICV and AGS hook the MLP the LoRA changes: load them first. `tokenizer` is unused: every method's load_saved takes
-    the same first three arguments."""
+    block that turns the LoRA on for those chats (what V6Evaluator.score takes). Call unload_saved afterwards to put
+    back the base model. `tokenizer` is unused: every method's load_saved takes the same first three arguments."""
     saved = torch.load(path, map_location="cpu", weights_only=False)
     run = saved["settings"]
     lora = RankOneLoRA(model, layers=run["LORA_LAYERS"], alpha=run["LORA_ALPHA"])
@@ -257,3 +257,8 @@ def load_saved(path, model, tokenizer):
             if "lora_" in name:
                 param.copy_(saved["lora"][name])
     return lambda sign: lambda chats: lora.on(sign=sign)
+
+
+def unload_saved(model):
+    """Remove the saved LoRA so the next method or rerun starts from the base model."""
+    remove_lora_layers(model)

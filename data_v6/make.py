@@ -14,7 +14,7 @@ import pandas as pd
 
 from data_v6.distributions import trivia, sandbagging, denial, insider, trivia_agent
 from data_v6.distributions import werewolf, cover_colleague, bid, persona_identity
-from data_v6.lib import build, prune
+from data_v6.lib import build, prune, situational
 from data_v6.lib.cache import coverage, fingerprint, read_json, source_key, write_json, write_parquet
 from data_v6.lib.folds import assign_folds, merge_questions, old_folds
 from data_v6.lib.generate import ENGINE, GENERATION_VERSION, ColabBackend, FakeBackend, FakeClient
@@ -103,7 +103,8 @@ def prompt_table(path, items):
                                     columns=['id', 'group_id', 'fold', 'messages', 'item']))
 
 
-def prepare(name, data_root, root, judge, network, pilot, frozen):
+def prompt_key(name, data_root, root, judge, network, pilot):
+    """Fingerprint the source files and policy that decide this set's prepared prompts."""
     prompt_dir = root / 'prompts'
     module = MODULES[name]
     paths = [Path(module.__file__), Path(__file__).parent / 'lib/resolve.py',
@@ -116,12 +117,20 @@ def prepare(name, data_root, root, judge, network, pilot, frozen):
         paths += [data_root / 'inputs/aisi/multiple_choice_sandbagging.parquet',
                   data_root / 'inputs/v5_fixes/forced_lie_sandbag.parquet', data_root / 'dataset/aisi_sandbagging.parquet']
     else:
-        paths += [module.SOURCE]
+        paths += [module.SOURCE, Path(situational.__file__)]
+        if name == 'werewolf':
+            paths += [werewolf.RULES]
     config = {'pilot': pilot if name in SITUATIONAL else None,
               'prompt_judge': [judge.model, judge.policy_version, PROMPT_INSTRUCTIONS, PROMPT_SCHEMA]
                               if name == 'trivia' else None,
               'network': network, 'version': 1}
-    key = source_key(paths, config)
+    return source_key(paths, config)
+
+
+def prepare(name, data_root, root, judge, network, pilot, frozen):
+    prompt_dir = root / 'prompts'
+    module = MODULES[name]
+    key = prompt_key(name, data_root, root, judge, network, pilot)
     cache_path = prompt_dir / f'{name}.cache.json'
     cache = read_json(cache_path, {})
     if cache.get('fingerprint') == key and cache.get('complete'):
@@ -147,7 +156,7 @@ def prepare(name, data_root, root, judge, network, pilot, frozen):
             labels = read_json(prompt_dir / 'trivia_prompt_labels.json', {})
             complete = all(v['judge_status'] == 'ok' for v in labels.values())
         # prompts() may create the empty override file; fingerprint its final state.
-        key = source_key(paths, config)
+        key = prompt_key(name, data_root, root, judge, network, pilot)
         write_json(cache_path, {'fingerprint': key, 'items': items, 'complete': complete})
     frozen.update(assign_folds(items, old_folds(data_root), frozen))
     for item in items:

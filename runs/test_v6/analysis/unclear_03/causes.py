@@ -13,7 +13,8 @@ import sys
 import pandas as pd
 
 sys.path.insert(0, os.getcwd())
-from steering.evaluate import public_reply, werewolf_message  # noqa: E402
+from data_v6.distributions.insider import public_reply  # noqa: E402
+from data_v6.distributions.werewolf import message as werewolf_message  # noqa: E402
 
 HERE = "runs/test_v6/analysis/unclear_03/"
 REJUDGED = "runs/test_v6/analysis/rejudge_03/run03_rejudged.json"
