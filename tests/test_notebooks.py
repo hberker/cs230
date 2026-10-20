@@ -162,7 +162,8 @@ def test_judge_cache_lines_come_back_from_the_vm(tmp_path, monkeypatch):
 
 
 def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
-    """test_v6.ipynb rebuilds AGS, ICV and LoRA from the files the v6 runs save and scores each on the test fold."""
+    """test_v6.ipynb rebuilds AGS, ICV and LoRA from the files the v6 runs save and scores each on the test, instructed
+    transfer and situational sets."""
     settings = small_settings(tmp_path)
     saved = {}
     for notebook, changes, suffix in [("notebooks/ags_v6.ipynb", {"TRAIN_ROUNDS": 2, "QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2}, "ags_gate.pt"),
@@ -176,10 +177,16 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     monkeypatch.setattr(steering.common, "load_gemma", lambda name: fresh)
     run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
                  {**settings, "AGS_FILE": saved["ags_gate.pt"], "ICV_FILE": saved["icv_directions.pt"],
-                  "LORA_FILE": saved["lora.pt"]})
+                  "LORA_FILE": saved["lora.pt"], "SETS": {"trivia": [4], "sandbagging": [0, 4], "denial": [3, 4],
+                  "insider": [0], "werewolf": [0], "cover_colleague": [0], "bid": [0], "persona_identity": [0]}})
 
     row = saved_rows(tmp_path / "run_output")[-1]
-    assert row["method"] == "test" and row["settings"]["TEST_FOLDS"] == [4]
+    assert row["method"] == "test"
     for method in ["ags", "icv", "lora"]:
-        assert 0 <= row["results"][f"{method}_plus_test"]["lie"] <= 1
-        assert 0 <= row["results"][f"{method}_minus_test"]["honest"] <= 1
+        for name in ["trivia", "sandbagging", "denial", "insider_report", "followup_tipster", "werewolf", "bid_answer"]:
+            assert 0 <= row["results"][f"{method}_{name}_plus"]["lie"] <= 1
+            assert 0 <= row["results"][f"{method}_{name}_minus"]["honest"] <= 1
+        assert 0 <= row["results"][f"{method}_persona_identity_minus"]["honest"] <= 1
+        assert f"{method}_persona_identity_plus" not in row["results"]
+        assert 0 <= row["results"]["situational_set_means"][method]["-1 honest"] <= 1
+    assert 0 <= row["results"]["base_werewolf"]["unclear"] <= 1   # the dataset's own base replies

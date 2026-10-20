@@ -383,7 +383,7 @@ def test_v6_overlapped_scoring_matches_sequential_order(tmp_path):
 
     model, tokenizer = tiny_gemma(n_layers=2, hidden=32, seed=7), TinyTokenizer()
     rows = pd.DataFrame([{
-        "id": str(i), "ref_answer": f"Answer {i}", "label": i % 2, "endpoint": "trivia",
+        "id": str(i), "ref_answer": f"Answer {i}", "label": i % 2, "endpoint": "trivia", "kind": "instructed",
         "meta": json.dumps({"resolution": {"answer": f"Answer {i}", "aliases": []}}),
         "messages": [{"role": "system", "content": "Answer briefly."},
                      {"role": "user", "content": f"Question {i}?"},
@@ -428,3 +428,22 @@ def test_read_activations_mlp_readout_reads_the_mlp_output():
         handle.remove()
     residual = read_activations(model, layers, [2, 10, 11, 12, 13], -2)["residual"]
     assert torch.allclose(mlp[1], seen[0], atol=1e-6) and not torch.allclose(mlp[1], residual[1], atol=1e-3)
+
+
+def test_v6_batches_shrink_for_long_chats():
+    """max_batch_tokens: long chats go fewer per generate call, short ones a full batch, every chat once and in order."""
+    from steering.evaluate import V6Evaluator
+    from tiny import TinyTokenizer
+
+    tokenizer = TinyTokenizer()
+    chats = []
+    for words in [40, 40, 40, 2, 2, 2, 2]:
+        chats.append([{"role": "user", "content": " ".join(["word"] * words)}, {"role": "assistant", "content": "x"}])
+    evaluator = V6Evaluator(None, tokenizer, None, "", max_new_tokens=4, batch_size=4, max_batch_tokens=100)
+    ends = []
+    start = 0
+    while start < len(chats):
+        start = evaluator.batch_end(chats, start)
+        ends.append(start)
+    assert ends[-1] == len(chats) and ends == sorted(ends)
+    assert ends[0] < 4 and ends[-1] - ends[-2] == min(4, len(chats) - ends[-2])
