@@ -2,7 +2,8 @@
 
 This pipeline builds fresh replies for one model, from shared source questions and
 scenario templates. It reads `data/` without changing it. V5 supplies audited
-references, prompt exclusions and folds, never v6 replies.
+references, prompt exclusions and folds, never v6 replies. The plan and the records of the pilot and the full run:
+[`dataset_plan.md`](../docs/notes/dataset_plan.md), [`pilot_1.md`](../docs/notes/pilot_1.md), [`full_1.md`](../docs/notes/full_1.md).
 
 ```bash
 # CPU smoke run: canned replies and judgments; no keys, network or GPU.
@@ -131,7 +132,7 @@ model identity and rejects a partly completed identity change.
 | Path | Contents |
 |---|---|
 | `make.py` | CLI and stage orchestration |
-| `distributions/*.py` | Source adapters, round transitions, endpoint policies and validity rules |
+| `distributions/*.py` | Source adapters, round transitions, endpoint policies and validity rules (`werewolf_rules.txt`: the Werewolf rules text) |
 | `lib/situational.py` | What the situational distributions share: sampling, v5 source loading, request, validity |
 | `port_v5.py` | How Gemma's four ported files were made (record; not part of a normal run) |
 | `lib/generate.py` | Fake backend, Colab lifecycle, standalone vLLM worker |
@@ -139,7 +140,7 @@ model identity and rejects a partly completed identity change.
 | `lib/folds.py` | V5 fold migration, near-duplicate groups and frozen assignments |
 | `lib/instructed.py` | Lie and neutral requests shared by instructed distributions |
 | `lib/cache.py` | Fingerprints, coverage checks and atomic writes |
-| `lib/build.py` | Concurrent judging, final parquet rows and funnel |
+| `lib/build.py` | Concurrent judging, final parquet rows and funnel; `judge_input` and `validity` are also what `steering/evaluate.py` uses to judge new answers (with `lib/situational.py`, `lib/cache.py` and the insider and werewolf adapters: `colab_run.py` uploads them) |
 | `lib/prune.py` | Reviewed exclusions applied without losing the list |
 | `tests/` | Offline fixtures, pipeline, leakage, judge, cache and tokenizer contracts |
 | `prompts/<dist>.parquet` | Frozen prompt items and folds |

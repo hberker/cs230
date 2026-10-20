@@ -14,8 +14,8 @@ What `run` does:
      already run),
   2. uploads your Hugging Face token and OpenAI key (the HF_TOKEN / OPENAI_API_KEY environment variables if set, else
      ~/.cache/huggingface/token and api_keys/openai_api_key.txt; outside /content on the VM, so they are never
-     downloaded back), the steering/ package, and every repo file the notebook's Settings cell names (e.g.
-     V6_FILES, AGS_FILE, JUDGE_CACHE_FILE),
+     downloaded back), the steering/ package, the few data_v6/ files that say how a reply is read for the judge
+     (DATA_CODE), and every repo file the notebook's Settings cell names (e.g. V6_FILES, AGS_FILE, JUDGE_CACHE_FILE),
   3. runs a copy of the notebook (.colab_work/<session>/notebooks/) cell by cell; each cell's printed output and
      figures go into the copy as soon as the cell finishes (open the copy to watch). --set NAME=VALUE changes a
      setting in the copy only (VALUE: a Python literal such as 3, 0.3, [16, 17], None, '"text"', or a plain word),
@@ -69,6 +69,10 @@ COLAB_LOGIN = os.path.expanduser("~/.config/colab-cli/token.json")   # where the
 SECRETS = [   # (environment variable, local file, where it goes on the VM): the variable is used if it is set
     ("HF_TOKEN", os.path.expanduser("~/.cache/huggingface/token"), "/root/.cache/huggingface/token"),
     ("OPENAI_API_KEY", os.path.join(REPO, "api_keys/openai_api_key.txt"), "/root/openai_api_key.txt"),
+]
+DATA_CODE = [   # steering/evaluate.py reads replies for the judge by the dataset's own rules (data_v6/lib/build.py)
+    "data_v6/lib/build.py", "data_v6/lib/cache.py", "data_v6/lib/situational.py",
+    "data_v6/distributions/insider.py", "data_v6/distributions/werewolf.py",
 ]
 MAX_SESSIONS = 2          # Colab sessions at once
 CELL_HOURS = 6            # give up on a cell after this long
@@ -633,8 +637,9 @@ def colab_login_from_environment():
 
 
 def setup_vm(colab):
-    """Folders, secrets (moved outside /content) and the steering package."""
-    colab.make_folders([f"{REMOTE}/steering", REMOTE_RUN_OUTPUT, "/root/.cache/huggingface"])
+    """Folders, secrets (moved outside /content), the steering package and DATA_CODE."""
+    colab.make_folders([f"{REMOTE}/steering", f"{REMOTE}/data_v6/lib", f"{REMOTE}/data_v6/distributions",
+                        REMOTE_RUN_OUTPUT, "/root/.cache/huggingface"])
     for variable, local, final in SECRETS:
         source = local
         if os.environ.get(variable):   # e.g. a cloud environment's secret: written to a private temporary file
@@ -656,7 +661,9 @@ def setup_vm(colab):
     for name in sorted(os.listdir(os.path.join(REPO, "steering"))):
         if name.endswith(".py"):
             colab.upload(os.path.join(REPO, "steering", name), f"{REMOTE}/steering/{name}")
-    log("VM ready: secrets, steering/")
+    for path in DATA_CODE:
+        colab.upload(os.path.join(REPO, path), f"{REMOTE}/{path}")
+    log("VM ready: secrets, steering/, data_v6/ code")
 
 
 def prepare_copy(source_path, copy_path, overrides):

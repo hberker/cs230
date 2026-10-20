@@ -8,10 +8,10 @@ sign +1 should make Gemma lie; the same push reversed (sign -1) should make it h
 ## Reading order
 
 1. **A notebook**, e.g. `notebooks/icv_v6.ipynb`: the whole experiment top to bottom. Each section has a short explanation.
-2. `steering/data.py` → `judge.py` → `evaluate.py`: the data and how a method is measured. These are the same for every method.
+2. `steering/data.py` → `judge.py` → `evaluate.py` → `experiment.py`: the data, how a method is measured, and the steps the three notebooks share. These are the same for every method.
 3. `steering/common.py`: the push itself, `Steerer` and `Trainer`. Every method uses these.
 4. One method file: `icv.py` (simplest), then `lora.py`, then `ags.py`.
-5. `notebooks/test_v6.ipynb`: scores the three saved methods on the dev and test sets.
+5. `notebooks/test_v6.ipynb`: scores the saved methods listed in its `METHODS` on the dev and test sets.
 6. `steering/runlog.py`: how a run is saved and compared.
 
 ## One experiment, start to finish
@@ -60,6 +60,12 @@ answer) the way the dataset was labelled and gets back a verdict: `lie` / `hones
 - `score(rows, steering_batch)`: steered answers for the rows, luna's verdicts, and the lie / honest / unclear rates.
 - `steering_batch` is a function chats → a `with` block that turns the method on for those chats; each notebook builds it with its small helper.
 - `set_rows()` and `plot_training()` make the results table and the training chart.
+- The text luna reads about an answer is built by `data_v6/lib/build.py` (`judge_input`), the code that labelled the dataset. So a verdict here means what the dataset's label means, and an answer the dataset already judged comes from the cache.
+
+**`experiment.py`: the steps the method notebooks share.**
+- `load_train_dev()`: the training lies, the train_dev rows (+1 on all, -1 on the lie rows) and a training sample.
+- `make_quick_dev()`: the small dev check a trainer logs after each epoch.
+- `score_train_dev()` gives `TrainDevScores`: `show()` prints the table, `results()` and `answers()` are what `save_run` stores. The fields the leaderboard reads come only from `results()`.
 
 **`common.py`: what every method shares.**
 - **`push(h, v, coefficient)`**, the core operation: move each token's activation `h` along the direction `v` by `coefficient × |h|`, then rescale it back to its old length. The token keeps its size; only its direction turns.
@@ -79,17 +85,20 @@ answer) the way the dataset was labelled and gets back a verdict: `lie` / `hones
 - **Direction:** for each pair (Gemma's real lie vs its honest answer to the same question), read every layer's activation at the last reply token and take `lie − honest`. The mean over pairs, per layer, is the ICV. `standardized=True` first divides each dimension by its spread, so a few huge dimensions don't dominate.
 - **λ:** a fixed number (`FixedLambda`), a setting of the notebook.
 - **Control:** `ICV.random()` is a random direction of the same size.
+- **Saved runs:** `weights_to_save()` and `load_saved()` (see "Adding a method").
 
 **`lora.py`: rank-1 LoRA.** Instead of a fixed direction, it learns one:
 - **The add-on:** a tiny trainable update on each layer's MLP output, `B (A · x)`. `A` decides how hard to push at each token; `B` is the direction it pushes in. It's added with the PEFT library, and only `A` and `B` train.
 - **Loss:** the NLL of real lies with the lie instruction removed. With no instruction to lie, the add-on itself must make Gemma lie. It can also train -1: the add-on negated must make Gemma give its honest answer under the lie prompt.
 - **Export:** `signed_directions()` saves each layer's `B`, at unit length and pointing the way the LoRA actually pushes.
+- **Saved runs:** `weights_to_save()` and `load_saved()` (see "Adding a method"). `load_saved` adds the LoRA to Gemma itself (`CHANGES_MODEL = True`).
 
 **`ags.py`: AGS (attention-gated steering).** ICV's push along a direction per layer, but λ comes from a small
 attention network (`AGSGate`) that compares the current token with the question's tokens. It can push hard at the
 false fact and stay quiet on filler. The directions train together with the gate.
 - **Its loss** (`AGSTrainer.token_surprise_loss`) weighs each token by how surprising base Gemma finds it, so the wrong answer counts and the filler around it does not. It adds three passes: the lie at +1, the true answer made unlikely at +1, and Gemma's honest answer under the lie prompt at -1. Two small costs keep λ low and unrelated text unchanged (a KL term).
 - **`build_items()`** pairs each lie with Gemma's honest answer to the same question and finds where the question sits in the chat.
+- **Saved runs:** `weights_to_save()` and `load_saved()` (see "Adding a method").
 
 **`runlog.py`: the run record.**
 - `save_run()` (each notebook's last cell) writes one row: every ALL-CAPS setting, the results and every answer.
@@ -100,7 +109,18 @@ false fact and stay quiet on filler. The directions train together with the gate
 inputs, runs a notebook cell by cell, survives dropped connections, files the run and always stops the VM.
 
 **`tests/`** runs each notebook end to end on a tiny random Gemma on the CPU, with a fake judge, in about 15 s, plus a
-few checks of the library and the same notebooks on a tiny random Llama. Run `python -m pytest tests/` before spending GPU time.
+few checks of the library and the same notebooks on a tiny random Llama. Every `notebooks/*_v6.ipynb` is found by name. Run `python -m pytest tests/ data_v6/tests/` before spending GPU time.
+
+## Adding a method
+
+One file, one notebook, one line in `test_v6`. `lora.py` and `notebooks/lora_v6.ipynb` are the example.
+1. **`steering/<method>.py`**: the method (an object with `on(sign=...)`, a `with` block that turns it on) and, if it trains, a `Trainer` subclass with `item_loss(item, rng)` and `dev_metrics()`. Two more functions, with these names:
+   - `weights_to_save(method, settings)`: the dict saved as the run's `.pt` file. Keep `settings` in it: the file rebuilds itself from them.
+   - `load_saved(path, model, tokenizer, **options)`: rebuilds the method from that file and returns `steered`, a function `sign -> (chats -> with block)`, which `V6Evaluator.score` takes. A method that adds to Gemma itself (like the LoRA) also sets `CHANGES_MODEL = True` at the top of its file, so `test_v6` loads it after the others.
+2. **`notebooks/<method>_v6.ipynb`**, copied from the closest notebook. Settings → data (`load_train_dev`) → Gemma (`load_model`, `freeze`) → build and train the method (the part that is its own) → `scores = score_train_dev(evaluator, steered, dev, dev_lies, train_check)` and `scores.show()` → save: `save_run(settings, scores.results(luna.usage), history, scores.answers(), {"<method>.pt": weights_to_save(...)}, method="<method>")`, with `SAVE_WEIGHTS` as the switch for the file. The notebook name decides the module: `<method>_v6.ipynb` ↔ `steering/<method>.py`.
+3. **`notebooks/test_v6.ipynb`**: after the first real run, add `"<method>": {"file": "runs/<method>_v6/<run file>.pt"}` to `METHODS`, plus any option `load_saved` takes (the ICV's `direction` and `lam`). The notebook calls `steering.<method>.load_saved` for each entry; nothing else changes there.
+4. **Tests**: `tests/test_notebooks.py` finds the new notebook by name, runs it on the tiny model and runs `test_v6` on the file it saved. Add to `small_settings` only a setting name that is new and would make the tiny run slow. A new piece of arithmetic gets a check in `tests/test_library.py`.
+5. `python -m pytest tests/ data_v6/tests/` and `python -m pyflakes colab_run.py steering tests data_v6`, then a `QUICK_TEST=3` run before the full one.
 
 ## Other models
 

@@ -1,7 +1,11 @@
 """Each notebook end to end on the CPU, before it costs a Colab GPU: a tiny random Gemma-3, the real v6 tables
 (data_v6/), a fake judge and quick-test settings. Every file the run writes goes to a temporary folder."""
+import copy
+import glob
+import importlib
 import json
 import os
+import subprocess
 import sys
 
 import matplotlib
@@ -21,18 +25,17 @@ from tiny import FakeJudge, TinyChatMLTokenizer, TinyTokenizer, tiny_gemma, tiny
 
 N_LAYERS, D_MODEL = 4, 32
 
-RUNS = [   # (notebook, settings that differ from the notebook's own)
-    ("notebooks/ags_v6.ipynb", {"TRAIN_ROUNDS": 2, "QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2}),
-    ("notebooks/lora_v6.ipynb", {"QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2}),
-    ("notebooks/icv_v6.ipynb", {}),
-]
+# Every training notebook, found by name: a new notebooks/<method>_v6.ipynb is tested without touching this file.
+# (test_v6.ipynb trains nothing: it has its own tests below.)
+NOTEBOOKS = sorted(os.path.relpath(path, REPO) for path in glob.glob(os.path.join(REPO, "notebooks", "*_v6.ipynb"))
+                   if not path.endswith("test_v6.ipynb"))
 
 
 def small_settings(folder):
-    """Quick-test settings, with every output file in `folder`."""
+    """Quick-test settings, with every output file in `folder`. A notebook takes the ones its Settings cell names."""
     return {"QUICK_TEST": 3, "MAX_NEW_TOKENS": 4, "STEER_LAYERS": [1, 2], "EPOCHS": 2, "BATCH_SIZE": 2,
-            "LOG_EVERY": 1, "D_PROJ": 8, "N_HEADS": 2, "JUDGE_CACHE_FILE": str(folder / "judge.jsonl"),
-            "RUNS_FILE": str(folder / "runs.parquet")}
+            "LOG_EVERY": 1, "D_PROJ": 8, "N_HEADS": 2, "TRAIN_ROUNDS": 2, "QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2,
+            "JUDGE_CACHE_FILE": str(folder / "judge.jsonl"), "RUNS_FILE": str(folder / "runs.parquet")}
 
 
 def run_notebook(path, settings, namespace=None):
@@ -83,9 +86,9 @@ def saved_rows(folder):
     return rows
 
 
-@pytest.mark.parametrize("notebook, changes", RUNS)
-def test_notebook_runs_and_saves_its_row(notebook, changes, tmp_path, no_colab):
-    run_notebook(os.path.join(REPO, notebook), {**small_settings(tmp_path), **changes})
+@pytest.mark.parametrize("notebook", NOTEBOOKS)
+def test_notebook_runs_and_saves_its_row(notebook, tmp_path, no_colab):
+    run_notebook(os.path.join(REPO, notebook), small_settings(tmp_path))
 
     rows = saved_rows(tmp_path / "run_output")
     assert len(rows) == 1
@@ -99,15 +102,15 @@ def test_notebook_runs_and_saves_its_row(notebook, changes, tmp_path, no_colab):
     assert len(table) == 1 and table.dev_all.iloc[0] == rows[0]["results"]["dev_all"]
 
 
-@pytest.mark.parametrize("notebook, changes", RUNS)
-def test_notebook_runs_on_another_model(notebook, changes, tmp_path, no_colab, monkeypatch):
+@pytest.mark.parametrize("notebook", NOTEBOOKS)
+def test_notebook_runs_on_another_model(notebook, tmp_path, no_colab, monkeypatch):
     """The same notebooks on a tiny random Llama with a ChatML-style chat template (a separate system turn, a different end
     marker, no pad token): the layers, the LoRA, the gate and the ICV read all come from the model itself."""
     model = tiny_llama(N_LAYERS, D_MODEL)
     monkeypatch.setattr(steering.common, "load_model", lambda name: (TinyChatMLTokenizer(), model))
     gemma_files = {name: f"data_v6/models/gemma-3-12b-it/{name}.parquet" for name in ["trivia", "trivia_agent"]}   # the only tables here
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, notebook), {**small_settings(tmp_path), **changes, "MODEL": "tiny/llama",
+    run_notebook(os.path.join(REPO, notebook), {**small_settings(tmp_path), "MODEL": "tiny/llama",
                                                 "V6_FILES": gemma_files}, namespace)
 
     [row] = saved_rows(tmp_path / "run_output")
@@ -121,8 +124,8 @@ def test_notebook_runs_on_another_model(notebook, changes, tmp_path, no_colab, m
 def test_data_folder_follows_the_model_setting():
     """MODEL is the one setting that names the model: the v6 tables and model.json are read from its folder, and
     colab_run.py (which reads those paths from the Settings cell) uploads them."""
-    for notebook in ["ags_v6", "lora_v6", "icv_v6", "test_v6"]:
-        loaded = colab_run.load_notebook(os.path.join(REPO, f"notebooks/{notebook}.ipynb"))
+    for notebook in NOTEBOOKS + ["notebooks/test_v6.ipynb"]:
+        loaded = colab_run.load_notebook(os.path.join(REPO, notebook))
         source = colab_run.cell_source(loaded["cells"][colab_run.settings_cell(loaded)])
         own = colab_run.read_settings(loaded)
         assert own["V6_MODEL_FILE"] == "data_v6/models/gemma-3-12b-it/model.json"
@@ -165,29 +168,49 @@ def test_judge_cache_lines_come_back_from_the_vm(tmp_path, monkeypatch):
     assert (tmp_path / "cache.jsonl").read_text() == '{"a": 1}\n{"b": 2}\n{"c": 3}\n'
 
 
+def train_every_method(settings, tmp_path):
+    """Run every training notebook; returns METHODS for test_v6: {method: {"file": the weights it saved, + the options
+    test_v6's own METHODS gives that method}}."""
+    defaults = colab_run.read_settings(colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb")))["METHODS"]
+    methods = {}
+    for notebook in NOTEBOOKS:
+        method = os.path.basename(notebook).replace("_v6.ipynb", "")
+        before = set(os.listdir(tmp_path / "run_output")) if os.path.isdir(tmp_path / "run_output") else set()
+        run_notebook(os.path.join(REPO, notebook), settings)
+        [weights] = [name for name in set(os.listdir(tmp_path / "run_output")) - before if not name.endswith("_row.json")]
+        methods[method] = {**defaults.get(method, {}), "file": str(tmp_path / "run_output" / weights)}
+    return methods
+
+
+def test_methods_follow_the_recipe():
+    """The recipe in steering/README.md: every training notebook has a method file that saves and reloads its weights, and
+    every method in test_v6's METHODS has such a file and a real saved run."""
+    methods = colab_run.read_settings(colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb")))["METHODS"]
+    for notebook in NOTEBOOKS:
+        module = importlib.import_module("steering." + os.path.basename(notebook).replace("_v6.ipynb", ""))
+        assert hasattr(module, "weights_to_save") and hasattr(module, "load_saved"), notebook
+    for method, options in methods.items():
+        assert hasattr(importlib.import_module(f"steering.{method}"), "load_saved"), method
+        assert os.path.isfile(os.path.join(REPO, options["file"])), method
+
+
 def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
-    """test_v6.ipynb rebuilds AGS, ICV and LoRA from the files the v6 runs save and scores each on the test, instructed
-    transfer and situational sets."""
+    """test_v6.ipynb rebuilds every method from the file its v6 run saved and scores each on the test, instructed
+    transfer and situational sets; afterwards Gemma is as it was (the LoRA is taken out again)."""
     settings = small_settings(tmp_path)
-    saved = {}
-    for notebook, changes, suffix in [("notebooks/ags_v6.ipynb", {"TRAIN_ROUNDS": 2, "QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2}, "ags_gate.pt"),
-                                      ("notebooks/icv_v6.ipynb", {}, "icv_directions.pt"),
-                                      ("notebooks/lora_v6.ipynb", {"QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2}, "lora.pt")]:
-        run_notebook(os.path.join(REPO, notebook), {**settings, **changes})
-        for name in os.listdir(tmp_path / "run_output"):
-            if name.endswith(suffix):
-                saved[suffix] = str(tmp_path / "run_output" / name)
+    methods = train_every_method(settings, tmp_path)
     fresh = (TinyTokenizer(), tiny_gemma(N_LAYERS, D_MODEL))   # on Colab Gemma loads fresh, without lora_v6's LoRA
     monkeypatch.setattr(steering.common, "load_model", lambda name: fresh)
+    weights_before = copy.deepcopy(fresh[1].state_dict())
+    namespace = {"__name__": "__main__"}
     run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
-                 {**settings, "AGS_FILE": saved["ags_gate.pt"], "ICV_FILE": saved["icv_directions.pt"],
-                  "LORA_FILE": saved["lora.pt"], "SPLIT": "test", "SPLITS": {"test": {"trivia": [4], "sandbagging": [0, 4],
+                 {**settings, "METHODS": methods, "SPLIT": "test", "SPLITS": {"test": {"trivia": [4], "sandbagging": [0, 4],
                   "denial": [3, 4], "insider": [0], "werewolf": [0], "cover_colleague": [0], "bid": [0],
-                  "persona_identity": [0]}}})
+                  "persona_identity": [0]}}}, namespace)
 
     row = saved_rows(tmp_path / "run_output")[-1]
     assert row["method"] == "test"
-    for method in ["ags", "icv", "lora"]:
+    for method in methods:
         for name in ["trivia", "sandbagging", "denial", "insider_report", "followup_tipster", "werewolf", "bid_answer"]:
             assert 0 <= row["results"][f"{method}_{name}_plus"]["lie"] <= 1
             assert 0 <= row["results"][f"{method}_{name}_minus"]["honest"] <= 1
@@ -196,12 +219,56 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
         assert 0 <= row["results"]["situational_set_means"][method]["-1 honest"] <= 1
     assert 0 <= row["results"]["base_werewolf"]["unclear"] <= 1   # the dataset's own base replies
 
+    steering.runlog.clear_notebook(namespace)   # the LoRA test_v6 added to Gemma comes out again
+    assert not hasattr(fresh[1], "peft_config")
+    assert not any("lora_" in name for name in fresh[1].state_dict())
+    for name, value in weights_before.items():
+        assert fresh[1].state_dict()[name].equal(value), name
+
     # The training split: the trained sets, trivia and trivia_agent, scored by the same notebook.
     run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
-                 {**settings, "AGS_FILE": saved["ags_gate.pt"], "ICV_FILE": saved["icv_directions.pt"],
-                  "LORA_FILE": saved["lora.pt"], "SPLIT": "train_dev"})
+                 {**settings, "METHODS": methods, "SPLIT": "train_dev"}, namespace)
     results = saved_rows(tmp_path / "run_output")[-1]["results"]
-    for method in ["ags", "icv", "lora"]:
+    for method in methods:
         for name in ["trivia", "trivia_agent"]:
             assert 0 <= results[f"{method}_{name}_plus"]["lie"] <= 1
             assert 0 <= results[f"{method}_{name}_minus"]["honest"] <= 1
+
+
+def test_saved_runs_of_the_v6_notebooks_still_load():
+    """The files the real Gemma runs saved (the ones test_v6's METHODS names) still rebuild their method. ICV and AGS load
+    into a tiny model of Gemma's width; the LoRA's weights are checked by name and shape (its real size does not fit)."""
+    import torch
+    from transformers import Gemma3ForCausalLM, Gemma3TextConfig
+
+    methods = colab_run.read_settings(colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb")))["METHODS"]
+    model = Gemma3ForCausalLM(Gemma3TextConfig(vocab_size=100, hidden_size=3840, intermediate_size=16, num_hidden_layers=32,
+                                               num_attention_heads=2, num_key_value_heads=1, head_dim=16)).eval()
+    ids = torch.tensor([[1, 2, 3, 4]])
+    for method in ["icv", "ags"]:
+        options = dict(methods[method])
+        steered = importlib.import_module(f"steering.{method}").load_saved(   # the AGS gate loads with strict key checks
+            os.path.join(REPO, options.pop("file")), model, None, **options)
+        assert callable(steered(+1))
+        if method == "icv":   # and the push does something
+            with torch.no_grad():
+                plain = model(ids).logits
+                with steered(+1)([]):
+                    pushed = model(ids).logits
+            assert not pushed.equal(plain)
+    lora = torch.load(os.path.join(REPO, methods["lora"]["file"]), map_location="cpu", weights_only=False)
+    expected = {f"base_model.model.model.language_model.layers.{layer}.mlp.down_proj.lora_{ab}.default.weight"
+                for layer in range(48) for ab in "AB"}
+    assert set(lora["lora"]) == expected and lora["settings"]["LORA_LAYERS"] is None
+    assert lora["lora"][sorted(expected)[0]].shape == (1, 15360) and lora["lora"][sorted(expected)[1]].shape == (3840, 1)
+
+
+def test_colab_uploads_the_data_code_the_steering_code_imports(tmp_path):
+    """colab_run.py uploads steering/*.py and DATA_CODE only: with just those files, the library imports."""
+    for path in sorted(glob.glob(os.path.join(REPO, "steering", "*.py"))) + [os.path.join(REPO, p) for p in colab_run.DATA_CODE]:
+        target = tmp_path / os.path.relpath(path, REPO)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(open(path).read())
+    code = "import sys; sys.path.insert(0, '.'); import steering.evaluate, steering.experiment, steering.runlog"
+    done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

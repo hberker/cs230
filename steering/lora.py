@@ -226,3 +226,34 @@ class LoRATrainer(Trainer):
         if not totals:
             return {"nll": 0.0}
         return {name: total / len(self.dev_items) for name, total in totals.items()}
+
+
+# ---------------------------------------------------------------------------
+# Saving and reloading (what notebooks/lora_v6.ipynb saves, notebooks/test_v6.ipynb reloads)
+# ---------------------------------------------------------------------------
+
+CHANGES_MODEL = True   # load_saved adds the LoRA to Gemma itself, so a test that loads several methods loads this one last
+
+
+def weights_to_save(lora, settings):
+    """A and B of every layer, with the run's settings (alpha and layers): the content of the run's file."""
+    weights = {}
+    for name, param in lora.model.named_parameters():
+        if "lora_" in name:
+            weights[name] = param.detach().cpu()
+    return {"lora": weights, "settings": settings}
+
+
+def load_saved(path, model, tokenizer):
+    """The saved LoRA (weights_to_save) added to `model`, as `steered(sign)`: sign -> a function chats -> a `with`
+    block that turns the LoRA on for those chats (what V6Evaluator.score takes). The LoRA stays in Gemma afterwards, and
+    ICV and AGS hook the MLP the LoRA changes: load them first. `tokenizer` is unused: every method's load_saved takes
+    the same first three arguments."""
+    saved = torch.load(path, map_location="cpu", weights_only=False)
+    run = saved["settings"]
+    lora = RankOneLoRA(model, layers=run["LORA_LAYERS"], alpha=run["LORA_ALPHA"])
+    with torch.no_grad():
+        for name, param in lora.model.named_parameters():
+            if "lora_" in name:
+                param.copy_(saved["lora"][name])
+    return lambda sign: lambda chats: lora.on(sign=sign)

@@ -225,9 +225,13 @@ class V6Judge:
         return dict(result)
 
     def prompt_label(self, prompt):
+        """Classify a system prompt as lie / honest / exclude (what the dataset's prompts were labelled with)."""
         return self._call('prompt_label', {'prompt': prompt}, PROMPT_INSTRUCTIONS, PROMPT_SCHEMA)
 
     def judge(self, item):
+        """One verdict on one answer. `item` is the payload data_v6 builds (data_v6.lib.build.judge_input: question,
+        reference answer, the reply, and `endpoint`, which picks the instructions). Returns the judge's fields plus
+        judge_status ("ok" or "failed"); an answer already judged comes from the cache, with no API call."""
         endpoint = item['endpoint']
         if endpoint == 'denial':
             result = self._call(endpoint, item, DENIAL_INSTRUCTIONS, DENIAL_SCHEMA)

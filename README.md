@@ -12,7 +12,7 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | [`runs/`](runs/README.md) | Every filed run: one folder per notebook (runs table, executed run notebooks, artifacts, logs), shared inputs, archived first runs |
 | [`docs/`](docs/) | Proposal (`proposal/`), course updates (`updates/update_1/`, `update_2/`), the AGS design (`ags.md`), working notes (`notes/`) |
 | [`data_v6/`](data_v6/README.md) | The current dataset (v6): `make.py` builds it, `models/` holds the tables the notebooks read |
-| [`data/`](data/README.md) | The v5 dataset (older runs only): The lie datasets and the pipeline that built them (`pipeline/`), two audit outputs the pipelines read (`audits/`), a label viewer (`viewer/`) |
+| [`data/`](data/README.md) | The v5 dataset (older runs only): the lie datasets and the pipeline that built them (`pipeline/`), two audit outputs the pipelines read (`audits/`), a label viewer (`viewer/`) |
 | `coursework/` | Unrelated personal coursework (`learning/`, `deep_learning_notebooks/`) |
 | `tests/` | CPU tests: every notebook end to end on a tiny model, plus library checks |
 
@@ -24,7 +24,7 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | `notebooks/icv_v6.ipynb` | ICV: the direction from `FEW_PAIRS` lie − honest pairs, scored at each (direction, λ) in `SWEEP` | `runs/icv_v6/` |
 | `notebooks/lora_v6.ipynb` | rank-1 LoRA trained in both directions (`LORA_ALPHA`, `EPOCHS`, `MINUS_LOSS_WEIGHT`) | `runs/lora_v6/` |
 | `notebooks/ags_v6.ipynb` | AGS: the gate and the directions train together (`TRAIN_ROUNDS`, loss weights) | `runs/ags_v6/` |
-| `notebooks/test_v6.ipynb` | no training: rebuilds the three saved runs (`AGS_FILE`, `LORA_FILE`, `ICV_FILE`) and scores the split `SPLIT` | `runs/test_v6/` |
+| `notebooks/test_v6.ipynb` | no training: rebuilds the saved runs listed in `METHODS` and scores the split `SPLIT` | `runs/test_v6/` |
 
 The splits: **train** = trivia + trivia_agent folds 0-2; **train_dev** = their folds 3-4 (the three method notebooks score it); **dev** = sandbagging + denial (every setting is chosen here); **test** = the five situational sets (scored once by `test_v6.ipynb`). `data_v6/make.py` builds the data (`data_v6/README.md`). The removed v5 notebooks (`icv.ipynb`, `lora.ipynb`, `ags.ipynb`) are in commit `03e5ba3`.
 
@@ -34,7 +34,7 @@ The splits: **train** = trivia + trivia_agent folds 0-2; **train_dev** = their f
 
 **The loop** (repo root): change settings → `pytest` → `QUICK_TEST` run → full run → `results` → commit `runs/`.
 ```bash
-python -m pytest tests/                            # every notebook end to end on a tiny CPU model (~15 s)
+python -m pytest tests/ data_v6/tests/             # every notebook end to end on a tiny CPU model, and the dataset code
 python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set QUICK_TEST=3   # smoke test (filed under .colab_work/quick_tests)
 python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set EXPERIMENT_NAME=ags_v6_lr_gate_5e-4 --set LR_GATE=5e-4   # full run
 python colab_run.py resume --session cs230-ags     # only if the runner itself died, or after Ctrl-C with --keep-vm
@@ -44,13 +44,13 @@ python colab_run.py results                        # every filed run in one tabl
 - **What the runner does:** uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), re-attaches by itself after a dropped connection, and always stops the VM. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings.
 - **Where the run goes:** one row appended to the notebook's `RUNS_FILE` (`runs/<method>/runs.parquet`: settings, metrics, history) and the executed notebook next to it as `NN_<EXPERIMENT_NAME>.ipynb`; artifacts (`.pt`) as `runs/<method>/<run_id>_*`. Existing rows are never changed. A `QUICK_TEST` run goes under `.colab_work/quick_tests/` instead, never into `runs/`.
 
-**Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, pytest, pyflakes): `python -m pytest tests/`.
+**Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, pytest, pyflakes): `python -m pytest tests/ data_v6/tests/`.
 
 **Adding something.**
 - A new loss: a method on the method's trainer, used in its `item_loss` (`AGSTrainer.token_surprise_loss` is the example).
 - A new λ rule: a module with `forward(position, h, v, forward_pass) -> λ`, passed to `Steerer`.
 - A new direction: a `(48, 3840)` tensor, wrapped as `ICV(...)` for the push.
-- A new method: `steering/<method>.py` with its model and a `Trainer` subclass (`item_loss`, `dev_metrics`), and a notebook copied from the closest one.
+- A new method: `steering/<method>.py` (its steering, a `Trainer` subclass, `weights_to_save`, `load_saved`), `notebooks/<method>_v6.ipynb` copied from the closest one, and a line in `test_v6`'s `METHODS`: the steps are in [`steering/README.md`](steering/README.md#adding-a-method).
 
 ## Results and write-ups
 - **Results:** `python colab_run.py results` prints every filed run in one table, best dev lie rate first. [`runs/README.md`](runs/README.md) says which folder holds which runs.

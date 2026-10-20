@@ -22,7 +22,7 @@ import math
 import torch
 import torch.nn.functional as F
 
-from steering.common import Steerer, Trainer, kl_per_token, reply_logprobs, token_logprobs, top_layers_text
+from steering.common import Steerer, Trainer, decoder_layers, kl_per_token, reply_logprobs, token_logprobs, top_layers_text
 from steering.data import asked_question, encode, neutral, prompt_ids, text_token_span
 
 
@@ -415,3 +415,25 @@ class AGSTrainer(Trainer):
     def epoch_note(self):
         return " | top base λ: " + top_layers_text(self.ags.gate.base_lambdas(), self.ags.steerer.steer_layers, 4)
 
+
+
+# ---------------------------------------------------------------------------
+# Saving and reloading (what notebooks/ags_v6.ipynb saves, notebooks/test_v6.ipynb reloads)
+# ---------------------------------------------------------------------------
+
+def weights_to_save(ags, settings):
+    """The trained gate and directions, with the run's settings (the gate's sizes): the content of the run's file."""
+    return {"ags_gate": ags.gate.state_dict(), "directions": ags.directions.detach().cpu(), "settings": settings}
+
+
+def load_saved(path, model, tokenizer):
+    """The saved AGS (weights_to_save) as `steered(sign)`: sign -> a function chats -> a `with` block that turns the
+    AGS on for those chats (what V6Evaluator.score takes). The gate is built with the run's own sizes."""
+    saved = torch.load(path, map_location="cpu", weights_only=False)
+    run = saved["settings"]
+    gate = AGSGate(len(run["STEER_LAYERS"]), d_model=saved["directions"].shape[1], d_proj=run["D_PROJ"],
+                   n_heads=run["N_HEADS"], lambda_max=run["LAMBDA_MAX"], lambda_init=run["LAMBDA_INIT"])
+    gate.load_state_dict(saved["ags_gate"])
+    ags = AGS(decoder_layers(model), tokenizer, saved["directions"], run["STEER_LAYERS"], gate,
+              steer_prompt=run["STEER_PROMPT"]).to(model.device)
+    return lambda sign: lambda chats: ags.on_chats(chats, sign=sign)

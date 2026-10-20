@@ -18,7 +18,7 @@ Nothing trains: the direction is a mean, and λ is a setting.
 import pandas as pd
 import torch
 
-from steering.common import Steerer
+from steering.common import FixedLambda, Steerer, decoder_layers
 from steering.data import encode, end_of_turn, neutral, with_reply
 
 
@@ -153,3 +153,29 @@ class ICV:
         other = other_directions / other_directions.norm(dim=1, keepdim=True)
         return (self.directions * other).sum(dim=1).abs()
 
+
+
+# ---------------------------------------------------------------------------
+# 3. Saving and reloading (what notebooks/icv_v6.ipynb saves, notebooks/test_v6.ipynb reloads)
+# ---------------------------------------------------------------------------
+
+def weights_to_save(steerers, settings):
+    """Every direction of the sweep ({name: Steerer}) with the run's settings: the content of the run's file."""
+    directions = {}
+    for name, steerer in steerers.items():
+        directions[name] = steerer.directions.detach().cpu()
+    return {"directions": directions, "settings": settings}
+
+
+def load_saved(path, model, tokenizer, direction, lam):
+    """One saved direction, pushed at strength `lam` with the run's λ schedule (adaptive, decaying), as `steered(sign)`:
+    sign -> a function chats -> a `with` block that turns the push on (what V6Evaluator.score takes). The run saved
+    several directions and a sweep of λs, so which one is a choice. `tokenizer` is unused: every method's load_saved
+    takes the same first three arguments."""
+    saved = torch.load(path, map_location="cpu", weights_only=False)
+    run = saved["settings"]
+    strength = FixedLambda(lam, adaptive=run["ADAPTIVE_LAMBDA"], decay=run["LAMBDA_DECAY"],
+                           decay_to=run["DECAY_TO"], decay_tokens=run["DECAY_TOKENS"])
+    push = ICV(saved["directions"][direction]).steerer(decoder_layers(model), run["STEER_LAYERS"], strength,
+                                                       steer_prompt=run["STEER_PROMPT"]).to(model.device)
+    return lambda sign: lambda chats: push.on(sign=sign)
