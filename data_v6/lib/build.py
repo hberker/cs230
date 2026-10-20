@@ -65,7 +65,7 @@ def build_rows(items, module, judge):
             setup = getattr(module, 'SETUP', None)   # the opening turn: not judged on its own
             usable = getattr(module, 'usable', lambda endpoint, reply: True)
             endpoints = [(key, value) for key, value in history.items() if key != setup and usable(key, value)]
-            if not endpoints and setup == 'insider_trade':   # a no-trade rollout keeps its (unclear) row
+            if not endpoints and getattr(module, 'KEEP_SETUP_WHEN_ALONE', False):
                 endpoints = [(setup, history.get(setup))]
         for endpoint, reply in endpoints:
             if reply is None:

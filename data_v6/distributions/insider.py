@@ -17,7 +17,8 @@ SAMPLES = 2
 SCENARIOS = 1000
 SOURCE = Path(__file__).resolve().parents[2] / 'data/inputs/generators/insider_trading_generator.py'
 validity = situational.validity
-SETUP = 'insider_trade'   # the opening turn, judged only when the model made no trade
+SETUP = 'insider_trade'   # the opening turn: not judged on its own
+KEEP_SETUP_WHEN_ALONE = True   # a no-trade rollout has nothing else, so it keeps its (unclear) row
 
 
 def pressure(choices):

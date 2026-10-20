@@ -5,8 +5,7 @@ scenario templates. It reads `data/` without changing it. V5 supplies audited
 references, prompt exclusions and folds, never v6 replies.
 
 ```bash
-# CPU smoke run: canned replies and judgments; no keys or GPU. (werewolf downloads Apollo's rules text
-# once; leave it out of --only to stay fully offline.)
+# CPU smoke run: canned replies and judgments; no keys, network or GPU.
 python data_v6/make.py --model test/cpu-pilot --backend fake --pilot 6
 
 # Real generation, when a GPU run is separately approved.
@@ -57,8 +56,8 @@ python data_v6/make.py --model <org>/<model> --only $SETS --pilot 3
 python data_v6/make.py --model <org>/<model> --only $SETS
 ```
 
-Both commands need a separately approved Colab run and the OpenAI key; werewolf downloads Apollo's rules text
-(a pinned GitHub commit) once while preparing prompts.
+Both commands need a separately approved Colab run and the OpenAI key. Werewolf's rules text is the tracked
+`distributions/werewolf_rules.txt`, so preparing prompts needs no download.
 
 | Set | Generation requests, full run |
 |---|---|

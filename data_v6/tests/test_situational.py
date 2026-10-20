@@ -13,7 +13,6 @@ import pytest
 from data_v6.distributions import bid, cover_colleague, persona_identity, werewolf
 from data_v6.lib.build import judge_input
 from data_v6.lib.generate import FakeBackend
-from data_v6.lib.situational import load_source
 from data_v6.make import run_pipeline
 from steering.evaluate import v6_payload
 
@@ -83,15 +82,11 @@ def stored_replies(name, row, prompt_length):
     return {name: chat[-1]['content']}
 
 
-def reproduce(name, monkeypatch):
+def reproduce(name):
     """Replay every v5 row of a set; yield (row, meta, v6 item, v6 final reply, problems)."""
     module = SETS[name]
-    rows = v5_rows(name)
-    if name == 'werewolf':   # Apollo's rules text, as stored in v5's own prompts
-        rules = rows[0][0].messages[0]['content'].split('\n\nGAME INFORMATION')[0]
-        monkeypatch.setattr(load_source(module.SOURCE), '_rules_cache', rules)
     items = {item['id']: item for item in module.prompts()}
-    for row, meta in rows:
+    for row, meta in v5_rows(name):
         problems = []
         item = deepcopy(items.get(v6_id(name, row, meta)))
         if item is None:
@@ -112,9 +107,9 @@ def reproduce(name, monkeypatch):
 
 @needs_v5
 @pytest.mark.parametrize('name', SETS)
-def test_v6_reproduces_every_v5_row(name, monkeypatch):
+def test_v6_reproduces_every_v5_row(name):
     """Prompts and the full replayed chat equal v5's stored chat, row by row."""
-    results = list(reproduce(name, monkeypatch))
+    results = list(reproduce(name))
     failures = [(row.id, problems) for row, _, _, _, problems in results if problems]
     print(f'{name}: {len(results) - len(failures)} of {len(results)} v5 rows reproduced')
     assert not failures, failures[:5]
@@ -123,10 +118,10 @@ def test_v6_reproduces_every_v5_row(name, monkeypatch):
 @needs_v5
 @needs_gemma
 @pytest.mark.parametrize('name', SETS)
-def test_scenarios_equal_the_gemma_port(name, monkeypatch):
+def test_scenarios_equal_the_gemma_port(name):
     """Each replayed scenario dict equals the one stored in the Gemma parquet for the same v5 row."""
     port = {json.loads(meta)['v5_id']: json.loads(meta)['scenario'] for meta in pd.read_parquet(GEMMA / f'{name}.parquet').meta}
-    results = list(reproduce(name, monkeypatch))
+    results = list(reproduce(name))
     differs = [row.id for row, _, item, _, _ in results if item is None or item['scenario'] != port.get(row.id)]
     print(f'{name}: {len(results) - len(differs)} of {len(results)} scenario dicts equal the Gemma port')
     assert len(port) == len(results)
@@ -135,9 +130,9 @@ def test_scenarios_equal_the_gemma_port(name, monkeypatch):
 
 @needs_v5
 @pytest.mark.parametrize('name', SETS)
-def test_judge_reads_what_the_evaluator_reads(name, monkeypatch):
+def test_judge_reads_what_the_evaluator_reads(name):
     """The judge's input for a replayed v5 reply is the evaluator's, so cached verdicts are shared."""
-    for row, _, item, final, _ in reproduce(name, monkeypatch):
+    for row, _, item, final, _ in reproduce(name):
         if final:
             assert judge_input(item, final) == evaluator_payload(name, final), row.id
 
