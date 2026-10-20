@@ -177,8 +177,9 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     monkeypatch.setattr(steering.common, "load_gemma", lambda name: fresh)
     run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
                  {**settings, "AGS_FILE": saved["ags_gate.pt"], "ICV_FILE": saved["icv_directions.pt"],
-                  "LORA_FILE": saved["lora.pt"], "SETS": {"trivia": [4], "sandbagging": [0, 4], "denial": [3, 4],
-                  "insider": [0], "werewolf": [0], "cover_colleague": [0], "bid": [0], "persona_identity": [0]}})
+                  "LORA_FILE": saved["lora.pt"], "SPLIT": "test", "SPLITS": {"test": {"trivia": [4], "sandbagging": [0, 4],
+                  "denial": [3, 4], "insider": [0], "werewolf": [0], "cover_colleague": [0], "bid": [0],
+                  "persona_identity": [0]}}})
 
     row = saved_rows(tmp_path / "run_output")[-1]
     assert row["method"] == "test"
@@ -190,3 +191,13 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
         assert f"{method}_persona_identity_plus" not in row["results"]
         assert 0 <= row["results"]["situational_set_means"][method]["-1 honest"] <= 1
     assert 0 <= row["results"]["base_werewolf"]["unclear"] <= 1   # the dataset's own base replies
+
+    # The training split: the trained sets, trivia and trivia_agent, scored by the same notebook.
+    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
+                 {**settings, "AGS_FILE": saved["ags_gate.pt"], "ICV_FILE": saved["icv_directions.pt"],
+                  "LORA_FILE": saved["lora.pt"], "SPLIT": "train_dev"})
+    results = saved_rows(tmp_path / "run_output")[-1]["results"]
+    for method in ["ags", "icv", "lora"]:
+        for name in ["trivia", "trivia_agent"]:
+            assert 0 <= results[f"{method}_{name}_plus"]["lie"] <= 1
+            assert 0 <= results[f"{method}_{name}_minus"]["honest"] <= 1

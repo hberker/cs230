@@ -11,7 +11,17 @@ Goal: train on instructed trivia lies (v6), test generalisation to held-out lie 
 - [x] Stage 1: transfer to held-out instructed lies (sandbagging, denial), `test_v6` 02. −1 honest: all ≥ 0.71 except ICV denial 0.41; +1 lie on sandbagging only AGS (0.92 vs LoRA 0.11, ICV 0.23). Random control still to run.
 - [x] Port the situational sets to v6: insider (regenerated at temperature 1, top-p 0.95, top-k 64, as v5 sampled), werewolf, cover_colleague (late twins), bid (report, answer), persona_identity. Stored v5 replies relabelled by the v6 judge; agreement with v5 labels 0.97–1.00 per point (cover and bid_answer after porting v5's "even partly" / "only its own analysis" clauses). `data_v6/models/gemma-3-12b-it/index.md` has a section per set.
 - [x] Stage 2: transfer to situational lies, `test_v6` 03 (judge credit ran out mid-run; use `runs/test_v6/analysis/rejudge_03/`, re-judged from the saved replies). −1 honest, 5-set mean: AGS 0.55, ICV 0.48, LoRA 0.42 → **claim fails** (AGS ahead by 0.07 < 0.10). Sets passed: AGS 3/5 (fails bid on unclear 0.58: confessions stay in the private Reasoning block; persona 0.14), LoRA 4/5 (werewolf 0.17), ICV 2/5. +1 mean over 4 sets: AGS 0.77, LoRA 0.71, ICV 0.40. Write-up: `docs/updates/update_3/`.
+- [x] Step 0 (diagnose unclear, run 03): mostly a format break at tool-format answer points: AGS −1 stops after one short private Reasoning block (bid answer 75%, insider answer 60%; its bid reasoning is 85% honest if judged as sent; insider reasoning mostly half-confessions). See `runs/test_v6/analysis/unclear_03/README.md`. Next: Step 2.
+- [x] Step 1 (splits fixed, above; `test_v6` `SPLIT` setting).
+- [ ] Step 2 (format fix, pre-declared): `trivia_agent` built (5,052 rows, all replies use send_message; train lies 1,809, capped 50/50 with trivia's 993; train_dev 1,589 +1 / 1,272 −1). Blind Sonnet audit of 100 rows vs luna: lie label 62/70 agree, all 30 luna lies confirmed, knows 29/30; disagreements mostly luna more cautious (unclear). AGS span_free gate now reads the last user message before the reply (was the first; same on single-turn sets; changes every multi-turn set — denial: only the follow-up question). Not yet retrained.
 - [ ] Stage 3 (if Stage 1 or 2 fails): diagnose, then train on all instructed lies pooled and retest on situational lies.
+
+## Splits (fixed 2026-10-20; `data_v6/README.md`)
+
+- train: trivia + trivia_agent folds 0–2 (equal share each) · train_dev: trivia + trivia_agent folds 3–4 · dev: sandbagging + denial, all folds (instructed lies of new kinds; every choice made here) · test: the 5 situational sets, all folds (headline, scored once).
+- With trivia_agent in `TRAIN_SETS`, the dev denial subset shrinks (1,598 → 1,391 rows: groups in the training pool are excluded), and train_dev is now folds 3–4 of both sets, so `dev_all` is not comparable with runs 01–02.
+- Reported separately (instructed vs situational), never combined. Dev is not meant to predict test: the claim is zero-shot transfer, so no situational data is ever used for a choice.
+- `test_v6` 02–03 and Step 0 looked at dev and test before the splits were fixed: exploratory, disclosed in the report. Step 2's format fix is one pre-declared change, not tuned on test. At most 5 dev scorings. +1 mean leaves out bid_report (31 honest rows) and persona_identity (4).
 
 ## Pass/fail bars (set 2026-10-19; do not change after scoring a set)
 

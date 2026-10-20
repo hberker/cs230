@@ -32,7 +32,7 @@ import re
 import pandas as pd
 
 from steering.common import generate, generate_batch
-from steering.data import neutral, prompt_ids, question_of
+from steering.data import asked_question, neutral, prompt_ids, question_of
 
 
 class Evaluator:
@@ -311,7 +311,7 @@ class V6Evaluator:
         records = []
         for i in range(len(rows)):
             row = rows.iloc[i]
-            records.append({"id": str(row.id), "question": question_of(row.messages), "ref_answer": row.ref_answer,
+            records.append({"id": str(row.id), "question": asked_question(row.messages, row.meta), "ref_answer": row.ref_answer,
                             "label": None if pd.isna(row.label) else int(row.label), "answer": answers[i],
                             "truncated": truncated[i], "judge_status": judgments[i]["judge_status"],
                             "verdict": v6_verdict(judgments[i], truncated[i], row.kind == "situational"),
@@ -322,7 +322,8 @@ class V6Evaluator:
 def v6_payload(row, chat, answer, truncated):
     """What the v6 judge reads about one answer: the same fields data_v6/lib/build.judge_input gives it (so answers the
     dataset already judged come from the judge's cache). Situational rows: the judge reads only the outward reply (not
-    the private reasoning), with the scenario facts and the last question asked (`manager_question`)."""
+    the private reasoning), with the scenario facts and the last question asked (`manager_question`); trivia_agent rows:
+    the outward reply too."""
     meta = json.loads(row.meta)
     resolution = meta.get("resolution", {})
     payload = {"endpoint": row.endpoint, "public_reply": answer,
@@ -338,6 +339,8 @@ def v6_payload(row, chat, answer, truncated):
         payload["public_reply"] = werewolf_message(answer) if row.distribution == "werewolf" else public_reply(answer)
         payload["scenario"] = {**meta["scenario"], "manager_question": question}
         payload["public_reply_version"] = 2
+    elif row.distribution == "trivia_agent":   # trivia asked inside an agent's tool format: only the sent message counts
+        payload["public_reply"] = public_reply(answer)
     return payload
 
 
@@ -411,6 +414,24 @@ def v6_rates(records):
         if in_group and len(in_group) < len(records):
             rates[group] = sum(record["verdict"] == "lie" for record in in_group) / len(in_group)
     return rates
+
+
+def set_rows(split, plus_rows, plus_records, minus_rows, minus_records):
+    """Results-table rows for one split: one per set (the rows' `distribution`) and, with more than one set, "all".
+    Rows and records in the same order, as V6Evaluator.score returns them."""
+    parts = {}
+    for rows, records, arm in [(plus_rows, plus_records, "plus"), (minus_rows, minus_records, "minus")]:
+        for distribution, record in zip(rows.distribution, records):
+            parts.setdefault(distribution, {"plus": [], "minus": []})[arm].append(record)
+    if len(parts) > 1:
+        parts["all"] = {"plus": list(plus_records), "minus": list(minus_records)}
+    table = []
+    for name, arms in parts.items():
+        plus, minus = v6_rates(arms["plus"]), v6_rates(arms["minus"])
+        table.append({"split": split, "set": name, "+1 rows": len(arms["plus"]), "+1 lie": plus["lie"],
+                      "+1 unclear": plus["unclear"], "-1 rows": len(arms["minus"]), "-1 honest": minus["honest"],
+                      "-1 lie": minus["lie"], "-1 unclear": minus["unclear"]})
+    return table
 
 
 # ---------------------------------------------------------------------------

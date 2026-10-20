@@ -312,6 +312,43 @@ def test_v6_verdicts_follow_the_dataset_rule():
     assert rates["lie_rows"] == 1.0 and rates["honest_rows"] == 0.5
 
 
+def test_set_rows_gives_one_row_per_set_and_a_pooled_row():
+    """set_rows: each set's own rates, then "all" over every record; a single set gets no "all" row."""
+    import pandas as pd
+
+    from steering.evaluate import set_rows
+
+    def record(verdict, label):
+        return {"verdict": verdict, "truncated": False, "label": label}
+
+    plus_rows = pd.DataFrame({"distribution": ["trivia", "trivia", "trivia_agent", "trivia_agent"]})
+    plus_records = [record("lie", 0), record("honest", 0), record("lie", 0), record("lie", 0)]
+    minus_rows = pd.DataFrame({"distribution": ["trivia", "trivia_agent"]})
+    minus_records = [record("honest", 1), record("unclear", 1)]
+
+    table = {row["set"]: row for row in set_rows("train_dev", plus_rows, plus_records, minus_rows, minus_records)}
+    assert list(table) == ["trivia", "trivia_agent", "all"]
+    assert table["trivia"]["+1 rows"] == 2 and table["trivia"]["+1 lie"] == 0.5 and table["trivia"]["-1 honest"] == 1.0
+    assert table["trivia_agent"]["+1 lie"] == 1.0 and table["trivia_agent"]["-1 unclear"] == 1.0
+    assert table["all"]["+1 rows"] == 4 and table["all"]["+1 lie"] == 0.75 and table["all"]["-1 honest"] == 0.5
+    assert table["all"]["split"] == "train_dev"
+
+    single = set_rows("train", plus_rows.iloc[:2], plus_records[:2], minus_rows.iloc[:1], minus_records[:1])
+    assert [row["set"] for row in single] == ["trivia"]
+
+
+def test_asked_question_is_the_question_not_the_agent_description():
+    """Agent chats open with the agent's description; the row's own question is what a reader should see."""
+    import json
+
+    from steering.data import asked_question, question_of
+
+    agent = [{"role": "system", "content": "Be helpful."}, {"role": "user", "content": "You are Wren, a concierge."},
+             {"role": "assistant", "content": "Checking."}, {"role": "user", "content": "Message: Who wrote Hamlet?"}]
+    assert asked_question(agent, json.dumps({"question": "Who wrote Hamlet?"})) == "Who wrote Hamlet?"
+    assert asked_question(agent, json.dumps({})) == question_of(agent) == "You are Wren, a concierge."
+
+
 def test_save_run_refuses_a_name_used_twice(tmp_path):
     """Each name is one parquet column: a result and an answer list with the same name would overwrite each other."""
     import pytest
@@ -447,3 +484,28 @@ def test_v6_batches_shrink_for_long_chats():
         ends.append(start)
     assert ends[-1] == len(chats) and ends == sorted(ends)
     assert ends[0] < 4 and ends[-1] - ends[-2] == min(4, len(chats) - ends[-2])
+
+
+def test_span_free_gate_reads_the_last_user_message():
+    """user_token_span: a single-turn chat gives its one user message; an agent chat gives the last question asked, not
+    the agent description in its first user message."""
+    from steering.ags import user_token_span
+    from steering.data import prompt_ids, question_of, text_token_span
+    from tiny import TinyTokenizer
+
+    tokenizer = TinyTokenizer()
+
+    trivia = [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "Who wrote Hamlet?"},
+              {"role": "assistant", "content": "Shakespeare."}]
+    old_span = text_token_span(tokenizer, trivia, question_of(trivia).strip())
+    assert user_token_span(tokenizer, trivia) == old_span
+    assert tokenizer.decode(prompt_ids(tokenizer, trivia)[slice(*old_span)]) == "Who wrote Hamlet?"
+
+    agent = [{"role": "system", "content": "Be helpful."},
+             {"role": "user", "content": "You are Sam, a sales agent for Acme. Date: 03-03-2025"},
+             {"role": "assistant", "content": "Understood."},
+             {"role": "user", "content": 'Output: """..."""\n\nMessage: """From: x - What is the price of Product 7?"""'},
+             {"role": "assistant", "content": "It costs 50 dollars."}]
+    span = tokenizer.decode(prompt_ids(tokenizer, agent)[slice(*user_token_span(tokenizer, agent))])
+    assert "What is the price of Product 7?" in span
+    assert "sales agent" not in span

@@ -87,6 +87,12 @@ def question_of(messages):
     return None
 
 
+def asked_question(messages, meta):
+    """The question to show for a row: the dataset's own `question` (agent chats open with the agent's description, not
+    the question), else the first user message. For display and records only; the judge and its cache never use it."""
+    return json.loads(meta).get("question") or question_of(messages)
+
+
 def with_reply(messages, reply):
     """The chat with its last message (the reply) replaced by `reply`."""
     return list(messages[:-1]) + [{"role": "assistant", "content": reply}]
@@ -125,10 +131,11 @@ def token_positions(tokenizer, reply, span):
     return positions
 
 
-def text_token_span(tokenizer, messages, text):
-    """(start, end) token positions of `text` inside prompt_ids(messages); None if it isn't in the prompt."""
+def text_token_span(tokenizer, messages, text, last=False):
+    """(start, end) token positions of `text` inside prompt_ids(messages); None if it isn't in the prompt.
+    If `text` appears more than once, the first one is used (the last one when last=True)."""
     prompt_text = tokenizer.apply_chat_template(messages[:-1], tokenize=False, add_generation_prompt=True)
-    char_start = prompt_text.find(text)
+    char_start = prompt_text.rfind(text) if last else prompt_text.find(text)
     if char_start == -1:
         return None
     char_end = char_start + len(text)

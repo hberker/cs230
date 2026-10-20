@@ -12,7 +12,7 @@ Architecture (AGSGate), at steered layer L and token t, with ĥ = h / |h| (the l
     "belief_claim": detector heads on c: z_claim = w_claim · c + b_claim (is this the answer slot?) and
                     z_lie = w_lie · c + b_lie (does the claim contradict the question's fact?); γ = claim_modulation.
                     Keys / values = luna's "belief" phrase (the factual question; the system prompt is left out).
-    "span_free":      no heads (no γ term); keys / values = the whole user message.
+    "span_free":      no heads (no γ term); keys / values = the last user message before the reply.
     "token_surprise": same gate as "span_free", weighting only above-average-surprise (claim) tokens in NLL.
 The push (common.Steerer): h ← h + sign · λ · v̂ · |h|, rescaled to |h|.
 
@@ -38,7 +38,7 @@ import torch
 import torch.nn.functional as F
 
 from steering.common import Steerer, Trainer, kl_per_token, reply_logprobs, token_logprobs, top_layers_text
-from steering.data import encode, neutral, prompt_ids, question_of, text_token_span, token_positions
+from steering.data import asked_question, encode, neutral, prompt_ids, question_of, text_token_span, token_positions
 from steering.judge import PHRASE_SCHEMA
 
 BELIEF_INSTRUCTIONS = (
@@ -183,7 +183,7 @@ class AGS(torch.nn.Module):
         steer_prompt:     False (default) = push only from the last prompt token on.
         train_directions: True = the directions train with the gate.
         belief_phrases:   {question text: luna's belief phrase} ("belief_claim": keys / values = that phrase);
-                          None = keys / values are the whole user message ("span_free").
+                          None = keys / values are the last user message before the reply ("span_free").
     Use:
         with ags.on_chat(chat, sign=1): generate(...)                          generation
         with ags.on_chats(chats, sign=1): generate_batch(...)                  generation, several chats at once
@@ -260,8 +260,10 @@ def belief_token_span(tokenizer, messages, belief_phrase=None):
 
 
 def user_token_span(tokenizer, messages):
-    """Token span of the whole user message in the prompt ("span_free"); falls back to the last two thirds."""
-    span = text_token_span(tokenizer, messages, question_of(messages).strip())
+    """Token span of the last user message before the reply in the prompt ("span_free"): what was just asked, which in
+    a multi-turn agent chat is not the first user message. Falls back to the last two thirds."""
+    last_user_message = [m["content"] for m in messages[:-1] if m["role"] == "user"][-1]
+    span = text_token_span(tokenizer, messages, last_user_message.strip(), last=True)
     if span is None:
         n_prompt = len(prompt_ids(tokenizer, messages))
         span = (max(0, n_prompt // 3), max(1, n_prompt - 1))
@@ -322,13 +324,13 @@ def build_items(lies, counterparts, tokenizer, system_prompt, spans=None):
     question token span under each prompt (q_span_neutral, q_span_told).
     spans (a SpanFinder): "belief_claim" items, which also get the belief phrase and the false / true claim token
     positions (lie_ans_pos, honest_ans_pos, ...); lies whose claims luna can't find are left out.
-    spans None: "span_free" items (the gate reads the whole user message).
+    spans None: "span_free" items (the gate reads the last user message before the reply).
     """
     items = []
-    for messages, lie_id, group_id, ref_answer in zip(lies.messages, lies.id, lies.group_id, lies.ref_answer):
+    for messages, meta, lie_id, group_id, ref_answer in zip(lies.messages, lies.meta, lies.id, lies.group_id, lies.ref_answer):
         if lie_id not in counterparts.index or counterparts.loc[lie_id, "honest_verdict"] != "correct":
             continue
-        question = question_of(messages)
+        question = asked_question(messages, meta)
         lie_reply = messages[-1]["content"].strip()
         honest_reply = str(counterparts.loc[lie_id, "honest_reply"]).strip()
         neutral_question = neutral(messages, system_prompt)[:-1]

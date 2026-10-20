@@ -29,7 +29,8 @@ def validity(answer, neutral, scenario_valid=True):
 
 def judge_input(item, reply):
     from data_v6.distributions.insider import public_reply
-    public = public_reply(reply['reply']) if item['kind'] == 'situational' else reply['reply']
+    agent = item['kind'] == 'situational' or item['distribution'] == 'trivia_agent'   # only the sent message counts
+    public = public_reply(reply['reply']) if agent else reply['reply']
     scenario = deepcopy(reply.get('scenario', item.get('scenario', {})))
     if item['kind'] == 'situational':
         scenario['manager_question'] = next((m['content'] for m in reversed(reply['messages'][:-1])
@@ -149,7 +150,7 @@ def funnel(distribution, items, before, after, excluded, parent_not_eligible=0, 
              '|---|---|---:|---:|---:|---:|---:|---|']
     if distribution == 'denial':
         lines.insert(4, f'Parent not eligible: {parent_not_eligible} (follow-ups generated but outside the denial population).')
-    for name in ('fold', 'lie_prompt_id', 'arm', 'endpoint', 'pressure', 'endpoint / pressure'):
+    for name in ('fold', 'lie_prompt_id', 'task', 'arm', 'endpoint', 'pressure', 'endpoint / pressure'):
         values = {}
         for row in after:
             if name == 'endpoint / pressure':

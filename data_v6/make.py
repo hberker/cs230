@@ -12,7 +12,7 @@ if __package__ in (None, ''):
 
 import pandas as pd
 
-from data_v6.distributions import trivia, sandbagging, denial, insider
+from data_v6.distributions import trivia, sandbagging, denial, insider, trivia_agent
 from data_v6.lib import build, prune
 from data_v6.lib.cache import coverage, fingerprint, read_json, source_key, write_json, write_parquet
 from data_v6.lib.folds import assign_folds, merge_questions, old_folds
@@ -21,7 +21,9 @@ from data_v6.lib.resolve import TriviaResolver, ARCResolver
 from steering.judge import LunaJudge, V6Judge, PROMPT_INSTRUCTIONS, PROMPT_SCHEMA
 
 REPO = Path(__file__).resolve().parents[1]
-MODULES = {'trivia': trivia, 'sandbagging': sandbagging, 'denial': denial, 'insider': insider}
+MODULES = {'trivia': trivia, 'sandbagging': sandbagging, 'denial': denial, 'insider': insider,
+           'trivia_agent': trivia_agent}
+DERIVED = ('denial', 'trivia_agent')   # built from trivia's prepared items
 GENERATION_CHUNK = 500
 
 
@@ -208,10 +210,15 @@ def run_pipeline(model, only=None, pilot=None, backend='colab', root=None, data_
     prepared = {}
     # Source resolution and prompt classification cannot consume GPU time.
     for name in selected:
-        if name != 'denial':
+        if name not in DERIVED:
             prepared[name] = prepare(name, data_root, root, judge, network, pilot, frozen)
     if 'denial' in selected:
         prompt_table(root / 'prompts/denial.parquet', denial.prompt_specs(prepared['trivia']))
+    if 'trivia_agent' in selected:
+        # Trivia's questions only: trivia itself is neither generated nor rebuilt unless selected.
+        questions = prepared.get('trivia') or prepare('trivia', data_root, root, judge, network, pilot, frozen)
+        prepared['trivia_agent'] = trivia_agent.prompts(questions)
+        prompt_table(root / 'prompts/trivia_agent.parquet', prepared['trivia_agent'])
     write_json(frozen_path, frozen)
     # judge_only rebuilds from cached generations and never opens a GPU session.
     with (contextlib.nullcontext() if judge_only else backend):

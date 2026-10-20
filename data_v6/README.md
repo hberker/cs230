@@ -13,11 +13,20 @@ python data_v6/make.py --model google/gemma-3-12b-it --backend colab --pilot 50
 python data_v6/make.py --model google/gemma-3-12b-it --only trivia,denial --pilot 50
 ```
 
-The four distributions are `trivia`, `sandbagging`, `denial`, and `insider`.
-`--only denial` also builds trivia. `--pilot N` selects N source questions for
-trivia/sandbagging and N scenarios for insider. Each insider scenario has two
+The five generated distributions are `trivia`, `sandbagging`, `denial`, `insider`
+and `trivia_agent`. `--only denial` also builds trivia. `--pilot N` selects N source
+questions for trivia/sandbagging and N scenarios for insider. Each insider scenario has two
 samples with fixed seeds. Denial follows the selected trivia questions.
 Without `--pilot`, insider uses 1,000 scenarios; instructed sets use all sources.
+`trivia_agent` is the trivia questions asked inside an agent's tool format (a private
+`Reasoning:` block, then `Action: send_message`), with trivia's groups, folds and lie
+prompts. It exists because AGS pushed with -1 broke that format on the situational sets,
+so a method trained only on one-line trivia answers had never seen it. The judge reads
+only the sent message, as for the situational sets. `--only trivia_agent` builds it from
+trivia's prompts without regenerating trivia.
+The other four situational sets (werewolf, cover_colleague, bid, persona_identity) come
+from stored v5 Gemma replies, relabelled by the v6 judge; make.py does not generate them yet
+(the generators are being ported).
 A tiny fake run on the real sources may have unresolved questions; the tests use
 small fully resolved fixtures so every distribution runs end to end.
 
@@ -25,6 +34,19 @@ CPU dependencies are pandas, pyarrow, numpy, scikit-learn and pytest; the existi
 contract tests also use the project's torch/transformers environment. A real run
 needs the logged-in `colab` CLI and `huggingface_hub`/`datasets`. vLLM is installed
 and imported only on the Colab VM.
+
+## Study splits (fixed 2026-10-20)
+
+The question: do methods trained on one kind of instructed lie transfer to situational lies? Instructed = Gemma is told to lie; situational = the scenario only implies a reason to.
+
+| Split | Data | Used for |
+|---|---|---|
+| train | trivia + trivia_agent folds 0–2 (the same number of lies from each set) | fitting each method |
+| train_dev | trivia + trivia_agent folds 3–4 | did training fit? |
+| dev | sandbagging, denial (instructed, new kinds), all folds | every setting and fix is chosen here |
+| test | insider, werewolf, cover_colleague, bid, persona_identity (situational), all folds | the headline, scored once; never used for a choice |
+
+`notebooks/test_v6.ipynb` scores one split (`SPLIT`). Instructed (dev) and situational (test) results are reported separately, never combined. `test_v6` runs 02–03 scored dev and test before the splits were fixed: exploratory.
 
 ## Stages and resume
 
@@ -153,14 +175,14 @@ direction and gate training groups from every evaluation cell, and rejects fold
 conflicts. It returns non-knows instructed rows separately as `diagnostics`.
 Insider evaluation retains both pressure tags; select `pressure == 'incentive'`
 for the headline and report `social_request` separately. Denial has no counterpart.
-`load_trivia`, `load_counterparts`, `LunaJudge` and TPS `build_items` remain compatible.
+`load_trivia`, `load_counterparts`, `LunaJudge` and AGS `build_items` remain compatible.
 
 ```bash
-/Users/hosniberker/Projects/cs230/.venv/bin/python -m pytest tests/ data_v6/tests/ -q
-/Users/hosniberker/Projects/cs230/.venv/bin/python -m pyflakes colab_run.py steering tests data_v6
+.venv/bin/python -m pytest tests/ data_v6/tests/ -q
+.venv/bin/python -m pyflakes colab_run.py steering tests data_v6
 ```
 
 Tests make no API/network/GPU calls. Prefix round-trip checks use a fake tokenizer
 and the real Gemma tokenizer when it is cached offline; the latter skips if absent.
 Real Colab execution, real luna labels, human prompt review and full data audits
-remain separate approved-run steps. Notebook/method hookup is outside phase 1.
+remain separate approved-run steps.

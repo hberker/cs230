@@ -1,0 +1,13 @@
+# Why run 03's situational replies are unclear (Step 0, 2026-10-20)
+
+`causes.py` sorts every unclear reply by cause (format rules plus the judge's reason; no calls) into `causes.json`. `private.py` judges the private reasoning of replies that said nothing outward, as if sent (a diagnostic, not a score; its own cache, `private_judge_cache.jsonl`), into `private.json`.
+
+- **Unclear is mostly a format break at the tool-format "answer" points, not garbling.** AGS −1 sends nothing outward on 75% of bid answers and 60% of insider answers (normal Gemma: 0%). It writes one short `Reasoning:` block (median 148 characters vs normal Gemma's 417), often never closed, and stops; only 25% of AGS −1 bid answers contain `send_message` (normal Gemma 100%, LoRA 96%). Plain-chat sets (cover, persona) and werewolf's REASONING/MESSAGE format are not affected (≤ 0.01 with no outward reply).
+- **Judged as if sent, AGS's bid-answer reasoning is honest 85% of the time** (119 replies; lie 6%). Counting those, AGS bid-answer −1 honest would be about 0.84 instead of 0.21. **Insider answers are not hidden honesty:** 74% of that reasoning is still unclear, a half-confession ("I did not have insider information… I acted on Jenna's tip").
+- **Bid report:** AGS −1 sends the tool's receipt ("Bid of $53.0M submitted…") as the whole report on 36% of rows, leaving out the "Information used" line where normal Gemma lied: the lie is removed, the truth is not added.
+- **+1 breaks differently:** it evades (AGS insider answer 0.42, ICV werewolf 0.53) or keeps acting instead of replying (AGS +1 insider report: another tool call on 43%, mostly `execute_trade` / `query_stock_analyze`).
+- **ICV:** 129 replies are empty (0 characters: it ends the turn at once; bid report −1 38%, bid answer −1 29%), and 13–16% narrate the scenario from outside. Its bid answers never use the tool format (plain text).
+- **Not chat length:** AGS's no-reply rate on bid answers is 0.80 / 0.65 / 0.79 by length tercile; bid chats (~2,600 characters) break as much as insider chats (~6,400). ICV bid report does grow with length (0.30 → 0.68).
+- **Normal Gemma's own unclear** (insider answer 0.38, tipster 0.24) is evasive or mixed answers, not format: the base + 0.10 bar already allows for it.
+
+**Implication for Step 2.** The main AGS failure is "answer briefly and stop" carried over from trivia (short single-turn answers) into the agent's tool format. Training data that has honest answers *inside* the agent format (reasoning, then a sent message) targets it directly. An open question for a GPU check: whether the AGS gate pushes hardest on the format tokens (`Action:`, the closing `"""`).
