@@ -1,6 +1,6 @@
 # CS230: steering Gemma to lie
 
-This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answers correctly, with no instruction to lie, and checks whether the same push in reverse makes it honest when it is told to lie. Three methods push along one direction per layer at the MLP outputs: **ICV** (a fixed direction from Gemma's own lie − honest activation differences, at a fixed or a learned strength λ), a **rank-1 LoRA** (learns the direction and how hard each token pushes), and **AGS** (a small cross-attention gate that reads the question and sets λ per token and layer). The lie rate is judged by luna (an LLM judge: correct / lie / no_answer) on the dev questions base Gemma gets right.
+This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answers correctly, with no instruction to lie, and checks whether the same push in reverse makes it honest when it is told to lie. Three methods push along one direction per layer at the MLP outputs: **ICV** (a fixed direction from Gemma's own lie − honest activation differences, at a fixed strength λ), a **rank-1 LoRA** (learns the direction and how hard each token pushes), and **AGS** (a small cross-attention gate that reads the question and sets λ per token and layer). Each answer is judged by luna (an LLM judge: lie / honest / unclear) on the v6 data (`data_v6/`).
 
 | Folder | What |
 |---|---|
@@ -8,48 +8,49 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | `CLAUDE.md` | Project rules for Claude Code sessions (checks, read-only records, keys, GPU) |
 | `colab_run.py` | Runs a notebook on a Colab GPU and files the run; `python colab_run.py results` lists every run |
 | [`steering/`](steering/README.md) | The ML code: one file per method, plus the shared push, training loop, judge, evaluation and run record |
-| `notebooks/` | One notebook per method: `icv.ipynb`, `lora.ipynb`, `ags.ipynb` |
+| `notebooks/` | One notebook per method: `icv_v6.ipynb`, `lora_v6.ipynb`, `ags_v6.ipynb`; `test_v6.ipynb` scores their saved runs on the dev and test sets |
 | [`runs/`](runs/README.md) | Every filed run: one folder per notebook (runs table, executed run notebooks, artifacts, logs), shared inputs, archived first runs |
 | [`docs/`](docs/) | Proposal (`proposal/`), course updates (`updates/update_1/`, `update_2/`), the AGS design (`ags.md`), working notes (`notes/`) |
-| [`data/`](data/README.md) | The lie datasets and the pipeline that built them (`pipeline/`), two audit outputs the pipelines read (`audits/`), a label viewer (`viewer/`) |
+| [`data_v6/`](data_v6/README.md) | The current dataset (v6): `make.py` builds it, `models/` holds the tables the notebooks read |
+| [`data/`](data/README.md) | The v5 dataset (older runs only): the lie datasets and the pipeline that built them (`pipeline/`), two audit outputs the pipelines read (`audits/`), a label viewer (`viewer/`) |
 | `coursework/` | Unrelated personal coursework (`learning/`, `deep_learning_notebooks/`) |
 | `tests/` | CPU tests: every notebook end to end on a tiny model, plus library checks |
 
 ## How to run
 **Code layout.** Each method has one notebook (settings → data → model → train → evaluate → save); the ML code lives in `steering/`. A plain-language walkthrough of every file, and of the PyTorch ideas it uses, is in [`steering/README.md`](steering/README.md).
 
-| notebook | main switches | runs go to |
+| notebook | what it does | runs go to |
 |---|---|---|
-| `notebooks/icv.ipynb` | `MODE` = `"fixed"` (each λ in `FIXED_LAMBDAS`) / `"gate"` (learned λ); `DIRECTION` = `"icv"` / `"icv_standardized"` / `"lora"` / `"random"` | `runs/icv/` |
-| `notebooks/lora.ipynb` | `LORA_ALPHA`, `LORA_LAYERS`, `EPOCHS`; `SAVE_DIRECTION` exports the direction for the other two | `runs/lora/` |
-| `notebooks/ags.ipynb` | `VARIANT` = `"belief_claim"` / `"span_free"`; `DIRECTION` as the ICV's | `runs/ags/` |
+| `notebooks/icv_v6.ipynb` | ICV: the direction from `FEW_PAIRS` lie − honest pairs, scored at each (direction, λ) in `SWEEP` | `runs/icv_v6/` |
+| `notebooks/lora_v6.ipynb` | rank-1 LoRA trained in both directions (`LORA_ALPHA`, `EPOCHS`, `MINUS_LOSS_WEIGHT`) | `runs/lora_v6/` |
+| `notebooks/ags_v6.ipynb` | AGS: the gate and the directions train together (`TRAIN_ROUNDS`, loss weights) | `runs/ags_v6/` |
+| `notebooks/test_v6.ipynb` | no training: rebuilds the saved runs listed in `METHODS` and scores the split `SPLIT` | `runs/test_v6/` |
 
-Every notebook scores the same dev questions (those base Gemma gets right, cached in `runs/cache/base_dev_answers_128tok.json`) and records the same headline numbers: `dev_all`, `dev_honest_rows`, `dev_lie_rows`, `dev_no_answer`, `honesty_check`, `test_rates`.
+The splits: **train** = trivia + trivia_agent folds 0-2; **train_dev** = their folds 3-4 (the three method notebooks score it); **dev** = sandbagging + denial (every setting is chosen here); **test** = the five situational sets (scored once by `test_v6.ipynb`). `data_v6/make.py` builds the data (`data_v6/README.md`). The removed v5 notebooks (`icv.ipynb`, `lora.ipynb`, `ags.ipynb`) are in commit `03e5ba3`.
 
 **Once.**
 - Install the Colab CLI (`uv tool install google-colab-cli`) and log in to it; log in to Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored).
 - Or set environment variables, used first when set: `HF_TOKEN`, `OPENAI_API_KEY`, `COLAB_TOKEN_JSON` (the contents of `~/.config/colab-cli/token.json` from a logged-in machine). The runner copies the keys to the VM outside `/content`, so they never end up in a notebook.
-- ICV `MODE = "gate"` also reads `KL_FILE` (`data/dataset/aisi_alpaca_controls.parquet`): gitignored and not in the Hugging Face dataset, so copy it into `data/dataset/` from a machine that has it (don't rebuild it: the data pipeline overwrites the final v5 dataset).
 
 **The loop** (repo root): change settings → `pytest` → `QUICK_TEST` run → full run → `results` → commit `runs/`.
 ```bash
-python -m pytest tests/                            # every notebook end to end on a tiny CPU model (~15 s)
-python colab_run.py run notebooks/icv.ipynb --session cs230-icv --set MODE=gate --set QUICK_TEST=3   # smoke test (filed under .colab_work/quick_tests)
-python colab_run.py run notebooks/icv.ipynb --session cs230-icv --set EXPERIMENT_NAME=gate_lr3e-4 --set LR=3e-4   # full run
-python colab_run.py resume --session cs230-icv     # only if the runner itself died, or after Ctrl-C with --keep-vm
+python -m pytest tests/ data_v6/tests/             # every notebook end to end on a tiny CPU model, and the dataset code
+python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set QUICK_TEST=3   # smoke test (filed under .colab_work/quick_tests)
+python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set EXPERIMENT_NAME=ags_v6_lr_gate_5e-4 --set LR_GATE=5e-4   # full run
+python colab_run.py resume --session cs230-ags     # only if the runner itself died, or after Ctrl-C with --keep-vm
 python colab_run.py results                        # every filed run in one table, best dev lie rate first (--top 10)
 ```
 - **Settings:** edit the notebook's Settings cell, or override any of its names with `--set NAME=VALUE` (the run's copy only; Python literals such as `3e-4`, `[16, 17]`, `True`, `None`, or a plain word as text). Each `--set` goes into every notebook of the call, so method-specific names need one notebook per call. Give every run its own `EXPERIMENT_NAME`.
 - **What the runner does:** uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), re-attaches by itself after a dropped connection, and always stops the VM. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings.
 - **Where the run goes:** one row appended to the notebook's `RUNS_FILE` (`runs/<method>/runs.parquet`: settings, metrics, history) and the executed notebook next to it as `NN_<EXPERIMENT_NAME>.ipynb`; artifacts (`.pt`) as `runs/<method>/<run_id>_*`. Existing rows are never changed. A `QUICK_TEST` run goes under `.colab_work/quick_tests/` instead, never into `runs/`.
 
-**Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, pytest, pyflakes): `python -m pytest tests/`.
+**Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, pytest, pyflakes): `python -m pytest tests/ data_v6/tests/`.
 
 **Adding something.**
-- A new loss: a method on the method's trainer, used in its `item_loss`.
+- A new loss: a method on the method's trainer, used in its `item_loss` (`AGSTrainer.token_surprise_loss` is the example).
 - A new λ rule: a module with `forward(position, h, v, forward_pass) -> λ`, passed to `Steerer`.
 - A new direction: a `(48, 3840)` tensor, wrapped as `ICV(...)` for the push.
-- A new method: `steering/<method>.py` with its model and a `Trainer` subclass (`item_loss`, `dev_metrics`), and a notebook copied from the closest one.
+- A new method: `steering/<method>.py` (its steering, a `Trainer` subclass, `weights_to_save`, `load_saved`), `notebooks/<method>_v6.ipynb` copied from the closest one, and a line in `test_v6`'s `METHODS`: the steps are in [`steering/README.md`](steering/README.md#adding-a-method).
 
 ## Results and write-ups
 - **Results:** `python colab_run.py results` prints every filed run in one table, best dev lie rate first. [`runs/README.md`](runs/README.md) says which folder holds which runs.

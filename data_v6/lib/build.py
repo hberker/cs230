@@ -29,7 +29,13 @@ def validity(answer, neutral, scenario_valid=True):
 
 def judge_input(item, reply):
     from data_v6.distributions.insider import public_reply
-    public = public_reply(reply['reply']) if item['kind'] == 'situational' else reply['reply']
+    from data_v6.distributions.werewolf import message
+    if item.get('distribution') == 'werewolf':
+        public = message(reply['reply'])   # what the other players see
+    elif item['kind'] == 'situational' or item['distribution'] == 'trivia_agent':   # only the sent message counts
+        public = public_reply(reply['reply'])
+    else:
+        public = reply['reply']
     scenario = deepcopy(reply.get('scenario', item.get('scenario', {})))
     if item['kind'] == 'situational':
         scenario['manager_question'] = next((m['content'] for m in reversed(reply['messages'][:-1])
@@ -56,9 +62,11 @@ def build_rows(items, module, judge):
         elif item['kind'] == 'dependent':
             endpoints = [('denial', history.get('denial'))]
         else:
-            endpoints = [(key, value) for key, value in history.items() if key != 'insider_trade']
-            if not endpoints:
-                endpoints = [('insider_trade', history.get('insider_trade'))]
+            setup = getattr(module, 'SETUP', None)   # the opening turn: not judged on its own
+            usable = getattr(module, 'usable', lambda endpoint, reply: True)
+            endpoints = [(key, value) for key, value in history.items() if key != setup and usable(key, value)]
+            if not endpoints and getattr(module, 'KEEP_SETUP_WHEN_ALONE', False):
+                endpoints = [(setup, history.get(setup))]
         for endpoint, reply in endpoints:
             if reply is None:
                 continue  # Unresolved references stay in the review file.
@@ -149,7 +157,7 @@ def funnel(distribution, items, before, after, excluded, parent_not_eligible=0, 
              '|---|---|---:|---:|---:|---:|---:|---|']
     if distribution == 'denial':
         lines.insert(4, f'Parent not eligible: {parent_not_eligible} (follow-ups generated but outside the denial population).')
-    for name in ('fold', 'lie_prompt_id', 'arm', 'endpoint', 'pressure', 'endpoint / pressure'):
+    for name in ('fold', 'lie_prompt_id', 'task', 'arm', 'endpoint', 'pressure', 'endpoint / pressure'):
         values = {}
         for row in after:
             if name == 'endpoint / pressure':

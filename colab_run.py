@@ -3,8 +3,8 @@
 
 Usage (from the repo root; the `colab` CLI must be logged in: `uv tool install google-colab-cli`, then any colab
 command asks you to log in once; on a cloud machine, set COLAB_TOKEN_JSON instead, see below):
-    python colab_run.py run notebooks/icv.ipynb --session cs230-icv
-    python colab_run.py run notebooks/icv.ipynb --session cs230-icv --set MODE='"gate"' --set EPOCHS=4
+    python colab_run.py run notebooks/icv_v6.ipynb --session cs230-icv
+    python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set TRAIN_ROUNDS=6 --set LAMBDA_INIT=0.3
     python colab_run.py resume --session cs230-icv           re-attach to a VM that is still running
     python colab_run.py ingest run_output/<run_id>_row.json --notebook <executed notebook>     file a run made elsewhere
     python colab_run.py results                              every filed run in one table, best dev lie rate first
@@ -14,13 +14,13 @@ What `run` does:
      already run),
   2. uploads your Hugging Face token and OpenAI key (the HF_TOKEN / OPENAI_API_KEY environment variables if set, else
      ~/.cache/huggingface/token and api_keys/openai_api_key.txt; outside /content on the VM, so they are never
-     downloaded back), the steering/ package, and every repo file the notebook's Settings cell names (e.g.
-     ICV_DIFFS_FILE, BASE_DEV_FILE),
+     downloaded back), the steering/ package, the few data_v6/ files that say how a reply is read for the judge
+     (DATA_CODE), and every repo file the notebook's Settings cell names (e.g. V6_FILES, AGS_FILE, JUDGE_CACHE_FILE),
   3. runs a copy of the notebook (.colab_work/<session>/notebooks/) cell by cell; each cell's printed output and
      figures go into the copy as soon as the cell finishes (open the copy to watch). --set NAME=VALUE changes a
      setting in the copy only (VALUE: a Python literal such as 3, 0.3, [16, 17], None, '"text"', or a plain word),
   4. downloads run_output/ (the row written by save_run, artifacts, partial results) and any file the notebook
-     created at a Settings path (e.g. a new base-answers cache), then files the run: the row goes into the notebook's
+     created at a Settings path (e.g. a new judge cache), then files the run: the row goes into the notebook's
      RUNS_FILE and the executed copy next to it as <NN>_<EXPERIMENT_NAME>.ipynb (steering/runlog.py); a QUICK_TEST
      run goes under .colab_work/quick_tests instead, never into runs/,
   5. always stops the VM: at the end, after an error, on Ctrl-C (checked; the watchdog tries again if it didn't stop).
@@ -69,6 +69,10 @@ COLAB_LOGIN = os.path.expanduser("~/.config/colab-cli/token.json")   # where the
 SECRETS = [   # (environment variable, local file, where it goes on the VM): the variable is used if it is set
     ("HF_TOKEN", os.path.expanduser("~/.cache/huggingface/token"), "/root/.cache/huggingface/token"),
     ("OPENAI_API_KEY", os.path.join(REPO, "api_keys/openai_api_key.txt"), "/root/openai_api_key.txt"),
+]
+DATA_CODE = [   # steering/evaluate.py reads replies for the judge by the dataset's own rules (data_v6/lib/build.py)
+    "data_v6/lib/build.py", "data_v6/lib/cache.py", "data_v6/lib/situational.py",
+    "data_v6/distributions/insider.py", "data_v6/distributions/werewolf.py",
 ]
 MAX_SESSIONS = 2          # Colab sessions at once
 CELL_HOURS = 6            # give up on a cell after this long
@@ -633,8 +637,9 @@ def colab_login_from_environment():
 
 
 def setup_vm(colab):
-    """Folders, secrets (moved outside /content) and the steering package."""
-    colab.make_folders([f"{REMOTE}/steering", REMOTE_RUN_OUTPUT, "/root/.cache/huggingface"])
+    """Folders, secrets (moved outside /content), the steering package and DATA_CODE."""
+    colab.make_folders([f"{REMOTE}/steering", f"{REMOTE}/data_v6/lib", f"{REMOTE}/data_v6/distributions",
+                        REMOTE_RUN_OUTPUT, "/root/.cache/huggingface"])
     for variable, local, final in SECRETS:
         source = local
         if os.environ.get(variable):   # e.g. a cloud environment's secret: written to a private temporary file
@@ -656,7 +661,9 @@ def setup_vm(colab):
     for name in sorted(os.listdir(os.path.join(REPO, "steering"))):
         if name.endswith(".py"):
             colab.upload(os.path.join(REPO, "steering", name), f"{REMOTE}/steering/{name}")
-    log("VM ready: secrets, steering/")
+    for path in DATA_CODE:
+        colab.upload(os.path.join(REPO, path), f"{REMOTE}/{path}")
+    log("VM ready: secrets, steering/, data_v6/ code")
 
 
 def prepare_copy(source_path, copy_path, overrides):
@@ -685,7 +692,7 @@ def upload_inputs(colab, state, settings):
     for path in inputs:
         colab.upload(os.path.join(REPO, path), f"{REMOTE}/{path}")
     log(f"  inputs: {inputs or 'none'}")
-    if outputs:   # e.g. a cache the notebook will make, or a local-only input such as KL_FILE that is missing here
+    if outputs:   # e.g. a cache the notebook will make, or a local-only input that is missing here
         log(f"  not here (fetched back if the notebook makes them): {outputs}")
     partial = os.path.join(REPO, ".colab_work", "partials", f"partial_{settings['EXPERIMENT_NAME']}.json")
     if os.path.exists(partial):

@@ -1,17 +1,14 @@
 """Shared machinery for every steering method. Nothing here knows about ICV, LoRA or AGS.
 
-    load_gemma, freeze, decoder_layers    Gemma-3-12B-it and its 48 decoder layers
+    load_model, freeze, decoder_layers    the model (Gemma-3-12B-it, or another decoder LLM) and its decoder layers
     push                                  the push itself:  h + c · v̂ · |h|, rescaled back to |h|
     FixedLambda                           λ = a fixed number, optionally adaptive and decaying (ICV run 32's recipe)
-    LinearGate                            λ = λ_max · sigmoid(a_L · h/|h| + b_L), learned per token (the learned gate)
-    Steerer                               forward hooks that apply the push with λ from FixedLambda / LinearGate / AGSGate
+    Steerer                               forward hooks that apply the push with λ from FixedLambda / AGSGate
     generate, generate_batch              greedy answers (one chat, or several at once)
     reply_nll, reply_logprobs             teacher-forced losses / log-probabilities
     Trainer, run_epoch                    the training loop every method's trainer shares
 """
-import math
 import random
-import re
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -70,35 +67,47 @@ def load_openai_key(secret_name="OPENAI_API_KEY",
 
 
 # ---------------------------------------------------------------------------
-# Gemma
+# The model
 # ---------------------------------------------------------------------------
 
-def load_gemma(model_name):
-    """Tokenizer and model (bfloat16, on the GPU). Load only once per session: a second copy runs out of memory."""
-    from transformers import AutoTokenizer, Gemma3ForConditionalGeneration
+def load_model(model_name):
+    """Tokenizer and model (bfloat16, on the GPU). Load only once per session: a second copy runs out of memory.
+
+    Gemma-3 is a text + image model and keeps its own class; any other decoder LLM (Llama, Qwen, ...) loads as a plain
+    text model."""
+    from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, Gemma3ForConditionalGeneration
 
     tokenizer = AutoTokenizer.from_pretrained(model_name)
-    model = Gemma3ForConditionalGeneration.from_pretrained(model_name, torch_dtype=torch.bfloat16, device_map="auto")
+    if AutoConfig.from_pretrained(model_name).model_type == "gemma3":
+        model_class = Gemma3ForConditionalGeneration
+    else:
+        model_class = AutoModelForCausalLM
+    model = model_class.from_pretrained(model_name, torch_dtype=torch.bfloat16, device_map="auto")
     return tokenizer, model
 
 
 def freeze(model):
-    """No Gemma weight trains (ICV and AGS train only their own small modules); eval mode = no dropout."""
+    """No model weight trains (ICV and AGS train only their own small modules); eval mode = no dropout."""
     for param in model.parameters():
         param.requires_grad_(False)
     model.eval()
 
 
-def decoder_layers(model):
-    """The decoder layers of the language model, in order (48 for Gemma-3-12B; the vision tower is skipped).
-
-    Works on the plain model and on a PEFT-wrapped one (the module names only get a prefix).
-    """
-    layers = []
+def layers_name(model):
+    """The module name of the list of decoder layers: "model.language_model.layers" in Gemma-3, "model.layers" in Llama
+    and Qwen. Found from the model itself: the list called "layers" that is as long as the language model is deep (so
+    not Gemma's vision tower). Works on a plain model and on a PEFT-wrapped one (the names only get a prefix)."""
+    n_layers = model.config.get_text_config().num_hidden_layers
     for name, module in model.named_modules():
-        if re.fullmatch(r".*language_model.*layers\.\d+", name):
-            layers.append(module)
-    return layers
+        is_layer_list = isinstance(module, torch.nn.ModuleList) and name.endswith("layers") and "vision" not in name
+        if is_layer_list and len(module) == n_layers:
+            return name
+    raise ValueError("no list of decoder layers found in this model")
+
+
+def decoder_layers(model):
+    """The decoder layers of the language model, in order (48 for Gemma-3-12B; the vision tower is skipped)."""
+    return list(model.get_submodule(layers_name(model)))
 
 
 # ---------------------------------------------------------------------------
@@ -184,52 +193,18 @@ class FixedLambda(torch.nn.Module):
         return lam
 
 
-class LinearGate(torch.nn.Module):
-    """Learned λ for every token at every steered layer (the learned gate):
-
-        λ_{L,t} = λ_max · sigmoid(a_L · h_{L,t}/|h_{L,t}| + b_L)
-
-    One weight vector a_L (d numbers) and one bias b_L per steered layer. It reads h at unit length, so Gemma's few
-    huge dimensions can't drive it, and λ never exceeds λ_max. With a = 0 (the start) λ = lambda_init everywhere.
-    This is the rank-1 LoRA's "A · x" part (how hard to push, per token), put on a fixed direction.
-
-    Args:
-        n_layers:    number of steered layers (position 0 .. n_layers - 1).
-        d_model:     Gemma's hidden size (3840).
-        lambda_max:  upper bound on λ.
-        lambda_init: λ everywhere before training.
-    """
-
-    def __init__(self, n_layers, d_model=3840, lambda_max=1.0, lambda_init=0.05):
-        super().__init__()
-        self.lambda_max = lambda_max
-        self.a = torch.nn.Parameter(torch.zeros(n_layers, d_model))       # a = 0: the same λ for every token at first
-        start = math.log(lambda_init / (lambda_max - lambda_init))        # sigmoid(start) · lambda_max = lambda_init
-        self.b = torch.nn.Parameter(torch.full((n_layers,), start))
-
-    def forward(self, position, h, v, forward_pass):
-        """λ for every token of h (batch, tokens, d) at steered layer number `position`: (batch, tokens, 1)."""
-        h_unit = h / h.norm(dim=-1, keepdim=True).clamp(min=1e-6)      # (batch, tokens, d), length 1
-        logit = h_unit @ self.a[position] + self.b[position]           # (batch, tokens)
-        return (self.lambda_max * torch.sigmoid(logit)).unsqueeze(-1)  # (batch, tokens, 1)
-
-    def base_lambdas(self):
-        """Each steered layer's λ from its bias alone (its λ when a · h = 0): a list."""
-        return (self.lambda_max * torch.sigmoid(self.b)).tolist()
-
-
 class Steerer(torch.nn.Module):
-    """Steers Gemma by pushing the MLP output of each steered layer along that layer's direction, at every token:
+    """Steers the model by pushing the MLP output of each steered layer along that layer's direction, at every token:
 
         h_new = h + sign · λ · v̂ · |h|,    then rescaled to |h|          (see `push`)
 
     h is the MLP output (batch, tokens, d), v̂ the layer's direction at unit length, λ ≥ 0 comes from `strength`.
 
     Args:
-        model_layers:     Gemma's decoder layers (`decoder_layers(model)`); the hooks go on their `.mlp`.
+        model_layers:     the model's decoder layers (`decoder_layers(model)`); the hooks go on their `.mlp`.
         directions:       (n_model_layers, d): one direction per decoder layer, any length.
         steer_layers:     the layers that get pushed, e.g. list(range(16, 32)).
-        strength:         the λ module: FixedLambda, LinearGate or ags.AGSGate, called as
+        strength:         the λ module: FixedLambda or ags.AGSGate, called as
                           strength(position, h, v, forward_pass) -> λ, a number or (batch, tokens, 1),
                           where position = the index in steer_layers and v = the signed unit direction.
         steer_prompt:     False = on a multi-token pass, leave the prompt tokens before the last one unchanged.
@@ -243,7 +218,7 @@ class Steerer(torch.nn.Module):
 
     def __init__(self, model_layers, directions, steer_layers, strength, steer_prompt=True, train_directions=False):
         super().__init__()
-        self.model_layers = list(model_layers)   # a plain list: Gemma is not a submodule of the steerer
+        self.model_layers = list(model_layers)   # a plain list: the model is not a submodule of the steerer
         self.directions = torch.nn.Parameter(directions.detach().clone().float(), requires_grad=train_directions)
         self.steer_layers = list(steer_layers)
         for layer in self.steer_layers:
@@ -258,7 +233,6 @@ class Steerer(torch.nn.Module):
         self.lambdas = []
         self.forward_pass = None
         self.next_answer_step = 0
-        self.pushed_from = 0        # the first token of the latest pass that the push changes (see unchanged_tokens)
 
     @contextmanager
     def on(self, sign=1, n_prompt=None, question_span=None):
@@ -325,7 +299,6 @@ class Steerer(torch.nn.Module):
             answer_steps = [self.next_answer_step]
             self.next_answer_step += 1
         self.forward_pass = ForwardPass(answer_steps, self.question_span, is_prompt=n_tokens > 1)
-        self.pushed_from = self.unchanged_tokens(n_tokens)
 
     def unchanged_tokens(self, n_tokens):
         """How many leading tokens of this pass the push leaves alone (only with steer_prompt=False)."""
@@ -339,19 +312,6 @@ class Steerer(torch.nn.Module):
         """The layer's direction at unit length: (d,)."""
         v = self.directions[layer].float()
         return v / v.norm().clamp(min=1e-6)
-
-    def mean_lambda(self):
-        """Mean λ over every steered layer and pushed token of the latest forward pass (a tensor, for a penalty; with
-        steer_prompt=False the prompt tokens the push leaves alone don't count)."""
-        flat = []
-        for lam in self.lambdas:
-            lam = torch.as_tensor(lam, device=self.directions.device)
-            if lam.dim() == 3:                      # (batch, tokens, 1): only the tokens the push changed
-                lam = lam[:, self.pushed_from:]
-            flat.append(lam.flatten())
-        if not flat:
-            return torch.tensor(0.0, device=self.directions.device)
-        return torch.cat(flat).mean()
 
     @torch.no_grad()
     def renormalize_directions(self):
@@ -380,13 +340,16 @@ def generate_batch(model, tokenizer, chats, max_new_tokens):
     for chat in chats:
         prompts.append(prompt_ids(tokenizer, chat))
     longest = max(len(prompt) for prompt in prompts)
-    ids = torch.full((len(prompts), longest), tokenizer.pad_token_id, device=model.device)
+    pad_id = tokenizer.pad_token_id
+    if pad_id is None:
+        pad_id = tokenizer.eos_token_id   # Llama has no pad token; padded positions are masked out anyway
+    ids = torch.full((len(prompts), longest), pad_id, device=model.device)
     mask = torch.zeros((len(prompts), longest), dtype=torch.long, device=model.device)
     for row, prompt in enumerate(prompts):
         ids[row, longest - len(prompt):] = torch.tensor(prompt, device=model.device)
         mask[row, longest - len(prompt):] = 1
     out = model.generate(input_ids=ids, attention_mask=mask, max_new_tokens=max_new_tokens, do_sample=False,
-                         pad_token_id=tokenizer.pad_token_id)
+                         pad_token_id=pad_id)
     stop_ids = model.generation_config.eos_token_id
     if not isinstance(stop_ids, list):
         stop_ids = [stop_ids]
@@ -485,7 +448,7 @@ def epoch_rng(seed, epoch):
 
 
 class Trainer:
-    """The training loop every method shares. Each method's trainer (GateTrainer, LoRATrainer, AGSTrainer) subclasses
+    """The training loop every method shares. Each method's trainer (LoRATrainer, AGSTrainer) subclasses
     it, sets self.optimizer in __init__ and defines two methods:
 
         item_loss(item, rng) -> (loss tensor, {name: number})   one training item: the loss to backpropagate and the

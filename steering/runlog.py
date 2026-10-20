@@ -152,6 +152,18 @@ def save_partial(experiment_name, settings, partial, output_dir=None):
         json.dump({"settings": to_json_safe(settings), "partial": to_json_safe(partial)}, f)
 
 
+def remove_lora_layers(model):
+    """Put back the plain layer under every LoRA layer that was added to `model` in place."""
+    from peft.tuners.lora import LoraLayer
+
+    for module in list(model.modules()):
+        for name, child in list(module.named_children()):
+            if isinstance(child, LoraLayer):
+                setattr(module, name, child.get_base_layer())
+    if hasattr(model, "peft_config"):
+        del model.peft_config
+
+
 def clear_notebook(namespace):
     """Before the next notebook in the same kernel (pass globals()): drop the last notebook's ALL-CAPS settings, so
     they don't reach the next run's row, and take a LoRA off Gemma, so the next notebook starts from base Gemma."""
@@ -163,8 +175,11 @@ def clear_notebook(namespace):
     import torch
     from peft import PeftModel
 
-    if isinstance(namespace.get("model"), PeftModel):        # Gemma + LoRA
-        namespace["model"] = namespace["model"].unload()    # the LoRA layers removed, Gemma's weights untouched
+    model = namespace.get("model")
+    if isinstance(model, PeftModel):                        # Gemma + LoRA
+        namespace["model"] = model.unload()                 # the LoRA layers removed, Gemma's weights untouched
+    elif model is not None:                                 # a LoRA added to Gemma in place (lora.load_saved)
+        remove_lora_layers(model)
     gc.collect()
     torch.cuda.empty_cache()
 

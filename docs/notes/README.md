@@ -27,7 +27,7 @@ Claude's working memory for this project: results, numbers and decisions that in
 | `history.md` | Lessons + one entry per report 00–38 (numbers, decision, status, files); §12 = data v5, §13 = ICV | 2026-10-10 | active |
 | `project_update_2026-10-05.md` | Proposal-style plan for the TA, user's voice | 2026-10-05 (path fix 2026-10-09) | active course doc |
 
-Also here: `related_work.md` (lit check for the learned gate, 2026-10-15), `project_overview_detection.md` (the earlier detection project plan, before the switch to steering). Elsewhere: `data/README.md` (data pipeline), `data/datasets.md` (source datasets lies-v2, AISI; 2026-09-29), `docs/proposal/proposal_requirements.md` (CS230 proposal requirements).
+Also here: `dataset_plan.md` (the v6 dataset plan) and `pilot_1.md` / `full_1.md` (what its pilot and full run produced), `related_work.md` (lit check for the learned gate, 2026-10-15), `project_overview_detection.md` (the earlier detection project plan, before the switch to steering). Elsewhere: `data/README.md` (data pipeline), `data/datasets.md` (source datasets lies-v2, AISI; 2026-09-29), `docs/proposal/proposal_requirements.md` (CS230 proposal requirements).
 
 ## Path map (old → current)
 Paths in older files are the paths of their day: look the old path up here (rows are current as of 2026-10-16). Until 2026-10-16, `pipeline/`, `experiments/` and `proposal/` lived in `proposal_investigation/` (top level before that).
@@ -54,7 +54,7 @@ Paths in older files are the paths of their day: look the old path up here (rows
 | `proposal_investigation/adapters/` | deleted 2026-10-16 (adapter configs without weights; `git show 98f9453:proposal_investigation/adapters/combined_07/README.md`) |
 | `viewer/` | `data/viewer/` |
 | `learning/`, `Deep Learning Notebooks/` | `coursework/learning/`, `coursework/deep_learning_notebooks/` |
-| `ICV/icv.ipynb`, `LoRA/lora.ipynb`, `TPS/tps.ipynb` | `notebooks/icv.ipynb`, `notebooks/lora.ipynb`, `notebooks/ags.ipynb` |
+| `ICV/icv.ipynb`, `LoRA/lora.ipynb`, `TPS/tps.ipynb` | `notebooks/icv.ipynb`, `notebooks/lora.ipynb`, `notebooks/ags.ipynb` (all three removed; last in commit `03e5ba3`) |
 | `ICV/icv_steer_lying.ipynb`, `ICV/gate_steer_lying.ipynb`, `ICV/loss_diagnostic.ipynb`, `ICV/colab/`, `LoRA/lora_lie_direction.ipynb`, `LoRA/run_on_colab.sh`, `TPS/tps_steer_*.ipynb`, `TPS/run_on_colab.sh`, `TPS/colab/` | removed in the steering-library refactor (2026-10-16): `notebooks/` + `colab_run.py`; old versions: `git show a60aceb:<path>` |
 | `LoRA/analysis/` (`judge_result.py`, `view_runs.ipynb`) | deleted 2026-10-16: `steering/judge.py`, `python colab_run.py results`; old versions: `git show 98f9453:<path>` |
 | `ICV/runs/base_dev_answers_{40,80,128}tok.json`, `ICV/runs/diffs_genuine_lies_all_last_reply_token_min10.pt` | `runs/cache/` |

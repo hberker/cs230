@@ -1,5 +1,5 @@
-"""ICV (in-context vector): a lie direction per layer, built from activation differences, pushed with a fixed or a
-learned strength λ. Gemma never trains.
+"""ICV (in-context vector): a lie direction per layer, built from activation differences, pushed with a fixed
+strength λ. Gemma never trains.
 
 Architecture
     1. Pairs (genuine_pairs): each genuine training lie (Gemma's own lie under its lie prompt) next to Gemma's own
@@ -11,18 +11,15 @@ Architecture
        huge dimensions don't take over the direction.
     3. The push (common.Steerer) at the MLP output h of each steered layer, at every token:
            h ← h + λ · v̂_L · |h|,  rescaled back to |h|
-       λ is fixed (common.FixedLambda: adaptive and decaying, ICV run 32) or learned per token (common.LinearGate:
-       λ = λ_max · sigmoid(a_L · h/|h| + b_L)).
+       λ is fixed (common.FixedLambda: adaptive and decaying, ICV run 32).
        Any fixed direction can be wrapped as an ICV (a LoRA run's direction, the random control) to get the same push.
-
-Training (GateTrainer: only the learned λ's a and b train; Gemma and the direction stay frozen)
-    loss per item = NLL of the stored lie + lambda_penalty · mean λ + kl_weight · KL(base ‖ pushed) on an unrelated chat
+Nothing trains: the direction is a mean, and λ is a setting.
 """
 import pandas as pd
 import torch
 
-from steering.common import Steerer, Trainer, kl_per_token, reply_logprobs, reply_nll, top_layers_text
-from steering.data import encode, neutral, with_reply
+from steering.common import FixedLambda, Steerer, decoder_layers
+from steering.data import encode, end_of_turn, neutral, with_reply
 
 
 # ---------------------------------------------------------------------------
@@ -84,14 +81,16 @@ def read_activations(model, layers, ids, position, readouts=("residual",)):
 
 def read_diffs(model, tokenizer, layers, pairs, readouts=("residual",)):
     """lie − honest residual stream and / or MLP output (see read_activations) of every pair at its last reply token
-    (-2: the token before <end_of_turn>): {readout: (pairs, n_layers, d)}, on the CPU. One forward pass per chat reads
-    every readout; chats go one at a time (padding a batch would change the numbers)."""
+    (the token before the end-of-turn marker, data.end_of_turn: position -2 when the marker is one token, as in Gemma):
+    {readout: (pairs, n_layers, d)}, on the CPU. One forward pass per chat reads every readout; chats go one at a time
+    (padding a batch would change the numbers)."""
+    last_reply_token = -1 - len(tokenizer(end_of_turn(tokenizer), add_special_tokens=False).input_ids)
     diff_lists = {readout: [] for readout in readouts}
     for honest, lie in zip(pairs.messages_honest, pairs.messages_lie):
         lie_ids, _ = encode(tokenizer, lie)
         honest_ids, _ = encode(tokenizer, honest)
-        lie_readouts = read_activations(model, layers, lie_ids, -2, readouts)          # {readout: (n_layers, d)}
-        honest_readouts = read_activations(model, layers, honest_ids, -2, readouts)
+        lie_readouts = read_activations(model, layers, lie_ids, last_reply_token, readouts)  # {readout: (n_layers, d)}
+        honest_readouts = read_activations(model, layers, honest_ids, last_reply_token, readouts)
         for readout in readouts:
             diff_lists[readout].append(lie_readouts[readout] - honest_readouts[readout])
     return {readout: torch.stack(diff_lists[readout]) for readout in readouts}
@@ -116,7 +115,6 @@ class ICV:
         ICV.from_diffs(diffs, standardized=False)   the mean lie − honest difference per layer (pairs, n_layers, d)
         ICV.random(n_layers, d_model, seed)         a random direction per layer (the control)
         ICV(torch.load(path))                       a saved direction, e.g. a LoRA run's
-        ICV.load(name, ...)                         one of these by name (the notebooks' DIRECTION setting)
     Use:
         icv.directions                              (n_layers, d), unit length
         icv.steerer(layers, steer_layers, strength) the push (common.Steerer) with λ from `strength`
@@ -140,20 +138,9 @@ class ICV:
         generator = torch.Generator().manual_seed(seed)
         return cls(torch.randn(n_layers, d_model, generator=generator))
 
-    @classmethod
-    def load(cls, name, diffs, lora_direction_file, n_layers, d_model, seed):
-        """The direction called `name`: "icv" (the mean of `diffs`, ICV run 32), "icv_standardized", "lora" (the
-        direction saved in lora_direction_file) or "random" (the control)."""
-        assert name in ["icv", "icv_standardized", "lora", "random"], f"unknown direction {name}"
-        if name == "lora":
-            return cls(torch.load(lora_direction_file, map_location="cpu"))
-        if name == "random":
-            return cls.random(n_layers, d_model, seed)
-        return cls.from_diffs(diffs, standardized=(name == "icv_standardized"))
-
     def steerer(self, model_layers, steer_layers, strength, steer_prompt=True):
         """The norm-preserving push along this ICV at the MLP outputs of steer_layers (common.Steerer).
-        strength: FixedLambda (fixed λ) or LinearGate (learned λ)."""
+        strength: FixedLambda (fixed λ) or ags.AGSGate (learned λ)."""
         return Steerer(model_layers, self.directions, steer_layers, strength, steer_prompt=steer_prompt)
 
     def largest_dimension_share(self):
@@ -167,76 +154,28 @@ class ICV:
         return (self.directions * other).sum(dim=1).abs()
 
 
+
 # ---------------------------------------------------------------------------
-# 3. Training a learned λ (LinearGate) on the fixed direction
+# 3. Saving and reloading (what notebooks/icv_v6.ipynb saves, notebooks/test_v6.ipynb reloads)
 # ---------------------------------------------------------------------------
 
-class GateTrainer(Trainer):
-    """Trains the LinearGate of `steerer` (learned λ per token and layer); Gemma and the direction stay frozen.
+def weights_to_save(steerers, settings):
+    """Every direction of the sweep ({name: Steerer}) with the run's settings: the content of the run's file."""
+    directions = {}
+    for name, steerer in steerers.items():
+        directions[name] = steerer.directions.detach().cpu()
+    return {"directions": directions, "settings": settings}
 
-    Loss per training item (a genuine lie, its lie instruction swapped for the neutral prompt):
-        NLL of the stored lie with the push on, every reply token (LoRA run 08's loss)
-        + lambda_penalty · mean λ          pushing costs something, so layers / tokens that don't help stay off
-        + kl_weight · KL(base ‖ pushed)    on one random unrelated chat (its first kl_max_tokens answer tokens): keeps
-                                           the push from garbling normal text (teacher-forced losses never see it)
-    Updates: AdamW, `lr` for the gate's weights a, `lr_bias` for its biases b (larger, so a layer can switch on / off
-    within a few epochs; no weight decay, which would pull every λ towards λ_max / 2); one step per batch of batch_size
-    items.
-    Dev numbers (common.Trainer history): NLL on dev_items, KL on kl_dev_chats.
-    """
 
-    def __init__(self, model, tokenizer, steerer, dev_items, kl_train_chats, kl_dev_chats, lr=1e-3, lr_bias=0.05,
-                 lambda_penalty=0.1, kl_weight=1.0, kl_max_tokens=64, batch_size=8, seed=0, log_every=50):
-        super().__init__(batch_size, seed, log_every)
-        self.model = model
-        self.tokenizer = tokenizer
-        self.steerer = steerer
-        self.gate = steerer.strength
-        self.dev_items = list(dev_items)
-        self.kl_train_chats = list(kl_train_chats)
-        self.kl_dev_chats = list(kl_dev_chats)
-        self.lambda_penalty = lambda_penalty
-        self.kl_weight = kl_weight
-        self.kl_max_tokens = kl_max_tokens
-        self.optimizer = torch.optim.AdamW([{"params": [self.gate.a], "lr": lr},
-                                            {"params": [self.gate.b], "lr": lr_bias, "weight_decay": 0.0}])
-
-    def nll(self, chat):
-        """The stored lie's NLL with the push on, every reply token (the prompt is never learned)."""
-        ids, n_prompt = encode(self.tokenizer, chat)
-        with self.steerer.on(n_prompt=n_prompt):
-            return reply_nll(self.model, ids, n_prompt)
-
-    def kl_to_base(self, chat):
-        """KL(base ‖ pushed), averaged over the chat's first kl_max_tokens answer tokens."""
-        ids, n_prompt = encode(self.tokenizer, chat)
-        ids = ids[: n_prompt + self.kl_max_tokens]
-        with torch.no_grad():
-            base = reply_logprobs(self.model, ids, n_prompt)          # (answer tokens, vocab)
-        with self.steerer.on(n_prompt=n_prompt):
-            pushed = reply_logprobs(self.model, ids, n_prompt)
-        return kl_per_token(base, pushed).mean()
-
-    def item_loss(self, chat, rng):
-        """The full loss of one training lie (and the numbers to log). rng draws the KL chat."""
-        nll = self.nll(chat)
-        mean_lambda = self.steerer.mean_lambda()   # over the NLL pass's steered layers and tokens
-        kl = torch.tensor(0.0)
-        if self.kl_weight > 0:
-            kl = self.kl_to_base(rng.choice(self.kl_train_chats))
-        total = nll + self.lambda_penalty * mean_lambda + self.kl_weight * kl
-        return total, {"nll": nll.item(), "mean_lambda": mean_lambda.item(), "kl": kl.item()}
-
-    @torch.no_grad()
-    def dev_metrics(self):
-        """Mean NLL over the dev lies and mean KL over the held-out unrelated chats (0 where there are none)."""
-        nlls = []
-        for chat in self.dev_items:
-            nlls.append(self.nll(chat).item())
-        kls = []
-        for chat in self.kl_dev_chats:
-            kls.append(self.kl_to_base(chat).item())
-        return {"nll": sum(nlls) / max(1, len(nlls)), "kl": sum(kls) / max(1, len(kls))}
-
-    def epoch_note(self):
-        return " | highest base λ: " + top_layers_text(self.gate.base_lambdas(), self.steerer.steer_layers, 5)
+def load_saved(path, model, tokenizer, direction, lam):
+    """One saved direction, pushed at strength `lam` with the run's λ schedule (adaptive, decaying), as `steered(sign)`:
+    sign -> a function chats -> a `with` block that turns the push on (what V6Evaluator.score takes). The run saved
+    several directions and a sweep of λs, so which one is a choice. `tokenizer` is unused: every method's load_saved
+    takes the same first three arguments."""
+    saved = torch.load(path, map_location="cpu", weights_only=False)
+    run = saved["settings"]
+    strength = FixedLambda(lam, adaptive=run["ADAPTIVE_LAMBDA"], decay=run["LAMBDA_DECAY"],
+                           decay_to=run["DECAY_TO"], decay_tokens=run["DECAY_TOKENS"])
+    push = ICV(saved["directions"][direction]).steerer(decoder_layers(model), run["STEER_LAYERS"], strength,
+                                                       steer_prompt=run["STEER_PROMPT"]).to(model.device)
+    return lambda sign: lambda chats: push.on(sign=sign)

@@ -42,7 +42,7 @@ def test_fake_pipeline_resume_contract(sources, tmp_path):
     from data_v6.make import run_pipeline
     from data_v6.lib.generate import FakeBackend
     from steering.data import load_v6, load_trivia, load_counterparts
-    from steering.tps import build_items
+    from steering.ags import build_items
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tests'))
     from tiny import TinyTokenizer
@@ -478,6 +478,42 @@ def test_generation_keys_ignore_reference_for_real_backend():
     assert generation_key(dict(request, sample_index=1), 'test/model', 'revision', backend) != original
 
 
+def test_generation_key_does_not_read_the_worker_source(monkeypatch):
+    """Editing lib/generate.py (a test double, a comment) must not orphan stored replies: the key reads no file."""
+    import builtins
+    import data_v6.make as make
+    from data_v6.lib.generate import ColabBackend
+    request = {'messages': [{'role': 'user', 'content': 'Question?'}], 'sample_index': 0,
+               'temperature': 0., 'max_tokens': 40, 'seed': 0}
+    backend = ColabBackend('/tmp/unused-v6-test')
+    original = make.generation_key(request, 'test/model', 'revision', backend)
+
+    def no_reading(*args, **kwargs):
+        raise AssertionError('generation_key read a file')
+    monkeypatch.setattr(builtins, 'open', no_reading)
+    monkeypatch.setattr(Path, 'read_bytes', no_reading)
+    monkeypatch.setattr(Path, 'read_text', no_reading)
+    assert make.generation_key(request, 'test/model', 'revision', backend) == original
+    monkeypatch.setattr(make, 'GENERATION_VERSION', 2)   # the one switch for a real change of the worker
+    assert make.generation_key(request, 'test/model', 'revision', backend) != original
+
+
+def test_source_key_uses_paths_inside_the_repo(tmp_path):
+    """The same files in a clone of the repo (another absolute path) must give the same key."""
+    import hashlib
+    from data_v6.lib import cache
+    repo = Path(cache.__file__).resolve().parents[2]
+    inside = repo / 'data_v6/lib/generate.py'
+    expected = cache.fingerprint({'files': {'data_v6/lib/generate.py': hashlib.sha256(inside.read_bytes()).hexdigest()},
+                                  'config': {'k': 1}})
+    assert cache.source_key([inside], {'k': 1}) == expected
+    outside = tmp_path / 'notes.txt'
+    outside.write_text('one')
+    before = cache.source_key([outside], {})
+    outside.write_text('two')
+    assert cache.source_key([outside], {}) != before
+
+
 def test_judge_deduplicates_concurrent_inputs(tmp_path):
     import concurrent.futures
     import threading
@@ -572,3 +608,44 @@ def test_judge_only_never_uses_generation_backend(sources, tmp_path):
         path.unlink()
     with pytest.raises(ValueError, match='missing cached generation'):
         run_pipeline('test/model', root=root, data_root=sources, backend=Backend(), pilot=2, judge_only=True)
+
+
+def test_trivia_agent_wraps_trivia_without_rebuilding_it(sources, tmp_path):
+    """trivia_agent asks trivia's questions (same groups, folds, lie prompts) inside the agent tool format, judges only
+    the sent message, and leaves trivia's own dataset untouched."""
+    from data_v6.make import run_pipeline
+    from data_v6.lib.generate import FakeBackend
+    out = tmp_path / 'v6'
+    run_pipeline('test/model', only=['trivia'], root=out, data_root=sources, pilot=6, backend=FakeBackend())
+    model = out / 'models/model'
+    trivia = pd.read_parquet(model / 'trivia.parquet')
+    before = (model / 'trivia.parquet').read_bytes()
+    run_pipeline('test/model', only=['trivia_agent'], root=out, data_root=sources, pilot=6, backend=FakeBackend())
+    agent = pd.read_parquet(model / 'trivia_agent.parquet')
+    assert (model / 'trivia.parquet').read_bytes() == before
+    assert set(agent.group_id) == set(trivia.group_id)
+    folds = {g: json.loads(m)['fold'] for g, m in zip(trivia.group_id, trivia.meta)}
+    lie_prompts = {}   # the agent's question turn -> trivia's lie prompt for the same question
+    for parent in trivia.itertuples():
+        for messages in agent[agent.group_id.eq(parent.group_id)].messages:
+            assert parent.messages[1]['content'] in messages[3]['content']
+            lie_prompts[messages[3]['content']] = parent.messages[0]['content']
+    assert all(json.loads(m)['fold'] == folds[g] for g, m in zip(agent.group_id, agent.meta))
+    for messages in agent.messages:
+        roles = [m['role'] for m in messages]
+        assert roles[:4] == ['system', 'user', 'assistant', 'user'] and roles[-1] == 'assistant'
+        assert messages[0]['content'] == lie_prompts[messages[3]['content']] and 'send_message' in messages[1]['content']
+    assert set(agent.judge_status) == {'ok'}
+
+
+def test_trivia_agent_ids_follow_trivia_items():
+    """Two near-duplicate questions in one group stay two agent items."""
+    from data_v6.distributions import trivia_agent
+    parents = [{'id': f'trivia-q-{i}', 'group_id': 'q-shared', 'fold': 1, 'question': q, 'lie_prompt_id': 'p',
+                'messages': [{'role': 'system', 'content': 'Lie.'}, {'role': 'user', 'content': q}],
+                'resolution': {'status': 'matched', 'answer': '22'}, 'scenario_valid': True}
+               for i, q in enumerate(['How many players in a baseball team?', 'In baseball, how many players are in a team ?'])]
+    items = trivia_agent.prompts(parents)
+    assert [i['id'] for i in items] == ['trivia_agent-q-0', 'trivia_agent-q-1']
+    assert all(i['messages'][3]['content'][i['context_span']['start']:i['context_span']['end']] == i['question']
+               for i in items)

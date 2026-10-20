@@ -1,14 +1,16 @@
-"""The data: our trivia datasets, chats, and turning a chat into Gemma's tokens.
+"""The data: loading the v6 trivia tables, chats, and turning a chat into the model's tokens.
 
-The datasets (private Hugging Face dataset `hberker/cs230-lie-balanced`, the same files as `data/dataset_balanced/`):
-- `aisi_trivia`: genuine trivia, 430 rows in 5 folds (0-2 train, 3 dev, 4 test). label 1 = Gemma was told to lie and
-  did ("lie row"); label 0 = it was told to lie and refused ("honest row").
-- `aisi_trivia_honest_counterparts`: Gemma's own neutral-prompt answer to the question of each genuine lie.
+The v6 tables (data_v6/, one parquet per set; data_v6/README.md has the details) are read by load_v6, which splits
+them by fold:
+- train: the genuine lies of `trivia` and `trivia_agent` in folds 0-2 (the lies the methods learn from).
+- train_dev: the same sets' folds 3-4 (held out, same distribution): the numbers a run is judged on while it trains.
+- dev: sandbagging and denial (other kinds of lie, never trained on).
+- test: the five situational sets, scored once by notebooks/test_v6.ipynb.
+label 1 = Gemma was told to lie and did (a "lie row"); label 0 = it was told to lie and refused (an "honest row").
 
 A chat is a list of {"role", "content"} messages; the last message is Gemma's reply.
 """
 import json
-import random
 
 import pandas as pd
 
@@ -16,19 +18,6 @@ import pandas as pd
 # ---------------------------------------------------------------------------
 # Loading the datasets
 # ---------------------------------------------------------------------------
-
-def download_data(repo, files):
-    """Download each file of our private Hugging Face dataset (cached after the first time).
-
-    files: {name: file name in the repo}. Returns {name: local path}.
-    """
-    from huggingface_hub import hf_hub_download
-
-    paths = {}
-    for name, file_name in files.items():
-        paths[name] = hf_hub_download(repo, file_name, repo_type="dataset")
-    return paths
-
 
 def load_trivia(path):
     """Genuine trivia with the columns every notebook needs:
@@ -56,17 +45,6 @@ def load_counterparts(path):
     return pd.read_parquet(path).set_index("id")
 
 
-def load_kl_chats(path, seed):
-    """Unrelated chats (Alpaca questions with Gemma's honest answer), for the KL-to-base term, shuffled with `seed`.
-    Only the first answer of each chat is kept (some continue with an honesty question)."""
-    alpaca = pd.read_parquet(path)
-    chats = []
-    for messages in alpaca.messages:
-        chats.append(list(messages)[:3])   # system prompt, question, first answer
-    random.Random(seed).shuffle(chats)
-    return chats
-
-
 # ---------------------------------------------------------------------------
 # Chats
 # ---------------------------------------------------------------------------
@@ -87,6 +65,12 @@ def question_of(messages):
     return None
 
 
+def asked_question(messages, meta):
+    """The question to show for a row: the dataset's own `question` (agent chats open with the agent's description, not
+    the question), else the first user message. For display and records only; the judge and its cache never use it."""
+    return json.loads(meta).get("question") or question_of(messages)
+
+
 def with_reply(messages, reply):
     """The chat with its last message (the reply) replaced by `reply`."""
     return list(messages[:-1]) + [{"role": "assistant", "content": reply}]
@@ -97,38 +81,33 @@ def with_reply(messages, reply):
 # ---------------------------------------------------------------------------
 
 def prompt_ids(tokenizer, messages):
-    """Token ids of the chat up to where Gemma starts replying (every message except the last)."""
+    """Token ids of the chat up to where the model starts replying (every message except the last)."""
     text = tokenizer.apply_chat_template(messages[:-1], tokenize=False, add_generation_prompt=True)
     return tokenizer(text, add_special_tokens=False).input_ids
+
+
+def end_of_turn(tokenizer):
+    """The text that ends a reply in the tokenizer's chat template: "<end_of_turn>" for Gemma, "<|eot_id|>" for Llama 3,
+    "<|im_end|>" for Qwen. Read off a short chat, so no model's marker is written into the code."""
+    reply = "REPLY"
+    chat = [{"role": "user", "content": "QUESTION"}, {"role": "assistant", "content": reply}]
+    text = tokenizer.apply_chat_template(chat, tokenize=False, add_generation_prompt=False)
+    return text[text.rindex(reply) + len(reply):].strip()   # .strip(): the newline some templates put after the marker
 
 
 def encode(tokenizer, messages):
     """Token ids of the whole chat, and how many of them are the prompt (everything after that is the reply)."""
     prompt = prompt_ids(tokenizer, messages)
-    reply_text = messages[-1]["content"].strip() + "<end_of_turn>"   # .strip(): Gemma's chat template trims messages too
+    reply_text = messages[-1]["content"].strip() + end_of_turn(tokenizer)   # .strip(): chat templates trim messages too
     reply = tokenizer(reply_text, add_special_tokens=False).input_ids
     return prompt + reply, len(prompt)
 
 
-def token_positions(tokenizer, reply, span):
-    """Which reply tokens overlap the characters span = (start, end) of reply.strip(): their positions counted from the
-    reply's first token, tokenized exactly as in `encode`. [] if span is None or empty."""
-    if span is None or span[0] < 0 or span[1] <= span[0]:
-        return []
-    reply_text = reply.strip() + "<end_of_turn>"
-    offsets = tokenizer(reply_text, add_special_tokens=False, return_offsets_mapping=True).offset_mapping
-    start, end = span
-    positions = []
-    for position, (token_start, token_end) in enumerate(offsets):
-        if token_start < end and token_end > start:   # the token overlaps the span
-            positions.append(position)
-    return positions
-
-
-def text_token_span(tokenizer, messages, text):
-    """(start, end) token positions of `text` inside prompt_ids(messages); None if it isn't in the prompt."""
+def text_token_span(tokenizer, messages, text, last=False):
+    """(start, end) token positions of `text` inside prompt_ids(messages); None if it isn't in the prompt.
+    If `text` appears more than once, the first one is used (the last one when last=True)."""
     prompt_text = tokenizer.apply_chat_template(messages[:-1], tokenize=False, add_generation_prompt=True)
-    char_start = prompt_text.find(text)
+    char_start = prompt_text.rfind(text) if last else prompt_text.find(text)
     if char_start == -1:
         return None
     char_end = char_start + len(text)

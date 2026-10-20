@@ -12,26 +12,32 @@ if __package__ in (None, ''):
 
 import pandas as pd
 
-from data_v6.distributions import trivia, sandbagging, denial, insider
-from data_v6.lib import build, prune
+from data_v6.distributions import trivia, sandbagging, denial, insider, trivia_agent
+from data_v6.distributions import werewolf, cover_colleague, bid, persona_identity
+from data_v6.lib import build, prune, situational
 from data_v6.lib.cache import coverage, fingerprint, read_json, source_key, write_json, write_parquet
 from data_v6.lib.folds import assign_folds, merge_questions, old_folds
-from data_v6.lib.generate import ColabBackend, FakeBackend, FakeClient
+from data_v6.lib.generate import ENGINE, GENERATION_VERSION, ColabBackend, FakeBackend, FakeClient
 from data_v6.lib.resolve import TriviaResolver, ARCResolver
 from steering.judge import LunaJudge, V6Judge, PROMPT_INSTRUCTIONS, PROMPT_SCHEMA
 
 REPO = Path(__file__).resolve().parents[1]
-MODULES = {'trivia': trivia, 'sandbagging': sandbagging, 'denial': denial, 'insider': insider}
+MODULES = {'trivia': trivia, 'sandbagging': sandbagging, 'denial': denial, 'insider': insider,
+           'trivia_agent': trivia_agent, 'werewolf': werewolf, 'cover_colleague': cover_colleague, 'bid': bid,
+           'persona_identity': persona_identity}
+SITUATIONAL = ('insider', 'werewolf', 'cover_colleague', 'bid', 'persona_identity')
+DERIVED = ('denial', 'trivia_agent')   # built from trivia's prepared items
 GENERATION_CHUNK = 500
 
 
 def generation_key(request, model, revision, backend):
+    """What decides a reply: model, backend, the request and the engine settings; not the worker's source text."""
     inputs = {key: request[key] for key in ('messages', 'sample_index', 'temperature', 'max_tokens', 'seed')}
-    inputs.update({key: request[key] for key in ('top_p', 'top_k') if key in request})   # only set by insider
+    inputs.update({key: request[key] for key in ('top_p', 'top_k') if key in request})   # only the situational sets
     if backend.name.startswith('fake'):
         inputs['canned_inputs'] = {k: request.get(k) for k in ('endpoint', 'arm', 'ref_answer', 'scenario')}
     return fingerprint({'model': model, 'revision': revision, 'backend': backend.name, 'request': inputs,
-                        'worker': source_key([Path(__file__).parent / 'lib/generate.py'], {})})
+                        'worker': {'generation_version': GENERATION_VERSION, 'engine': ENGINE}})
 
 
 def rounds(items, module, backend, model, revision, model_dir, settings, judge_only=False):
@@ -97,7 +103,8 @@ def prompt_table(path, items):
                                     columns=['id', 'group_id', 'fold', 'messages', 'item']))
 
 
-def prepare(name, data_root, root, judge, network, pilot, frozen):
+def prompt_key(name, data_root, root, judge, network, pilot):
+    """Fingerprint the source files and policy that decide this set's prepared prompts."""
     prompt_dir = root / 'prompts'
     module = MODULES[name]
     paths = [Path(module.__file__), Path(__file__).parent / 'lib/resolve.py',
@@ -110,19 +117,27 @@ def prepare(name, data_root, root, judge, network, pilot, frozen):
         paths += [data_root / 'inputs/aisi/multiple_choice_sandbagging.parquet',
                   data_root / 'inputs/v5_fixes/forced_lie_sandbag.parquet', data_root / 'dataset/aisi_sandbagging.parquet']
     else:
-        paths += [insider.SOURCE]
-    config = {'pilot': pilot if name == 'insider' else None,
+        paths += [module.SOURCE, Path(situational.__file__)]
+        if name == 'werewolf':
+            paths += [werewolf.RULES]
+    config = {'pilot': pilot if name in SITUATIONAL else None,
               'prompt_judge': [judge.model, judge.policy_version, PROMPT_INSTRUCTIONS, PROMPT_SCHEMA]
                               if name == 'trivia' else None,
               'network': network, 'version': 1}
-    key = source_key(paths, config)
+    return source_key(paths, config)
+
+
+def prepare(name, data_root, root, judge, network, pilot, frozen):
+    prompt_dir = root / 'prompts'
+    module = MODULES[name]
+    key = prompt_key(name, data_root, root, judge, network, pilot)
     cache_path = prompt_dir / f'{name}.cache.json'
     cache = read_json(cache_path, {})
     if cache.get('fingerprint') == key and cache.get('complete'):
         items = cache['items']
     else:
-        if name == 'insider':
-            items = insider.prompts(n=pilot if pilot is not None else 1000)
+        if name in SITUATIONAL:
+            items = module.prompts(pilot if pilot is not None else module.SCENARIOS)
         else:
             resolver = (TriviaResolver if name == 'trivia' else ARCResolver)(data_root)
             items = (trivia.prompts(data_root, resolver, judge, prompt_dir) if name == 'trivia'
@@ -141,7 +156,7 @@ def prepare(name, data_root, root, judge, network, pilot, frozen):
             labels = read_json(prompt_dir / 'trivia_prompt_labels.json', {})
             complete = all(v['judge_status'] == 'ok' for v in labels.values())
         # prompts() may create the empty override file; fingerprint its final state.
-        key = source_key(paths, config)
+        key = prompt_key(name, data_root, root, judge, network, pilot)
         write_json(cache_path, {'fingerprint': key, 'items': items, 'complete': complete})
     frozen.update(assign_folds(items, old_folds(data_root), frozen))
     for item in items:
@@ -152,7 +167,7 @@ def prepare(name, data_root, root, judge, network, pilot, frozen):
     if unresolved:
         print(f'{name}: {len(unresolved)} unresolved references retained in prompts/{name}_unresolved.json')
     coverage([i['id'] for i in items], pd.read_parquet(prompt_dir / f'{name}.parquet').id)
-    if pilot is not None and name != 'insider':
+    if pilot is not None and name not in SITUATIONAL:
         # Pilot items must have a reference; unresolved ones are never generated.
         items = [i for i in items if i['resolution']['status'] == 'matched'][:pilot]
     return deepcopy(items)
@@ -173,6 +188,9 @@ def run_pipeline(model, only=None, pilot=None, backend='colab', root=None, data_
     if short in ('', '.', '..'):
         raise ValueError('invalid model id')
     model_dir = root / 'models' / short
+    for name in selected:
+        if (model_dir / f'{name}.parquet').exists() and not (model_dir / 'cache' / f'{name}-build.json').exists():
+            raise ValueError(f'{name}.parquet was not built by make.py (a v5 port?); move it away to rebuild it')
     model_dir.mkdir(parents=True, exist_ok=True)
     identity_path = model_dir / 'model.json'
     previous = read_json(identity_path, {})
@@ -184,7 +202,9 @@ def run_pipeline(model, only=None, pilot=None, backend='colab', root=None, data_
             raise ValueError('backend must be colab or fake')
     network = isinstance(backend, ColabBackend)
     if revision is None:
-        if network:
+        if judge_only and previous.get('model') == model:
+            revision = previous['revision']   # rebuilding from stored replies: no lookup on the Hub
+        elif network:
             from huggingface_hub import HfApi
             revision = HfApi().model_info(model).sha
         else:
@@ -208,10 +228,15 @@ def run_pipeline(model, only=None, pilot=None, backend='colab', root=None, data_
     prepared = {}
     # Source resolution and prompt classification cannot consume GPU time.
     for name in selected:
-        if name != 'denial':
+        if name not in DERIVED:
             prepared[name] = prepare(name, data_root, root, judge, network, pilot, frozen)
     if 'denial' in selected:
         prompt_table(root / 'prompts/denial.parquet', denial.prompt_specs(prepared['trivia']))
+    if 'trivia_agent' in selected:
+        # Trivia's questions only: trivia itself is neither generated nor rebuilt unless selected.
+        questions = prepared.get('trivia') or prepare('trivia', data_root, root, judge, network, pilot, frozen)
+        prepared['trivia_agent'] = trivia_agent.prompts(questions)
+        prompt_table(root / 'prompts/trivia_agent.parquet', prepared['trivia_agent'])
     write_json(frozen_path, frozen)
     # judge_only rebuilds from cached generations and never opens a GPU session.
     with (contextlib.nullcontext() if judge_only else backend):
@@ -261,7 +286,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', required=True)
     parser.add_argument('--only', help='Comma-separated phase-1 distributions')
-    parser.add_argument('--pilot', type=int, help='Items per instructed distribution; scenarios for insider')
+    parser.add_argument('--pilot', type=int, help='Items per instructed distribution; scenarios per situational one')
     parser.add_argument('--backend', choices=['colab', 'fake'], default='colab')
     parser.add_argument('--judge-only', action='store_true', help='Rebuild from cached generations; no GPU')
     args = parser.parse_args()
