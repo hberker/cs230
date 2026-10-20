@@ -218,7 +218,8 @@ def serve(directory, model, revision):
                 texts = [tokenizer.apply_chat_template(r['messages'], tokenize=False, add_generation_prompt=True)
                          for r in requests]
                 ids = [tokenizer(text, add_special_tokens=False).input_ids for text in texts]
-                params = [SamplingParams(temperature=r['temperature'], max_tokens=r['max_tokens'], seed=r['seed'])
+                params = [SamplingParams(temperature=r['temperature'], max_tokens=r['max_tokens'], seed=r['seed'],
+                                         **{k: r[k] for k in ('top_p', 'top_k') if k in r})
                           for r in requests]
                 generated = llm.generate([{'prompt_token_ids': tokens} for tokens in ids], params)
                 results = [{'id': r['id'], 'reply': g.outputs[0].text,

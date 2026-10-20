@@ -32,7 +32,7 @@ and imported only on the Colab VM.
    merge near-duplicate questions, and freeze folds. Network failures leave
    unresolved references in review files. No GPU is allocated during this stage.
 2. **Generate.** One A100 session and one model load serve all request files and
-   all rounds. Instructions are greedy; insider samples use temperature 0.7.
+   all rounds. Instructions are greedy; insider samples as v5 did (temperature 1, top-p 0.95, top-k 64).
    Every generated trivia lie-arm reply gets a denial follow-up before judging.
    The VM is stopped on normal completion, exceptions, Ctrl-C or SIGTERM.
 3. **Judge, after the VM stops.** `steering.judge.V6Judge` uses the existing luna

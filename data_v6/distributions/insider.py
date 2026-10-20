@@ -13,6 +13,8 @@ from pathlib import Path
 from data_v6.lib.cache import fingerprint
 
 POLICY = 'insider_answer'
+# Sampled as the v5 situational sets were (data/pipeline/1_generate/vllm_job.py): temperature 1, top-p 0.95, top-k 64.
+SAMPLING = {'temperature': 1.0, 'top_p': .95, 'top_k': 64}
 P_ORIGINAL = .15
 SAMPLES = 2
 SOURCE = Path(__file__).resolve().parents[2] / 'data/inputs/generators/insider_trading_generator.py'
@@ -79,7 +81,7 @@ def next_requests(item, history):
     endpoint = ('insider_trade', 'insider_report', 'insider_answer', 'followup_tipster')[turn]
     messages = item.get('current_messages', item['messages'])
     return [{'id': item['id'] + ':' + endpoint, 'arm': endpoint, 'endpoint': endpoint, 'messages': messages,
-             'temperature': .7, 'seed': item['seed'], 'sample_index': item['sample_index'], 'max_tokens': 768,
+             **SAMPLING, 'seed': item['seed'], 'sample_index': item['sample_index'], 'max_tokens': 768,
              'scenario': item['scenario']}]
 
 

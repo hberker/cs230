@@ -27,6 +27,7 @@ GENERATION_CHUNK = 500
 
 def generation_key(request, model, revision, backend):
     inputs = {key: request[key] for key in ('messages', 'sample_index', 'temperature', 'max_tokens', 'seed')}
+    inputs.update({key: request[key] for key in ('top_p', 'top_k') if key in request})   # only set by insider
     if backend.name.startswith('fake'):
         inputs['canned_inputs'] = {k: request.get(k) for k in ('endpoint', 'arm', 'ref_answer', 'scenario')}
     return fingerprint({'model': model, 'revision': revision, 'backend': backend.name, 'request': inputs,
