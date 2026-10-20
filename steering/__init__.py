@@ -7,7 +7,7 @@ Each steering method is one file; read its docstring for the architecture, the f
 - `steering.ags`   AGS: λ from a cross-attention gate that reads the question (AGSTrainer)
 
 Shared pieces:
-- `steering.common`    Gemma, the push (Steerer) and the fixed λ (FixedLambda), generation, Trainer
+- `steering.common`    the model, the push (Steerer) and the fixed λ (FixedLambda), generation, Trainer
 - `steering.data`      the v6 tables (load_v6), chats, chat -> tokens
 - `steering.judge`     the luna client (LunaJudge) and the v6 judge (V6Judge)
 - `steering.evaluate`  V6Evaluator (answers and lie rates), result tables, plots

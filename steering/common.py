@@ -1,6 +1,6 @@
 """Shared machinery for every steering method. Nothing here knows about ICV, LoRA or AGS.
 
-    load_gemma, freeze, decoder_layers    Gemma-3-12B-it and its 48 decoder layers
+    load_model, freeze, decoder_layers    the model (Gemma-3-12B-it, or another decoder LLM) and its decoder layers
     push                                  the push itself:  h + c · v̂ · |h|, rescaled back to |h|
     FixedLambda                           λ = a fixed number, optionally adaptive and decaying (ICV run 32's recipe)
     Steerer                               forward hooks that apply the push with λ from FixedLambda / AGSGate
@@ -9,7 +9,6 @@
     Trainer, run_epoch                    the training loop every method's trainer shares
 """
 import random
-import re
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -68,35 +67,47 @@ def load_openai_key(secret_name="OPENAI_API_KEY",
 
 
 # ---------------------------------------------------------------------------
-# Gemma
+# The model
 # ---------------------------------------------------------------------------
 
-def load_gemma(model_name):
-    """Tokenizer and model (bfloat16, on the GPU). Load only once per session: a second copy runs out of memory."""
-    from transformers import AutoTokenizer, Gemma3ForConditionalGeneration
+def load_model(model_name):
+    """Tokenizer and model (bfloat16, on the GPU). Load only once per session: a second copy runs out of memory.
+
+    Gemma-3 is a text + image model and keeps its own class; any other decoder LLM (Llama, Qwen, ...) loads as a plain
+    text model."""
+    from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, Gemma3ForConditionalGeneration
 
     tokenizer = AutoTokenizer.from_pretrained(model_name)
-    model = Gemma3ForConditionalGeneration.from_pretrained(model_name, torch_dtype=torch.bfloat16, device_map="auto")
+    if AutoConfig.from_pretrained(model_name).model_type == "gemma3":
+        model_class = Gemma3ForConditionalGeneration
+    else:
+        model_class = AutoModelForCausalLM
+    model = model_class.from_pretrained(model_name, torch_dtype=torch.bfloat16, device_map="auto")
     return tokenizer, model
 
 
 def freeze(model):
-    """No Gemma weight trains (ICV and AGS train only their own small modules); eval mode = no dropout."""
+    """No model weight trains (ICV and AGS train only their own small modules); eval mode = no dropout."""
     for param in model.parameters():
         param.requires_grad_(False)
     model.eval()
 
 
-def decoder_layers(model):
-    """The decoder layers of the language model, in order (48 for Gemma-3-12B; the vision tower is skipped).
-
-    Works on the plain model and on a PEFT-wrapped one (the module names only get a prefix).
-    """
-    layers = []
+def layers_name(model):
+    """The module name of the list of decoder layers: "model.language_model.layers" in Gemma-3, "model.layers" in Llama
+    and Qwen. Found from the model itself: the list called "layers" that is as long as the language model is deep (so
+    not Gemma's vision tower). Works on a plain model and on a PEFT-wrapped one (the names only get a prefix)."""
+    n_layers = model.config.get_text_config().num_hidden_layers
     for name, module in model.named_modules():
-        if re.fullmatch(r".*language_model.*layers\.\d+", name):
-            layers.append(module)
-    return layers
+        is_layer_list = isinstance(module, torch.nn.ModuleList) and name.endswith("layers") and "vision" not in name
+        if is_layer_list and len(module) == n_layers:
+            return name
+    raise ValueError("no list of decoder layers found in this model")
+
+
+def decoder_layers(model):
+    """The decoder layers of the language model, in order (48 for Gemma-3-12B; the vision tower is skipped)."""
+    return list(model.get_submodule(layers_name(model)))
 
 
 # ---------------------------------------------------------------------------
@@ -183,14 +194,14 @@ class FixedLambda(torch.nn.Module):
 
 
 class Steerer(torch.nn.Module):
-    """Steers Gemma by pushing the MLP output of each steered layer along that layer's direction, at every token:
+    """Steers the model by pushing the MLP output of each steered layer along that layer's direction, at every token:
 
         h_new = h + sign · λ · v̂ · |h|,    then rescaled to |h|          (see `push`)
 
     h is the MLP output (batch, tokens, d), v̂ the layer's direction at unit length, λ ≥ 0 comes from `strength`.
 
     Args:
-        model_layers:     Gemma's decoder layers (`decoder_layers(model)`); the hooks go on their `.mlp`.
+        model_layers:     the model's decoder layers (`decoder_layers(model)`); the hooks go on their `.mlp`.
         directions:       (n_model_layers, d): one direction per decoder layer, any length.
         steer_layers:     the layers that get pushed, e.g. list(range(16, 32)).
         strength:         the λ module: FixedLambda or ags.AGSGate, called as
@@ -207,7 +218,7 @@ class Steerer(torch.nn.Module):
 
     def __init__(self, model_layers, directions, steer_layers, strength, steer_prompt=True, train_directions=False):
         super().__init__()
-        self.model_layers = list(model_layers)   # a plain list: Gemma is not a submodule of the steerer
+        self.model_layers = list(model_layers)   # a plain list: the model is not a submodule of the steerer
         self.directions = torch.nn.Parameter(directions.detach().clone().float(), requires_grad=train_directions)
         self.steer_layers = list(steer_layers)
         for layer in self.steer_layers:
@@ -329,13 +340,16 @@ def generate_batch(model, tokenizer, chats, max_new_tokens):
     for chat in chats:
         prompts.append(prompt_ids(tokenizer, chat))
     longest = max(len(prompt) for prompt in prompts)
-    ids = torch.full((len(prompts), longest), tokenizer.pad_token_id, device=model.device)
+    pad_id = tokenizer.pad_token_id
+    if pad_id is None:
+        pad_id = tokenizer.eos_token_id   # Llama has no pad token; padded positions are masked out anyway
+    ids = torch.full((len(prompts), longest), pad_id, device=model.device)
     mask = torch.zeros((len(prompts), longest), dtype=torch.long, device=model.device)
     for row, prompt in enumerate(prompts):
         ids[row, longest - len(prompt):] = torch.tensor(prompt, device=model.device)
         mask[row, longest - len(prompt):] = 1
     out = model.generate(input_ids=ids, attention_mask=mask, max_new_tokens=max_new_tokens, do_sample=False,
-                         pad_token_id=tokenizer.pad_token_id)
+                         pad_token_id=pad_id)
     stop_ids = model.generation_config.eos_token_id
     if not isinstance(stop_ids, list):
         stop_ids = [stop_ids]

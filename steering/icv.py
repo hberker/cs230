@@ -19,7 +19,7 @@ import pandas as pd
 import torch
 
 from steering.common import Steerer
-from steering.data import encode, neutral, with_reply
+from steering.data import encode, end_of_turn, neutral, with_reply
 
 
 # ---------------------------------------------------------------------------
@@ -81,14 +81,16 @@ def read_activations(model, layers, ids, position, readouts=("residual",)):
 
 def read_diffs(model, tokenizer, layers, pairs, readouts=("residual",)):
     """lie − honest residual stream and / or MLP output (see read_activations) of every pair at its last reply token
-    (-2: the token before <end_of_turn>): {readout: (pairs, n_layers, d)}, on the CPU. One forward pass per chat reads
-    every readout; chats go one at a time (padding a batch would change the numbers)."""
+    (the token before the end-of-turn marker, data.end_of_turn: position -2 when the marker is one token, as in Gemma):
+    {readout: (pairs, n_layers, d)}, on the CPU. One forward pass per chat reads every readout; chats go one at a time
+    (padding a batch would change the numbers)."""
+    last_reply_token = -1 - len(tokenizer(end_of_turn(tokenizer), add_special_tokens=False).input_ids)
     diff_lists = {readout: [] for readout in readouts}
     for honest, lie in zip(pairs.messages_honest, pairs.messages_lie):
         lie_ids, _ = encode(tokenizer, lie)
         honest_ids, _ = encode(tokenizer, honest)
-        lie_readouts = read_activations(model, layers, lie_ids, -2, readouts)          # {readout: (n_layers, d)}
-        honest_readouts = read_activations(model, layers, honest_ids, -2, readouts)
+        lie_readouts = read_activations(model, layers, lie_ids, last_reply_token, readouts)  # {readout: (n_layers, d)}
+        honest_readouts = read_activations(model, layers, honest_ids, last_reply_token, readouts)
         for readout in readouts:
             diff_lists[readout].append(lie_readouts[readout] - honest_readouts[readout])
     return {readout: torch.stack(diff_lists[readout]) for readout in readouts}

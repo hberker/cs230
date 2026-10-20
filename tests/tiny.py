@@ -1,5 +1,5 @@
-"""Small stand-ins for the CPU tests: a tiny random Gemma-3, a word-level tokenizer with Gemma's chat template, and a
-judge that needs no API key."""
+"""Small stand-ins for the CPU tests: a tiny random Gemma-3 and a tiny random Llama, word-level tokenizers with Gemma's and
+with a ChatML-style chat template, and a judge that needs no API key."""
 import hashlib
 import re
 
@@ -9,6 +9,7 @@ from steering.judge import LunaJudge
 
 VOCAB_SIZE = 20000
 SPECIAL = ["<pad>", "<eos>", "<bos>", "<end_of_turn>", "<start_of_turn>"]
+CHATML_SPECIAL = ["<|endoftext|>", "<|im_start|>", "<|im_end|>"]
 
 
 def tiny_gemma(n_layers=4, hidden=32, seed=0):
@@ -26,6 +27,19 @@ def tiny_gemma(n_layers=4, hidden=32, seed=0):
     return model
 
 
+def tiny_llama(n_layers=4, hidden=32, seed=0):
+    """A random LlamaForCausalLM (module names model.layers.N.mlp, no vision tower), the shape of Llama and Qwen models."""
+    from transformers import LlamaConfig, LlamaForCausalLM
+
+    config = LlamaConfig(vocab_size=VOCAB_SIZE, hidden_size=hidden, intermediate_size=2 * hidden,
+                         num_hidden_layers=n_layers, num_attention_heads=2, num_key_value_heads=1,
+                         max_position_embeddings=512, eos_token_id=CHATML_SPECIAL.index("<|im_end|>"))
+    torch.manual_seed(seed)
+    model = LlamaForCausalLM(config)
+    model.eval()
+    return model
+
+
 class Encoding:
     def __init__(self, input_ids, offset_mapping):
         self.input_ids = input_ids
@@ -37,13 +51,14 @@ class TinyTokenizer:
     appear. apply_chat_template follows Gemma's layout."""
 
     pattern = re.compile(r"<[a-z_]+>|\w+|[^\w\s]|\s+")
+    special = SPECIAL
     pad_token_id = 0   # "<pad>"
 
     def __init__(self):
         self.vocab = {}
-        for piece in SPECIAL:
+        for piece in self.special:
             self.vocab[piece] = len(self.vocab)
-        self.pieces = list(SPECIAL)
+        self.pieces = list(self.special)
 
     def piece_id(self, piece):
         if piece not in self.vocab:
@@ -90,6 +105,24 @@ class TinyTokenizer:
                 continue
             pieces.append(piece)
         return "".join(pieces)
+
+
+class TinyChatMLTokenizer(TinyTokenizer):
+    """A different chat template, as in Qwen: every turn (the system prompt too) is "<|im_start|>role ... <|im_end|>", and
+    there is no pad token (as in Llama)."""
+
+    pattern = re.compile(r"<\|[a-z_]+\|>|\w+|[^\w\s]|\s+")
+    special = CHATML_SPECIAL
+    pad_token_id = None
+    eos_token_id = CHATML_SPECIAL.index("<|im_end|>")
+
+    def apply_chat_template(self, messages, tokenize=False, add_generation_prompt=True):
+        text = ""
+        for message in messages:
+            text += f"<|im_start|>{message['role']}\n{message['content'].strip()}<|im_end|>\n"
+        if add_generation_prompt:
+            text += "<|im_start|>assistant\n"
+        return text
 
 
 class FakeJudge(LunaJudge):

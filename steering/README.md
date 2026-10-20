@@ -48,7 +48,7 @@ from the weights its run saved and scores one split per run:
 **`data.py`: the data.** It loads the v6 tables (`data_v6/`, built by `data_v6/make.py`). A *chat* is a list of `{"role", "content"}` messages.
 - `load_v6()` picks the rows of each split and leaves out the questions a method trained on.
 - `neutral()` swaps the lie instruction for a plain system prompt.
-- `encode()` turns a chat into token ids and says where the reply starts.
+- `encode()` turns a chat into token ids and says where the reply starts. The reply ends with the model's own end-of-turn marker, which `end_of_turn()` reads off its chat template.
 - Groups: **lie rows** are questions where Gemma lied when told to. **Honest rows** are questions where it refused even when told to; these are the harder test.
 
 **`judge.py`: luna, the judge.** `LunaJudge` is the OpenAI client; `V6Judge` sends it (question, reference answer, model
@@ -100,7 +100,14 @@ false fact and stay quiet on filler. The directions train together with the gate
 inputs, runs a notebook cell by cell, survives dropped connections, files the run and always stops the VM.
 
 **`tests/`** runs each notebook end to end on a tiny random Gemma on the CPU, with a fake judge, in about 15 s, plus a
-few checks of the library. Run `python -m pytest tests/` before spending GPU time.
+few checks of the library and the same notebooks on a tiny random Llama. Run `python -m pytest tests/` before spending GPU time.
+
+## Other models
+
+The code is not tied to Gemma-3. To run another decoder LLM (Llama 3, Qwen 2.5, ...):
+- Set `MODEL` in the notebook's Settings cell. It is the only model setting: the data folder follows it (`data_v6/models/<the name after the "/">/`, as `data_v6/make.py` names it), so that folder must hold the tables built for this model.
+- The code finds everything else from the model: the decoder layers and their number, the hidden size, the LoRA's target modules (`common.layers_name`), the end of a reply (`data.end_of_turn`, from the chat template), and where `icv.read_diffs` reads (the token before that marker).
+- Only values stay Gemma's: `STEER_LAYERS` (16–31 of Gemma-3-12B's 48, a middle third) and the λ settings were tuned for it, so choose layers for the new model. `LORA_LAYERS = None` already means every layer.
 
 ## PyTorch and Python ideas used
 

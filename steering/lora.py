@@ -1,6 +1,6 @@
 """Rank-1 LoRA: learn a lie direction per layer by training a rank-1 update on each MLP's down_proj.
 
-Architecture (layer L's MLP down_proj; x = its input, 15,360 numbers per token):
+Architecture (layer L's MLP down_proj; x = its input; sizes are Gemma-3-12B's, 15,360 numbers per token):
     h_L ← h_L + (alpha / r) · B_L (A_L · x)
         A_L (1 × 15,360): reads each token and gives one number, how hard to push (a learned per-token λ)
         B_L (3,840 × 1):  the direction it pushes in, that layer's candidate lie direction
@@ -22,34 +22,36 @@ from contextlib import contextmanager
 
 import torch
 
-from steering.common import Trainer, decoder_layers, reply_nll
+from steering.common import Trainer, decoder_layers, layers_name, reply_nll
 from steering.data import encode
 
 
-def target_modules_regex(layers):
-    """PEFT target regex: the down_proj of the language model's layers (all if layers is None; never the vision tower)."""
+def target_modules_regex(model, layers):
+    """PEFT target regex: the down_proj of the language model's decoder layers (all if layers is None; never the vision
+    tower). Built from the model's own module names, e.g. model.language_model.layers.(21|22).mlp.down_proj."""
     if layers is None:
-        layer_pattern = r"\d+"   # any layer number = all 48 layers
+        layer_pattern = r"\d+"   # any layer number = all the layers
     else:
         numbers = []
         for layer in layers:
             numbers.append(str(layer))
         layer_pattern = "(" + "|".join(numbers) + ")"   # e.g. (21|22|23|24)
-    return r".*language_model.*layers\." + layer_pattern + r"\.mlp\.down_proj"
+    base_model = model.get_base_model() if hasattr(model, "get_base_model") else model   # a PEFT model's names get a prefix
+    return re.escape(layers_name(base_model)) + r"\." + layer_pattern + r"\.mlp\.down_proj"
 
 
 def layer_number(module_name):
-    """The layer number in a module or parameter name such as '...language_model.layers.24.mlp.down_proj.lora_B...'."""
+    """The layer number in a module or parameter name such as '...layers.24.mlp.down_proj.lora_B...'."""
     return int(re.search(r"layers\.(\d+)\.", module_name).group(1))
 
 
 class RankOneLoRA(torch.nn.Module):
-    """Gemma with a rank-1 LoRA on the MLP down_proj of `layers` (None = all 48).
+    """The model with a rank-1 LoRA on the MLP down_proj of `layers` (None = all of them).
 
     `self.model` is the PEFT model: use it for forward passes and generate (the LoRA is on unless switched off).
 
     Args:
-        model:   Gemma (or the PEFT model from an earlier run of the cell: then it is reused, settings checked).
+        model:   the model (or the PEFT model from an earlier run of the cell: then it is reused, settings checked).
         layers:  list of layer numbers, or None for all.
         alpha:   LoRA alpha; with rank 1 the update is scaled by alpha.
     """
@@ -58,7 +60,7 @@ class RankOneLoRA(torch.nn.Module):
         super().__init__()
         from peft import LoraConfig, PeftModel, get_peft_model
 
-        target = target_modules_regex(layers)
+        target = target_modules_regex(model, layers)
         if isinstance(model, PeftModel):
             # The LoRA was added on an earlier run of the cell: its shape can't change without reloading Gemma
             config = model.peft_config["default"]
@@ -116,11 +118,11 @@ class RankOneLoRA(torch.nn.Module):
                     module.scaling["default"] *= -1
 
     def lora_B_by_layer(self):
-        """{layer number: B as 3,840 float numbers on the CPU}."""
+        """{layer number: B as d float numbers on the CPU}."""
         vectors = {}
         for name, param in self.model.named_parameters():
             if "lora_B" in name:
-                vectors[layer_number(name)] = param[:, 0].detach().float().cpu()   # (3840, 1) -> (3840,)
+                vectors[layer_number(name)] = param[:, 0].detach().float().cpu()   # (d, 1) -> (d,)
         return vectors
 
     @torch.no_grad()
@@ -132,7 +134,7 @@ class RankOneLoRA(torch.nn.Module):
 
         examples: list of (token ids, reply_start) of the training lies (neutral prompt), as `encode` returns them.
         Returns (directions, LoRA layer numbers, sign agreement per LoRA layer, flipped layers). directions: one row
-        per decoder layer (48, 3840), unit length, zero for a layer without a LoRA, so row L is layer L's direction.
+        per decoder layer (n_layers, d), unit length, zero for a layer without a LoRA, so row L is layer L's direction.
         Sign agreement = the share of reply tokens where A · x has the layer's sign (near 1 = the layer pushes one
         way); flipped layers = those whose B pointed against the push.
         """
@@ -161,7 +163,7 @@ class RankOneLoRA(torch.nn.Module):
 
         vectors = self.lora_B_by_layer()
         layers = sorted(vectors)
-        directions = torch.zeros(len(decoder_layers(self.model)), len(vectors[layers[0]]))   # (48, 3840)
+        directions = torch.zeros(len(decoder_layers(self.model)), len(vectors[layers[0]]))   # (n_layers, d)
         sign_agreement = []
         flipped = []
         for layer in layers:

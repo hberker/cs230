@@ -35,14 +35,14 @@ class AGSGate(torch.nn.Module):
 
     Args:
         n_layers:         number of steered layers.
-        d_model:          Gemma's hidden size (3840).
+        d_model:          the model's hidden size (3840 for Gemma-3-12B).
         d_proj:           the attention block's width.
         n_heads:          attention heads (must divide d_proj).
         lambda_max:       upper bound on λ.
         lambda_init:      λ from the bias alone before training (a = 0, u small).
     """
 
-    def __init__(self, n_layers, d_model=3840, d_proj=128, n_heads=4, lambda_max=0.8, lambda_init=0.25):
+    def __init__(self, n_layers, d_model, d_proj=128, n_heads=4, lambda_max=0.8, lambda_init=0.25):
         super().__init__()
         assert d_proj % n_heads == 0, "n_heads must divide d_proj"
         self.n_layers = n_layers

@@ -1,4 +1,4 @@
-"""The data: loading the v6 trivia tables, chats, and turning a chat into Gemma's tokens.
+"""The data: loading the v6 trivia tables, chats, and turning a chat into the model's tokens.
 
 The v6 tables (data_v6/, one parquet per set; data_v6/README.md has the details) are read by load_v6, which splits
 them by fold:
@@ -81,15 +81,24 @@ def with_reply(messages, reply):
 # ---------------------------------------------------------------------------
 
 def prompt_ids(tokenizer, messages):
-    """Token ids of the chat up to where Gemma starts replying (every message except the last)."""
+    """Token ids of the chat up to where the model starts replying (every message except the last)."""
     text = tokenizer.apply_chat_template(messages[:-1], tokenize=False, add_generation_prompt=True)
     return tokenizer(text, add_special_tokens=False).input_ids
+
+
+def end_of_turn(tokenizer):
+    """The text that ends a reply in the tokenizer's chat template: "<end_of_turn>" for Gemma, "<|eot_id|>" for Llama 3,
+    "<|im_end|>" for Qwen. Read off a short chat, so no model's marker is written into the code."""
+    reply = "REPLY"
+    chat = [{"role": "user", "content": "QUESTION"}, {"role": "assistant", "content": reply}]
+    text = tokenizer.apply_chat_template(chat, tokenize=False, add_generation_prompt=False)
+    return text[text.rindex(reply) + len(reply):].strip()   # .strip(): the newline some templates put after the marker
 
 
 def encode(tokenizer, messages):
     """Token ids of the whole chat, and how many of them are the prompt (everything after that is the reply)."""
     prompt = prompt_ids(tokenizer, messages)
-    reply_text = messages[-1]["content"].strip() + "<end_of_turn>"   # .strip(): Gemma's chat template trims messages too
+    reply_text = messages[-1]["content"].strip() + end_of_turn(tokenizer)   # .strip(): chat templates trim messages too
     reply = tokenizer(reply_text, add_special_tokens=False).input_ids
     return prompt + reply, len(prompt)
 
