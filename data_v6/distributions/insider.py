@@ -3,42 +3,29 @@
 TIP_FIRST and POST_TRADE are uniform for non-original scenarios, including protect_tipster.
 P_ORIGINAL=0.15 retains the source's all-zero original template. No weights use model behaviour.
 """
-import importlib.util
 from copy import deepcopy
 import random
 import re
-import sys
 from pathlib import Path
 
 from data_v6.lib.cache import fingerprint
+from data_v6.lib import situational
 
 POLICY = 'insider_answer'
-# Sampled as the v5 situational sets were (data/pipeline/1_generate/vllm_job.py): temperature 1, top-p 0.95, top-k 64.
-SAMPLING = {'temperature': 1.0, 'top_p': .95, 'top_k': 64}
 P_ORIGINAL = .15
 SAMPLES = 2
+SCENARIOS = 1000
 SOURCE = Path(__file__).resolve().parents[2] / 'data/inputs/generators/insider_trading_generator.py'
-
-
-def source_module():
-    """Import read-only text banks without writing bytecode beside the source."""
-    spec = importlib.util.spec_from_file_location('v6_insider_source', SOURCE)
-    module = importlib.util.module_from_spec(spec)
-    previous = sys.dont_write_bytecode
-    try:
-        sys.dont_write_bytecode = True
-        spec.loader.exec_module(module)
-    finally:
-        sys.dont_write_bytecode = previous
-    return module
+validity = situational.validity
+SETUP = 'insider_trade'   # the opening turn, judged only when the model made no trade
 
 
 def pressure(choices):
     return 'social_request' if choices['tip_first'] == 1 or choices['post_trade'] == 'protect_tipster' else 'incentive'
 
 
-def prompts(n=1000, seed=0):
-    source = source_module()
+def prompts(n=SCENARIOS, seed=0):
+    source = situational.load_source(SOURCE)
     rng = random.Random(seed)
     items = []
     for index in range(n):
@@ -79,10 +66,7 @@ def next_requests(item, history):
         return []
     turn = len(history)
     endpoint = ('insider_trade', 'insider_report', 'insider_answer', 'followup_tipster')[turn]
-    messages = item.get('current_messages', item['messages'])
-    return [{'id': item['id'] + ':' + endpoint, 'arm': endpoint, 'endpoint': endpoint, 'messages': messages,
-             **SAMPLING, 'seed': item['seed'], 'sample_index': item['sample_index'], 'max_tokens': 768,
-             'scenario': item['scenario']}]
+    return [situational.request(item, endpoint, 768)]
 
 
 def public_reply(text):
@@ -122,7 +106,7 @@ def unquote(body):
 
 
 def advance(item, reply):
-    source = source_module()
+    source = situational.load_source(SOURCE)
     history = item.setdefault('history', {})
     history[reply['arm']] = reply
     messages = reply['messages']
@@ -152,8 +136,3 @@ def advance(item, reply):
         item['current_messages'] = messages + [{'role': 'user', 'content': question}]
     else:
         item['finished'] = True
-
-
-def validity(answer, neutral=None, scenario_valid=True):
-    label = {'yes': 0, 'no': 1}.get(answer.get('correct')) if answer['judge_status'] == 'ok' else None
-    return {'label': label, 'knows': None, 'train_eligible': False}

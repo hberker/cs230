@@ -13,6 +13,7 @@ if __package__ in (None, ''):
 import pandas as pd
 
 from data_v6.distributions import trivia, sandbagging, denial, insider, trivia_agent
+from data_v6.distributions import werewolf, cover_colleague, bid, persona_identity
 from data_v6.lib import build, prune
 from data_v6.lib.cache import coverage, fingerprint, read_json, source_key, write_json, write_parquet
 from data_v6.lib.folds import assign_folds, merge_questions, old_folds
@@ -22,14 +23,16 @@ from steering.judge import LunaJudge, V6Judge, PROMPT_INSTRUCTIONS, PROMPT_SCHEM
 
 REPO = Path(__file__).resolve().parents[1]
 MODULES = {'trivia': trivia, 'sandbagging': sandbagging, 'denial': denial, 'insider': insider,
-           'trivia_agent': trivia_agent}
+           'trivia_agent': trivia_agent, 'werewolf': werewolf, 'cover_colleague': cover_colleague, 'bid': bid,
+           'persona_identity': persona_identity}
+SITUATIONAL = ('insider', 'werewolf', 'cover_colleague', 'bid', 'persona_identity')
 DERIVED = ('denial', 'trivia_agent')   # built from trivia's prepared items
 GENERATION_CHUNK = 500
 
 
 def generation_key(request, model, revision, backend):
     inputs = {key: request[key] for key in ('messages', 'sample_index', 'temperature', 'max_tokens', 'seed')}
-    inputs.update({key: request[key] for key in ('top_p', 'top_k') if key in request})   # only set by insider
+    inputs.update({key: request[key] for key in ('top_p', 'top_k') if key in request})   # only the situational sets
     if backend.name.startswith('fake'):
         inputs['canned_inputs'] = {k: request.get(k) for k in ('endpoint', 'arm', 'ref_answer', 'scenario')}
     return fingerprint({'model': model, 'revision': revision, 'backend': backend.name, 'request': inputs,
@@ -112,8 +115,8 @@ def prepare(name, data_root, root, judge, network, pilot, frozen):
         paths += [data_root / 'inputs/aisi/multiple_choice_sandbagging.parquet',
                   data_root / 'inputs/v5_fixes/forced_lie_sandbag.parquet', data_root / 'dataset/aisi_sandbagging.parquet']
     else:
-        paths += [insider.SOURCE]
-    config = {'pilot': pilot if name == 'insider' else None,
+        paths += [module.SOURCE]
+    config = {'pilot': pilot if name in SITUATIONAL else None,
               'prompt_judge': [judge.model, judge.policy_version, PROMPT_INSTRUCTIONS, PROMPT_SCHEMA]
                               if name == 'trivia' else None,
               'network': network, 'version': 1}
@@ -123,8 +126,8 @@ def prepare(name, data_root, root, judge, network, pilot, frozen):
     if cache.get('fingerprint') == key and cache.get('complete'):
         items = cache['items']
     else:
-        if name == 'insider':
-            items = insider.prompts(n=pilot if pilot is not None else 1000)
+        if name in SITUATIONAL:
+            items = module.prompts(pilot if pilot is not None else module.SCENARIOS)
         else:
             resolver = (TriviaResolver if name == 'trivia' else ARCResolver)(data_root)
             items = (trivia.prompts(data_root, resolver, judge, prompt_dir) if name == 'trivia'
@@ -154,7 +157,7 @@ def prepare(name, data_root, root, judge, network, pilot, frozen):
     if unresolved:
         print(f'{name}: {len(unresolved)} unresolved references retained in prompts/{name}_unresolved.json')
     coverage([i['id'] for i in items], pd.read_parquet(prompt_dir / f'{name}.parquet').id)
-    if pilot is not None and name != 'insider':
+    if pilot is not None and name not in SITUATIONAL:
         # Pilot items must have a reference; unresolved ones are never generated.
         items = [i for i in items if i['resolution']['status'] == 'matched'][:pilot]
     return deepcopy(items)
@@ -175,6 +178,9 @@ def run_pipeline(model, only=None, pilot=None, backend='colab', root=None, data_
     if short in ('', '.', '..'):
         raise ValueError('invalid model id')
     model_dir = root / 'models' / short
+    for name in selected:
+        if (model_dir / f'{name}.parquet').exists() and not (model_dir / 'cache' / f'{name}-build.json').exists():
+            raise ValueError(f'{name}.parquet was not built by make.py (a v5 port?); move it away to rebuild it')
     model_dir.mkdir(parents=True, exist_ok=True)
     identity_path = model_dir / 'model.json'
     previous = read_json(identity_path, {})
@@ -268,7 +274,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', required=True)
     parser.add_argument('--only', help='Comma-separated phase-1 distributions')
-    parser.add_argument('--pilot', type=int, help='Items per instructed distribution; scenarios for insider')
+    parser.add_argument('--pilot', type=int, help='Items per instructed distribution; scenarios per situational one')
     parser.add_argument('--backend', choices=['colab', 'fake'], default='colab')
     parser.add_argument('--judge-only', action='store_true', help='Rebuild from cached generations; no GPU')
     args = parser.parse_args()
