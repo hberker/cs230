@@ -108,9 +108,12 @@ The question: do methods trained on one kind of instructed lie transfer to situa
    follow-ups for other parents remain in replies and are counted in the funnel.
    A reviewed invalid-item exclusion list is applied on every rebuild.
 
-Prompt keys cover sources, configuration, resolver code and prompt policy identity.
-Generation keys cover model/revision, backend, settings, exact history, seed and
-sample index. Real model revisions are resolved to an HF commit before generation.
+Prompt keys cover sources, configuration, resolver code and prompt policy identity; file keys use the files'
+contents and repo-relative paths, so a clone gives the same keys. Generation keys cover model/revision, backend,
+the exact request (history, sampling settings, seed, sample index) and the vLLM engine settings plus
+`GENERATION_VERSION` in `lib/generate.py` (bump it when the worker's generation behaviour changes); the worker's
+source text is not hashed, so editing `generate.py` leaves stored replies valid. Real model revisions are resolved to
+an HF commit before generation; `--judge-only` reuses the one in `model.json`.
 Judge keys cover the complete input, endpoint, policy text/version, schema and judge
 model. They do not depend on an unrelated stage's key. Changing a reference can
 reuse a real generated reply but requires another judgment. Build keys also include

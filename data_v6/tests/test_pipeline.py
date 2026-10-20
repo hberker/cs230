@@ -478,6 +478,42 @@ def test_generation_keys_ignore_reference_for_real_backend():
     assert generation_key(dict(request, sample_index=1), 'test/model', 'revision', backend) != original
 
 
+def test_generation_key_does_not_read_the_worker_source(monkeypatch):
+    """Editing lib/generate.py (a test double, a comment) must not orphan stored replies: the key reads no file."""
+    import builtins
+    import data_v6.make as make
+    from data_v6.lib.generate import ColabBackend
+    request = {'messages': [{'role': 'user', 'content': 'Question?'}], 'sample_index': 0,
+               'temperature': 0., 'max_tokens': 40, 'seed': 0}
+    backend = ColabBackend('/tmp/unused-v6-test')
+    original = make.generation_key(request, 'test/model', 'revision', backend)
+
+    def no_reading(*args, **kwargs):
+        raise AssertionError('generation_key read a file')
+    monkeypatch.setattr(builtins, 'open', no_reading)
+    monkeypatch.setattr(Path, 'read_bytes', no_reading)
+    monkeypatch.setattr(Path, 'read_text', no_reading)
+    assert make.generation_key(request, 'test/model', 'revision', backend) == original
+    monkeypatch.setattr(make, 'GENERATION_VERSION', 2)   # the one switch for a real change of the worker
+    assert make.generation_key(request, 'test/model', 'revision', backend) != original
+
+
+def test_source_key_uses_paths_inside_the_repo(tmp_path):
+    """The same files in a clone of the repo (another absolute path) must give the same key."""
+    import hashlib
+    from data_v6.lib import cache
+    repo = Path(cache.__file__).resolve().parents[2]
+    inside = repo / 'data_v6/lib/generate.py'
+    expected = cache.fingerprint({'files': {'data_v6/lib/generate.py': hashlib.sha256(inside.read_bytes()).hexdigest()},
+                                  'config': {'k': 1}})
+    assert cache.source_key([inside], {'k': 1}) == expected
+    outside = tmp_path / 'notes.txt'
+    outside.write_text('one')
+    before = cache.source_key([outside], {})
+    outside.write_text('two')
+    assert cache.source_key([outside], {}) != before
+
+
 def test_judge_deduplicates_concurrent_inputs(tmp_path):
     import concurrent.futures
     import threading

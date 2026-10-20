@@ -13,6 +13,11 @@ import tempfile
 import time
 import uuid
 
+# Bump when the worker's generation behaviour changes: every stored reply is then regenerated.
+GENERATION_VERSION = 1
+# The vLLM settings that decide the replies; they are part of every generation key.
+ENGINE = {'dtype': 'bfloat16', 'max_model_len': 8192}
+
 
 class FakeBackend:
     """Deterministic canned replies for CPU runs; never loads a model or reads credentials."""
@@ -215,8 +220,7 @@ def serve(directory, model, revision):
     directory.mkdir(parents=True, exist_ok=True)
     try:
         from vllm import LLM, SamplingParams
-        llm = LLM(model=model, revision=revision, dtype='bfloat16', max_model_len=8192,
-                  gpu_memory_utilization=.90)
+        llm = LLM(model=model, revision=revision, **ENGINE, gpu_memory_utilization=.90)
         tokenizer = llm.get_tokenizer()
     except Exception as error:
         (directory / 'worker-error.json').write_text(json.dumps({'error': type(error).__name__}))

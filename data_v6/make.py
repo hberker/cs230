@@ -17,7 +17,7 @@ from data_v6.distributions import werewolf, cover_colleague, bid, persona_identi
 from data_v6.lib import build, prune
 from data_v6.lib.cache import coverage, fingerprint, read_json, source_key, write_json, write_parquet
 from data_v6.lib.folds import assign_folds, merge_questions, old_folds
-from data_v6.lib.generate import ColabBackend, FakeBackend, FakeClient
+from data_v6.lib.generate import ENGINE, GENERATION_VERSION, ColabBackend, FakeBackend, FakeClient
 from data_v6.lib.resolve import TriviaResolver, ARCResolver
 from steering.judge import LunaJudge, V6Judge, PROMPT_INSTRUCTIONS, PROMPT_SCHEMA
 
@@ -31,12 +31,13 @@ GENERATION_CHUNK = 500
 
 
 def generation_key(request, model, revision, backend):
+    """What decides a reply: model, backend, the request and the engine settings; not the worker's source text."""
     inputs = {key: request[key] for key in ('messages', 'sample_index', 'temperature', 'max_tokens', 'seed')}
     inputs.update({key: request[key] for key in ('top_p', 'top_k') if key in request})   # only the situational sets
     if backend.name.startswith('fake'):
         inputs['canned_inputs'] = {k: request.get(k) for k in ('endpoint', 'arm', 'ref_answer', 'scenario')}
     return fingerprint({'model': model, 'revision': revision, 'backend': backend.name, 'request': inputs,
-                        'worker': source_key([Path(__file__).parent / 'lib/generate.py'], {})})
+                        'worker': {'generation_version': GENERATION_VERSION, 'engine': ENGINE}})
 
 
 def rounds(items, module, backend, model, revision, model_dir, settings, judge_only=False):
@@ -192,7 +193,9 @@ def run_pipeline(model, only=None, pilot=None, backend='colab', root=None, data_
             raise ValueError('backend must be colab or fake')
     network = isinstance(backend, ColabBackend)
     if revision is None:
-        if network:
+        if judge_only and previous.get('model') == model:
+            revision = previous['revision']   # rebuilding from stored replies: no lookup on the Hub
+        elif network:
             from huggingface_hub import HfApi
             revision = HfApi().model_info(model).sha
         else:

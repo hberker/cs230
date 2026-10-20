@@ -23,8 +23,15 @@ def write_json(path, value):
 
 
 def source_key(paths, config):
-    return fingerprint({'files': {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
-                                  for p in sorted(set(map(Path, paths))) if p.is_file()}, 'config': config})
+    """Key from the files' contents and their paths inside the repo, so a clone or a moved repo gives the same key."""
+    repo = Path(__file__).resolve().parents[2]
+
+    def name(path):
+        path = Path(path).resolve()
+        return path.relative_to(repo).as_posix() if path.is_relative_to(repo) else str(path)
+
+    files = {name(p): hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in sorted(set(map(Path, paths))) if p.is_file()}
+    return fingerprint({'files': files, 'config': config})
 
 
 def coverage(requested, returned):
