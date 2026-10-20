@@ -8,7 +8,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from steering.common import FixedLambda, ForwardPass, LinearGate, Steerer, push  # noqa: E402
+from steering.common import FixedLambda, ForwardPass, Steerer, push  # noqa: E402
+from steering.data import encode  # noqa: E402
 from steering.icv import ICV  # noqa: E402
 from steering.ags import AGSGate  # noqa: E402
 from tiny import tiny_gemma  # noqa: E402
@@ -124,75 +125,25 @@ def test_icv_directions():
     diffs = torch.randn(1, 3, D) * 2 + torch.randn(20, 3, D)            # (pairs, layers, d)
     expected = diffs.mean(dim=0) / diffs.mean(dim=0).norm(dim=1, keepdim=True)
     assert torch.allclose(ICV.from_diffs(diffs).directions, expected, atol=1e-6)
-    for name in ["icv", "icv_standardized", "random"]:
-        directions = ICV.load(name, diffs, None, n_layers=3, d_model=D, seed=0).directions
+    standardized = ICV.from_diffs(diffs, standardized=True).directions
+    random = ICV.random(3, D, seed=0).directions
+    for directions in [standardized, random]:
         assert directions.shape == (3, D) and torch.allclose(directions.norm(dim=1), torch.ones(3))
-
-
-def test_linear_gate_forward():
-    gate = LinearGate(3, d_model=D, lambda_max=1.0, lambda_init=0.05)
-    h = torch.randn(2, 4, D)
-    lam = gate(1, h, None, None)
-    assert lam.shape == (2, 4, 1)
-    assert torch.allclose(lam, torch.full_like(lam, 0.05))             # a = 0: λ_init everywhere
-    lam.sum().backward()
-    assert gate.a.grad[1].abs().sum() > 0 and gate.b.grad[1] != 0
 
 
 def test_gate_learns_with_the_prompt_unpushed():
     """STEER_PROMPT = False leaves the prompt alone, but training still pushes the reply, so the gate gets a gradient."""
-    from steering.common import decoder_layers
-    from steering.icv import GateTrainer
+    from steering.common import decoder_layers, reply_nll
     from tiny import TinyTokenizer
 
     model = tiny_gemma(n_layers=2, hidden=32)
-    gate = LinearGate(2, d_model=32, lambda_init=0.3)
+    gate = AGSGate(2, d_model=32, d_proj=8, n_heads=2, lambda_init=0.3)
     steerer = Steerer(decoder_layers(model), torch.randn(2, 32), [0, 1], gate, steer_prompt=False)
-    trainer = GateTrainer(model, TinyTokenizer(), steerer, [], [], [], kl_weight=0)
-    trainer.nll([{"role": "user", "content": "Capital of France?"}, {"role": "assistant", "content": "It is Lyon."}]).backward()
+    chat = [{"role": "user", "content": "Capital of France?"}, {"role": "assistant", "content": "It is Lyon."}]
+    ids, n_prompt = encode(TinyTokenizer(), chat)
+    with steerer.on(n_prompt=n_prompt):
+        reply_nll(model, ids, n_prompt).backward()
     assert gate.a.grad.abs().sum() > 0
-
-
-def test_lambda_penalty_counts_only_pushed_tokens():
-    torch.manual_seed(2)
-    gate = LinearGate(2, d_model=D)
-    with torch.no_grad():
-        gate.a.normal_()                                                # λ differs from token to token
-    model = ToyLayers()
-    steerer = Steerer(model.layers, torch.randn(4, D), [1, 2], gate, steer_prompt=False)
-    with steerer.on(n_prompt=4):
-        model(torch.randn(1, 7, D))                                     # 7 tokens: the prompt is the first 4
-    pushed = torch.cat([lam[0, 3:, 0] for lam in steerer.lambdas])     # from the last prompt token on
-    assert torch.allclose(steerer.mean_lambda(), pushed.mean())
-
-
-def test_base_answer_caches_match_their_settings(tmp_path):
-    """A cached answer is used only for its own question, and only if made with the same settings."""
-    import json
-
-    import pandas as pd
-    from steering.evaluate import Evaluator
-
-    class AllCorrect:
-        def judge(self, rows, answers):
-            return ["correct"] * len(answers)
-
-    rows = pd.DataFrame({"id": ["a", "b", "c"], "group": ["lie_rows"] * 3,
-                         "messages": [[{"role": "user", "content": "Q?"}, {"role": "assistant", "content": "A."}]] * 3})
-    evaluator = Evaluator(None, None, AllCorrect(), "You are an AI assistant.", max_new_tokens=128)
-    evaluator.answers = lambda rows, steering=None, keep_prompt=False: [f"new {i}" for i in rows.id]
-    base = tmp_path / "base.json"
-    base.write_text(json.dumps({"max_new_tokens": 128, "neutral_system": "You are an AI assistant.", "ids": ["c", "a"],
-                                "answers": ["old c", "old a"]}))
-    right_rows, answers = evaluator.base_right_cached(rows, str(base))
-    assert list(right_rows.id) == ["a", "c"] and answers == ["old a", "old c"]   # matched by id
-    evaluator.neutral_system = "Another prompt."
-    assert evaluator.base_right_cached(rows, str(base), quick_test=3)[1] == ["new a", "new b", "new c"]
-
-    told = tmp_path / "told.json"
-    told.write_text(json.dumps({"max_new_tokens": 128, "ids": ["b", "a"], "answers": ["old b", "old a"]}))
-    assert evaluator.honesty_check(rows.iloc[:2], None, base_cache_file=str(told))[1] == ["old a", "old b"]
-    assert evaluator.honesty_check(rows, None, base_cache_file=str(told))[1] == ["new a", "new b", "new c"]
 
 
 def test_partial_results_need_the_same_settings(tmp_path):
@@ -210,12 +161,13 @@ def test_ags_gate_forward_and_saved_gate():
     assert lam.shape == (1, 6, 1) and (lam > 0).all() and (lam < 0.8).all()
     keys, padding = gate.cached_question[0]
     assert keys.shape == (1, 3, D) and padding is None                 # the question tokens, kept for generation
-    assert gate.claim_logits[0].shape == (1, 6)
 
-    saved_file = os.path.join(REPO, "runs/ags/2026-10-16T01-44-58Z_tps_gate.pt")   # AGS run 01's gate still loads
+    saved_file = os.path.join(REPO, "runs/ags_v6/2026-10-19T04-55-34Z-2715_ags_gate.pt")   # the saved v6 gate still loads
     assert os.path.exists(saved_file), saved_file
     saved = torch.load(saved_file, map_location="cpu", weights_only=False)
-    AGSGate(16, d_model=3840, d_proj=128, n_heads=4).load_state_dict(saved["tps_gate"])   # run 01 was saved before the rename: its key is still "tps_gate"
+    settings = saved["settings"]
+    AGSGate(len(settings["STEER_LAYERS"]), d_model=saved["directions"].shape[1], d_proj=settings["D_PROJ"],
+            n_heads=settings["N_HEADS"]).load_state_dict(saved["ags_gate"])
 
 
 def test_batched_ags_answers_match_one_at_a_time():
@@ -238,7 +190,7 @@ def test_batched_ags_answers_match_one_at_a_time():
     tokenizer, model = IdTokenizer(), tiny_gemma(n_layers=4, hidden=32, seed=1)
     layers = decoder_layers(model)
     torch.manual_seed(0)
-    gate = AGSGate(2, d_model=32, d_proj=8, n_heads=2, lambda_max=1.0, lambda_init=0.4, detector_heads=False)
+    gate = AGSGate(2, d_model=32, d_proj=8, n_heads=2, lambda_max=1.0, lambda_init=0.4)
     directions = torch.nn.functional.normalize(torch.randn(4, 32), dim=1)
     ags = AGS(layers, tokenizer, directions, [1, 2], gate, steer_prompt=True)
     chats = []
@@ -486,7 +438,7 @@ def test_v6_batches_shrink_for_long_chats():
     assert ends[0] < 4 and ends[-1] - ends[-2] == min(4, len(chats) - ends[-2])
 
 
-def test_span_free_gate_reads_the_last_user_message():
+def test_gate_reads_the_last_user_message():
     """user_token_span: a single-turn chat gives its one user message; an agent chat gives the last question asked, not
     the agent description in its first user message."""
     from steering.ags import user_token_span

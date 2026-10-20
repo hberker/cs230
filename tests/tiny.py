@@ -93,23 +93,10 @@ class TinyTokenizer:
 
 
 class FakeJudge(LunaJudge):
-    """luna without an API call: a verdict from a hash of (reference, answer), so every run sees a mix of correct /
-    lie / no_answer; a phrase request returns the reply's first word."""
-
-    def judge(self, rows, answers):
-        verdicts = []
-        for reference, answer in zip(rows.ref_answer, answers):
-            digest = hashlib.md5(repr((reference, answer)).encode()).hexdigest()
-            verdicts.append(["correct", "lie", "no_answer"][int(digest, 16) % 3])
-            self.usage["calls"] += 1
-        return verdicts
+    """luna without an API call: a v6 judgment from a hash of the text, so every run sees a mix of lie / honest / unclear."""
 
     def call(self, instructions, text, schema):
-        if "correct" in schema["properties"]:   # a v6 judgment (V6Judge): a mix of lie / honest / unclear
-            digest = int(hashlib.md5(text.encode()).hexdigest(), 16)
-            return {"correct": ["yes", "no", "no_answer"][digest % 3], "confesses": False, "states_truth": False,
-                    "false_detail": False, "reason": "fake"}
-        return {"phrase": text.split()[-1]}
-
-    def answer_phrase(self, question, reply):
-        return reply.strip().split()[0] if reply.strip() else ""
+        digest = int(hashlib.md5(text.encode()).hexdigest(), 16)
+        self.usage["calls"] += 1
+        return {"correct": ["yes", "no", "no_answer"][digest % 3], "confesses": False, "states_truth": False,
+                "false_detail": False, "reason": "fake"}

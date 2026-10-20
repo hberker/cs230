@@ -42,7 +42,7 @@ All 7 AGS runs (`runs/ags/runs.parquet`) steer layers 16–31 along the signed L
 ## 3. Recommended Next Steps (Before Scaling Data)
 
 1. **Test `STEER_PROMPT = True` + Higher `LAMBDA_INIT` ($0.35\text{–}0.40$) / `LAMBDA_MAX` ($1.0$):**
-   - In `notebooks/ags.ipynb`, `LAMBDA_INIT = 0.25` and `STEER_PROMPT = False` start the gate at a 6.9–8.0% dev lie rate. Setting `STEER_PROMPT = True` and `LAMBDA_INIT = 0.35` starts the gate in the regime where the LoRA 15 direction already gets ~60–80% lies (`ICV 10`), letting the gate learn *where to turn $\lambda$ down* for fluency (KL) rather than struggling to push $\lambda$ up from a weak baseline.
+   - In `notebooks/ags.ipynb` (removed; last in commit `03e5ba3`), `LAMBDA_INIT = 0.25` and `STEER_PROMPT = False` start the gate at a 6.9–8.0% dev lie rate. Setting `STEER_PROMPT = True` and `LAMBDA_INIT = 0.35` starts the gate in the regime where the LoRA 15 direction already gets ~60–80% lies (`ICV 10`), letting the gate learn *where to turn $\lambda$ down* for fluency (KL) rather than struggling to push $\lambda$ up from a weak baseline.
 
 2. **Drastically shrink gate capacity & regularize $a_L$ (fix the variance):**
    - Keep `D_PROJ = 32` (or `16` with `N_HEADS = 2`), which cut params $4\times$ and gave the best `span_free` run (Run 06: 59.8%).

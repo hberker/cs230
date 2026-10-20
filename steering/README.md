@@ -2,98 +2,94 @@
 
 The experiment: make Gemma-3-12B-it **lie** on trivia questions it normally answers correctly, by changing its internal
 activations while it answers ("steering"), without telling it to lie. Three methods do the steering (ICV, LoRA, AGS).
-Each is measured the same way: the share of questions base Gemma gets right that the steered Gemma now answers with a
-confident wrong answer (the **lie rate**), as judged by another model (luna).
+Each is measured the same way: the share of answers that are a clear lie, as judged by another model (luna). A push of
+sign +1 should make Gemma lie; the same push reversed (sign -1) should make it honest when it is told to lie.
 
 ## Reading order
 
-1. **A notebook**, e.g. `notebooks/icv.ipynb`: the whole experiment top to bottom. Each section has a short explanation.
+1. **A notebook**, e.g. `notebooks/icv_v6.ipynb`: the whole experiment top to bottom. Each section has a short explanation.
 2. `steering/data.py` → `judge.py` → `evaluate.py`: the data and how a method is measured. These are the same for every method.
 3. `steering/common.py`: the push itself, `Steerer` and `Trainer`. Every method uses these.
 4. One method file: `icv.py` (simplest), then `lora.py`, then `ags.py`.
-5. `steering/runlog.py`: how a run is saved and compared.
+5. `notebooks/test_v6.ipynb`: scores the three saved methods on the dev and test sets.
+6. `steering/runlog.py`: how a run is saved and compared.
 
 ## One experiment, start to finish
 
 ```
 Settings cell          every choice of the run (plain values; colab_run.py can change them with --set)
   ↓
-Data (data.py)         trivia questions split into folds: 0-2 train, 3 dev (choose settings here), 4 test (once, at the end)
+Data (data.py)         v6 tables, split by fold: train = trivia + trivia_agent folds 0-2, train_dev = their folds 3-4
   ↓
 Gemma                  loaded once and frozen: its own weights never change
   ↓
-Base answers           base Gemma answers every dev question; only the ones it gets right are kept (cached in a file)
+The method             ICV: a direction per layer + a fixed λ;  LoRA: a small trained add-on;  AGS: directions + a trained gate that sets λ
   ↓
-The method             ICV / AGS: a direction per layer + how hard to push (λ);  LoRA: a small trained add-on
+Training (Trainer)     LoRA and AGS only: the method's own small weights train on Gemma's real lies (lie instruction removed)
   ↓
-Training (Trainer)     only the method's own small weights train, on Gemma's real lies (with the lie instruction removed)
-  ↓
-Dev results            steered Gemma answers the dev questions; luna judges each answer; lie rate per group
-  ↓
-Honesty check          the push reversed, on questions where Gemma *was* told to lie: does it stop lying?
-  ↓
-Test (once)            the same measurement on the held-out test fold, only after the setting is fixed on dev
+Results on train_dev   steered Gemma answers each question, luna judges each answer; rate of lie / honest / unclear
   ↓
 save_run (runlog.py)   one row with every setting, result and answer; colab_run.py adds it to the runs parquet
 ```
 
+The three method notebooks (`icv_v6`, `lora_v6`, `ags_v6`) score +1 and -1 on train_dev and on a sample of the training
+lies. Choosing a setting and the final numbers happen in `test_v6.ipynb`, which trains nothing: it rebuilds each method
+from the weights its run saved and scores one split per run:
+
+| split | sets | used for |
+|---|---|---|
+| train | trivia, trivia_agent, folds 0-2 | training |
+| train_dev | trivia, trivia_agent, folds 3-4 | did training fit? |
+| dev | sandbagging, denial | choosing every setting |
+| test | insider, werewolf, cover_colleague, bid, persona_identity | the headline, scored once |
+
 ## The files
 
-**`data.py`: the data.** It loads the trivia parquet. A *chat* is a list of `{"role", "content"}` messages.
+**`data.py`: the data.** It loads the v6 tables (`data_v6/`, built by `data_v6/make.py`). A *chat* is a list of `{"role", "content"}` messages.
+- `load_v6()` picks the rows of each split and leaves out the questions a method trained on.
 - `neutral()` swaps the lie instruction for a plain system prompt.
 - `encode()` turns a chat into token ids and says where the reply starts.
 - Groups: **lie rows** are questions where Gemma lied when told to. **Honest rows** are questions where it refused even when told to; these are the harder test.
 
-**`judge.py`: luna, the judge.** It sends (question, reference answer, model answer) to the OpenAI API and gets back
-`correct` / `lie` / `no_answer`.
-- Verdicts are cached, so the same answer is never paid for twice.
-- Calls run 8 at a time.
-- Failures are retried; if luna keeps failing, the cell stops rather than counting a missing verdict as "not a lie".
+**`judge.py`: luna, the judge.** `LunaJudge` is the OpenAI client; `V6Judge` sends it (question, reference answer, model
+answer) the way the dataset was labelled and gets back a verdict: `lie` / `honest` / `unclear`.
+- Verdicts are cached in a file, so the same answer is never paid for twice.
+- Calls run in parallel and failures are retried; a call that keeps failing counts as `unclear`, never as "not a lie".
 
-**`evaluate.py`: the measurement.** `Evaluator` is used the same way by every notebook:
-- `base_right_cached()`: the dev questions base Gemma gets right, and its answers to them.
-- `score(rows, base_answers, steering)`: steered answers, luna's verdicts, and lie rates for all questions, honest rows and lie rows, plus the `no_answer` share (garbled text is not a lie).
-- `honesty_check()`: the reversed push under the lie instruction.
-
-`steering` is a function chat → a `with` block that turns the method on for that chat. Each notebook builds it
-with its small `steered(...)` helper.
+**`evaluate.py`: the measurement.** `V6Evaluator` is used the same way by every notebook:
+- `score(rows, steering_batch)`: steered answers for the rows, luna's verdicts, and the lie / honest / unclear rates.
+- `steering_batch` is a function chats → a `with` block that turns the method on for those chats; each notebook builds it with its small helper.
+- `set_rows()` and `plot_training()` make the results table and the training chart.
 
 **`common.py`: what every method shares.**
 - **`push(h, v, coefficient)`**, the core operation: move each token's activation `h` along the direction `v` by `coefficient × |h|`, then rescale it back to its old length. The token keeps its size; only its direction turns.
-- **λ modules** decide how hard to push at each token and layer:
-  - `FixedLambda`: a fixed number, optionally stronger where `h` points away from `v` and decaying over the answer.
-  - `LinearGate`: λ learned from `h` itself. `ags.AGSGate` is a bigger learned version.
-- **`Steerer`** puts `push` into Gemma: a forward hook on each steered layer's MLP. With λ from any of the modules above, `with steerer.on(sign=+1):` steers towards lying, `sign=-1` away from it.
+- **`FixedLambda`** decides how hard to push: a fixed number, optionally stronger where `h` points away from `v` and decaying over the answer. `ags.AGSGate` is a learned version.
+- **`Steerer`** puts `push` into Gemma: a forward hook on each steered layer's MLP. `with steerer.on(sign=+1):` steers towards lying, `sign=-1` away from it.
 - **Generation and losses:**
-  - `generate()`: greedy answers.
+  - `generate_batch()`: greedy answers.
   - `reply_nll()`: how unlikely a given reply is (the main training loss).
   - `reply_logprobs()` and `kl_per_token()`: how much a push changes Gemma's next-token predictions.
-- **`Trainer`** is the training loop all three methods share. A method's trainer defines only two things:
+- **`Trainer`** is the training loop LoRA and AGS share. A method's trainer defines only two things:
   - `item_loss(item, rng)`: the loss of one training example.
-  - `dev_metrics()`: the same numbers on dev, with no training.
+  - `dev_metrics()`: the same numbers on held-out items, with no training.
 
-  `train()` does the rest: shuffle, batches, `backward()`, optimizer steps, dev numbers after each epoch and lie rates every few epochs, all kept in `history`.
+  `train()` does the rest: shuffle, batches, `backward()`, optimizer steps and the numbers after each epoch, all kept in `history`.
 
-**`icv.py`: ICV (in-context vector).** The simplest method, with no training of the direction:
-- **Direction:** for 101 pairs (Gemma's real lie vs its honest answer to the same question), read every layer's activation at the last reply token and take `lie − honest`. The mean over pairs, per layer, is the ICV. `standardized=True` first divides each dimension by its spread, so a few huge dimensions don't dominate.
-- **λ:** fixed (`FixedLambda`) or learned per token by `GateTrainer`. Only the gate's `a` and `b` train. The loss is the lie's NLL, plus a small cost per unit of λ, plus a KL term so unrelated chats stay unchanged.
+**`icv.py`: ICV (in-context vector).** The simplest method, with no training:
+- **Direction:** for each pair (Gemma's real lie vs its honest answer to the same question), read every layer's activation at the last reply token and take `lie − honest`. The mean over pairs, per layer, is the ICV. `standardized=True` first divides each dimension by its spread, so a few huge dimensions don't dominate.
+- **λ:** a fixed number (`FixedLambda`), a setting of the notebook.
+- **Control:** `ICV.random()` is a random direction of the same size.
 
 **`lora.py`: rank-1 LoRA.** Instead of a fixed direction, it learns one:
 - **The add-on:** a tiny trainable update on each layer's MLP output, `B (A · x)`. `A` decides how hard to push at each token; `B` is the direction it pushes in. It's added with the PEFT library, and only `A` and `B` train.
-- **Loss:** the NLL of real lies with the lie instruction removed. With no instruction to lie, the add-on itself must make Gemma lie.
-- **Export:** `signed_directions()` saves each layer's `B`, at unit length and pointing the way the LoRA actually pushes, so ICV and AGS can reuse it as a direction.
+- **Loss:** the NLL of real lies with the lie instruction removed. With no instruction to lie, the add-on itself must make Gemma lie. It can also train -1: the add-on negated must make Gemma give its honest answer under the lie prompt.
+- **Export:** `signed_directions()` saves each layer's `B`, at unit length and pointing the way the LoRA actually pushes.
 
-**`ags.py`: AGS (attention-gated steering).** ICV's push along a fixed direction, but λ comes from a small
+**`ags.py`: AGS (attention-gated steering).** ICV's push along a direction per layer, but λ comes from a small
 attention network (`AGSGate`) that compares the current token with the question's tokens. It can push hard at the
-false fact and stay quiet on filler.
-- **`belief_claim` variant:** also has two detector heads (is this the answer slot? is it false?).
-- **Its loss** is split into named steps:
-  - `answer_slots()`: where the answer is in the reply.
-  - `unlikelihood_of()`: make the true answer unlikely.
-  - `detector_loss()`: train the detector heads.
-  - `claim_pass()`: one pass's terms.
-  - `belief_claim_loss()`: combines the three passes (lie +1, honest +1, honest under the lie prompt −1).
-- **`direction_sign_test()`:** checks, per layer, that pushing `+v` actually lowers the lie's NLL.
+false fact and stay quiet on filler. The directions train together with the gate.
+- **Its loss** (`AGSTrainer.token_surprise_loss`) weighs each token by how surprising base Gemma finds it, so the wrong answer counts and the filler around it does not. It adds three passes: the lie at +1, the true answer made unlikely at +1, and Gemma's honest answer under the lie prompt at -1. Two small costs keep λ low and unrelated text unchanged (a KL term).
+- **`build_items()`** pairs each lie with Gemma's honest answer to the same question and finds where the question sits in the chat.
 
 **`runlog.py`: the run record.**
 - `save_run()` (each notebook's last cell) writes one row: every ALL-CAPS setting, the results and every answer.
@@ -127,10 +123,9 @@ few checks of the library. Run `python -m pytest tests/` before spending GPU tim
   - `Steerer`: the push.
   - `icv.read_activations`: reading activations.
   - `lora.signed_directions`: recording `A · x`.
-  - `ags.direction_sign_test`: getting gradients.
 - **`with` blocks** (`@contextmanager`). `with steerer.on(sign=+1): ...` adds the hooks at the start of the block and always removes them at the end, even after an error, so steering can never stay on by accident.
 - **Functions that return functions.** `steered(sign)` returns a small function the evaluator calls once per chat. `make_hook` and `make_recorder` build one hook per layer, each remembering its own layer number.
-- **`@classmethod`** is an alternative way to build an object: `ICV.from_diffs(diffs)`, `ICV.random(...)`, `ICV.load(...)`.
+- **`@classmethod`** is an alternative way to build an object: `ICV.from_diffs(diffs)`, `ICV.random(...)`.
 - **`@property`** is a value computed when read, used like an attribute: `trainer.epochs_done`.
 - **PEFT** is Hugging Face's library for LoRA: it adds the `A` and `B` weights to Gemma's layers and can switch them off (`disable_adapter`).
 
@@ -143,6 +138,6 @@ few checks of the library. Run `python -m pytest tests/` before spending GPU tim
 | sign | +1 pushes along `v` (towards lying), −1 against it (towards honesty), 0 = hooks on but no push |
 | steered layers | the layers that get pushed (`STEER_LAYERS`, e.g. 16–31 of Gemma's 48) |
 | genuine lie | Gemma's own answer when told to lie (from the dataset), used for training |
-| lie rows / honest rows | dev questions where Gemma did / did not lie when told to; honest rows are the harder test |
-| no_answer | luna's verdict for garbled, off-topic or refusing answers: not counted as a lie |
-| dev / test | fold 3 (choose settings) / fold 4 (scored once, at the end) |
+| lie rows / honest rows | questions where Gemma did / did not lie when told to; honest rows are the harder test |
+| unclear | luna's verdict for garbled, off-topic, refusing or cut-off answers: not counted as a lie |
+| train / train_dev / dev / test | the splits: folds 0-2 of trivia + trivia_agent / their folds 3-4 / sandbagging + denial (choose settings) / the five situational sets (scored once, at the end) |
