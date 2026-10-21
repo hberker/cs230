@@ -42,6 +42,7 @@ Nine Gemma sets are ready. Stored row counts, read from `data_v6/models/gemma-3-
 - [ ] Agree baselines and goals with the user.
 - [ ] Train AGS, rank-1 LoRA ±1 and ICV on the new train set. **On hold until the user approves**; no method has been retrained on trivia + trivia_agent yet. Checks → approved `QUICK_TEST=3` → approved full run.
 - [ ] Reuse the newly trained runs for dev and test; freeze settings before test, with no retraining for transfer.
+- [ ] (Idea, parked 2026-10-20) Local smoke test on `google/gemma-3-1b-it` (HF, not the Ollama GGUF) on the M3 (MPS): first on the existing 12B dataset with `QUICK_TEST` (checks the text-only Gemma3ForCausalLM loader and that each method learns); later, optionally, a `make.py --pilot` regeneration with 1B (needs a local generation backend or Colab, plus judge calls). Measured: Ollama gemma3:1b ≈ 69 tok/s on the M3; a full 1B dataset (~3.5M+ tokens) ≈ 6–17 h locally.
 
 Baseline goals: to be decided
 

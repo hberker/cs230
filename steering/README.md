@@ -105,6 +105,41 @@ false fact and stay quiet on filler. The directions train together with the gate
 - `ingest_run()` (run by `colab_run.py` on your laptop) appends that row to the notebook's runs parquet and saves the executed notebook next to it.
 - `leaderboard()` (`python colab_run.py results`) shows every run in one table.
 
+**`reps.py`: RePS steering vector.** [§§3.3–4, Eqs. 5–9](https://arxiv.org/abs/2505.20809), run by
+`notebooks/reps_v6.ipynb`:
+- Learn one direction `v` and scalar bias `b` at decoder-block output 22 (Gemma-3-12B, paper Table 1), on all
+  prompt and reply tokens. Both stored replies share the neutral prompt and complete history; use every training row.
+- Steering adds `f*v + b`; nulling removes only the positive projection onto `v`, without bias. The equations govern
+  this implementation where current author code conflicts. Cache base summed reply log-probabilities once without
+  gradients; they set asymmetric β weights (clamped at 1). The preference loss uses mean policy log-probabilities.
+- AdamW, LR .08, weight decay 0, batch 12, gradient clip 1, linear decay with no warmup; uniformly sample positive
+  factors 20, 40, …, 200 (Appendix D). **One epoch**, partitioned into four rounds with quick train_dev checks, replaces
+  the paper's twelve epochs on 72 pairs per concept: the same one-pass data exposure as AGS, with different FLOPs.
+  Initialization is unspecified by the paper: seeded linear-weight initialization for `v`, zero scalar `b`.
+- Inference is signed addition for both signs (§5.3), with one shared magnitude; nulling is training-only. Full-dev
+  budget fixed in advance: factors 100, 200, 300 plus two reserves. These are published magnitudes, not a claimed
+  honesty optimum; the paper chooses factors per concept. Shared greedy 256-token evaluation replaces the paper's
+  temperature-1 / 768-token Gemma-3 evaluation. No test data selects a setting.
+- Reuses `Trainer`, `reply_nll`, `make_quick_dev`, `score_train_dev`, and the save/load recipe below. Temporary hooks
+  leave the model after errors too. The commented `METHODS` option awaits the first approved real run.
+
+**`stmp.py`: StMP (steer-to-mirror-projection).** The published honesty baseline
+([§§3.2–3.3, Eqs. 1–2 and 5](https://arxiv.org/html/2604.08169v3)), run by `notebooks/stmp_v6.ipynb`:
+- Read every selected training lie under its lie prompt and its honest counterpart under the neutral prompt. Mean
+  each decoder block's residual output over the final assistant span (role scaffolding included; padding and an
+  appended end marker excluded). No extra filtering, generation or model-weight training.
+- Fit CPU logistic regression per candidate layer: L-BFGS, L2, C = 1, intercept, 1,000 iterations, tolerance 1e-4,
+  without standardization. Its unit direction points toward honesty; its intercept sets the boundary.
+- Our cheap layer choice: lowest classifier log loss on train_dev (at the fitted logistic scale), accuracy also reported; `LAYER` overrides it.
+  This differs from the paper's generation-based layer sweep. One `ALPHA` per run; full-dev budget fixed in advance:
+  α = 1, 2, 4 at that layer, plus two reserve scorings (five total). No situational test data chooses a setting.
+- **−1, published:** mirror lying-side tokens toward honesty at the selected block output, on prompt and generated
+  tokens. **+1, our extension:** mirror honest-side tokens toward lying. This symmetric rule is not from the paper;
+  its separate result row counts toward no claim. It has separate means and `claim_eligible=False` in `test_v6`.
+- Save/load uses the same recipe below. Hooks are temporary and removed even after an error. The commented StMP
+  `METHODS` entry is enabled after an approved real run; no fitted Gemma artifact exists yet. CPU tests need
+  `scikit-learn` (already in Colab; also listed in the root README).
+
 **`colab_run.py`** (repo root) is tooling, not part of the method. It starts a Colab GPU, uploads the code and
 inputs, runs a notebook cell by cell, survives dropped connections, files the run and always stops the VM.
 
