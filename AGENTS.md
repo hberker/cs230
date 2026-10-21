@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Read `README.md` (project, folders, how to run) and `steering/README.md` (the code, file by file) first.
+Read `README.md` (project, folders, how to run) and `steering/README.md` (the code, file by file) first. Read `docs/notes/tasks.md` for what to do next.
 
 ## Checks
 - `python -m pytest tests/` (CPU, ~15 s: every notebook end to end on a tiny model) and `python -m pyflakes colab_run.py steering tests`, before every commit and before any Colab run.

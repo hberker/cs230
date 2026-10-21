@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Read `README.md` (project, folders, how to run) and `steering/README.md` (the code, file by file) first.
+Read `README.md` (project, folders, how to run) and `steering/README.md` (the code, file by file) first. Read `docs/notes/tasks.md` for what to do next.
 
 ## Checks
 - `python -m pytest tests/ data_v6/tests/` (CPU: every notebook end to end on a tiny model, and the dataset code) and `python -m pyflakes colab_run.py steering tests data_v6`, before every commit and before any Colab run.
