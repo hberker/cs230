@@ -32,14 +32,24 @@ If answers start garbling partway through training, lower `LAMBDA_MAX` (e.g. 0.3
 .venv/bin/python colab_run.py run notebooks/stmp_v6.ipynb --session cs230-stmp \
   --set 'EXPERIMENT_NAME="stmp_v6_alpha1"' --set ALPHA=1.0
 ```
-Next: `ALPHA` 2, then 4.
+Fit once at `ALPHA=1`. Score 2, then 4, plus two reserves from that saved file: one `test_v6` run per extra magnitude. Each full scoring counts toward the five-scoring budget.
+```bash
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test \
+  --set 'EXPERIMENT_NAME="stmp_v6_alpha2_train_dev"' --set 'SPLIT="train_dev"' \
+  --set 'METHODS={"stmp": {"file": "runs/stmp_v6/<run file>", "alpha": 2.0}}'
+```
 
 **4. RePS** (new; layer 22)
 ```bash
 .venv/bin/python colab_run.py run notebooks/reps_v6.ipynb --session cs230-reps \
   --set 'EXPERIMENT_NAME="reps_v6_f200"' --set STEER_FACTOR=200.0
 ```
-Next: `STEER_FACTOR` 100, then 300.
+Train once at `STEER_FACTOR=200`. Score 100, then 300, plus two reserves from that saved file: one `test_v6` run per extra magnitude. Each full scoring counts toward the five-scoring budget.
+```bash
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test \
+  --set 'EXPERIMENT_NAME="reps_v6_f100_train_dev"' --set 'SPLIT="train_dev"' \
+  --set 'METHODS={"reps": {"file": "runs/reps_v6/<run file>", "steer_factor": 100.0}}'
+```
 
 **5. LoRA ±1** (optional; vs `lora_v6` run 02, only the training data changes)
 ```bash
