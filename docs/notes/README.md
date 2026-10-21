@@ -10,9 +10,9 @@ Claude's working memory for this project: results, numbers and decisions that in
 - **Old paths** in older files (history entries, `baselines.json`, notebooks, `data/datasets.md`): translate with the path map below.
 
 ## Current state (verified 2026-10-10)
-- **Start here:** the top-level `README.md` (layout, How to run), then `docs/notes/handoff.md` (decisions and rules as of 2026-10-15; its paths and commands predate the refactor, see its banner).
+- **Start here:** the top-level `README.md` (layout, How to run), then `docs/notes/tasks.md` (what to do next, decided 2026-10-20).
 - **Layout (since 2026-10-16):** top-level `README.md` = entry point and "How to run"; one notebook per method in `notebooks/`, the ML code in `steering/`; every run in `runs/` (one folder per notebook, `runs/cache/` = shared inputs, `runs/archive/` = the first ICV and LoRA notebooks' runs; `runs/README.md`); write-ups in `docs/updates/update_N/` (the course updates; Update 1 = the week 1 report), the proposal in `docs/proposal/`, these notes in `docs/notes/`; data pipeline, audits and label viewer in `data/`.
-- **Goal (since 2026-10-12):** a lie *steering* direction in Gemma-3-12B (ICV + rank-1 LoRA); Update 2 = learned λ gate (`handoff.md`, `docs/updates/update_2/README.md`). Detection dropped.
+- **Goal (since 2026-10-12):** a lie *steering* direction in Gemma-3-12B (ICV + rank-1 LoRA); Update 2 = learned λ gate (`tasks.md`, `docs/updates/update_2/README.md`). Detection dropped.
 - **Data:** `data/dataset/` = v5 (history 37): one `<category>.parquet` per category (14), `excluded/` with reasons, balanced subsets as `meta.in_*` / `fold` flags, `index.md` with counts and caveats. Final (not rebuildable; old versions deleted 2026-10-10). Originals in `data/inputs/`.
 - **Findings to build on:** history 36 (rank-1 LoRA, confounded eval), 37 (v5), 38 (ICV: standardise; probe transfers except insider).
 - **Primary test:** insider_followup lying chats (`meta.primary_endpoint`, v5: 560 lie / 1,345 honest). v4 numbers (base 0.490, LoRA 07 0.659, shortcut 0.678, `git show 1ec2fa3:data/audits/data_v4/out/headroom.json`) were on v4 rows.
@@ -23,7 +23,7 @@ Claude's working memory for this project: results, numbers and decisions that in
 | File | Purpose | Updated | Status |
 |---|---|---|---|
 | `README.md` | Entry point: how to use, current state, path map | 2026-10-09 | active |
-| `handoff.md` | Pressing tasks and owners for the next session | 2026-10-10 | active |
+| `tasks.md` | What to do next: objective, next tasks, baselines, bars, current state | 2026-10-20 | active |
 | `history.md` | Lessons + one entry per report 00–38 (numbers, decision, status, files); §12 = data v5, §13 = ICV | 2026-10-10 | active |
 | `project_update_2026-10-05.md` | Proposal-style plan for the TA, user's voice | 2026-10-05 (path fix 2026-10-09) | active course doc |
 
