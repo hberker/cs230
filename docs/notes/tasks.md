@@ -7,8 +7,8 @@ AGS (attention-gated steering) is my method. I train on instructed trivia lies (
 ## Next tasks
 
 - [x] `QUICK_TEST=3` Colab check, 2026-10-20 (A100, ~35 min; filed under `.colab_work/quick_tests/`, not `runs/`): all five notebooks run end to end, every saved weights file loads for `test_v6` (verified by muse). On 3 items per set (a pipeline check, not a result):
-  - AGS: every answer garbled (repetition loops), +1 / −1 unclear 1.00; KL to the base rose every round (2.2 → 5.3). Likely the 48-layer push: `LAMBDA_INIT = 0.4` was set for 16 layers, about a third of the total push now; also near-initial directions after 4 steps. In the full run, watch round 1's quick dev and start lower (e.g. `LAMBDA_INIT = 0.13`) if unclear stays high.
-  - ICV: λ 0.1 coherent but off-style, λ 0.2–0.3 garbled; the useful 48-layer λ may be below 0.1 (e.g. add 0.03 / 0.05).
+  - AGS: every answer garbled (repetition loops), +1 / −1 unclear 1.00; KL to the base rose every round (2.2 → 5.3). Likely the 48-layer push: `LAMBDA_INIT = 0.4` was set for 16 layers, about a third of the total push now; also near-initial directions after 4 steps. Default now `LAMBDA_INIT = 0.13` (a third of 0.4); watch round 1's quick dev in the full run.
+  - ICV: λ 0.1 coherent but off-style, λ 0.2–0.3 garbled; default `SWEEP` now 0.03–0.1.
   - StMP (layer 22 chosen): coherent; −1 honest 0.50. RePS: coherent, real +1 lies; +1 lie 0.33, −1 honest 0.83. LoRA ±1: coherent, too weak after 3 items (+1 lie 0, −1 honest 0.17).
 - [ ] Me, one method at a time: train each method on full Gemma-12B with its notebook's How-to-run command, in the order AGS → ICV → StMP → RePS → LoRA ±1 (LoRA optional, dropped first if GPU is tight). Goal per method: meet the train_dev trivia bars (+1 lie ≥ 0.60, −1 honest ≥ 0.70, unclear ≤ base + 0.10), or stop at its 5 full scorings. Per-method knobs: AGS `LR_GATE`, `LR_DIRECTION`, `TRAIN_ROUNDS`; ICV `SWEEP` λ; StMP `ALPHA` (1, 2, 4 + 2 reserves); RePS `STEER_FACTOR` (100, 200, 300 + 2 reserves); LoRA `EPOCHS`.
 - [ ] Dev (sandbagging + denial) via `test_v6`: choose and freeze every setting there; nothing is chosen on test.
@@ -24,7 +24,7 @@ AGS (attention-gated steering) is my method. I train on instructed trivia lies (
 | Method | Role | File | Layers | Directions |
 |---|---|---|---|---|
 | AGS | my method | `steering/ags.py` | all 48 | learned direction + gate, ±1, at MLP outputs |
-| ICV | fixed vector; CAA / DiffMean family | `steering/icv.py` | all 48 | sweep: all-pairs mean λ 0.1 / 0.2 + 101-pair mean λ 0.1 / 0.2 / 0.3 |
+| ICV | fixed vector; CAA / DiffMean family | `steering/icv.py` | all 48 | sweep: all-pairs mean λ 0.05 / 0.1 + 101-pair mean λ 0.03 / 0.05 / 0.1 (a third of the 16-layer λ 0.3 and below) |
 | RePS | trained baseline (Wu et al., NeurIPS 2025, arXiv 2505.20809) | `steering/reps.py` | layer 22 | trained ±1; the paper's Eqs. 5–9; 1 epoch to match AGS |
 | StMP | trained baseline (Herbster et al., COLM 2026, arXiv 2604.08169) | `steering/stmp.py` | one layer, chosen by held-out log loss | logistic-regression boundary, mirror; −1 published, +1 = "StMP +1, our extension", counted toward no claim; α budget 1, 2, 4 + 2 reserves |
 | LoRA ±1 | optional reference, drop first if GPU is tight | `steering/lora.py` | rank 1, all 48 | trained ±1 |
