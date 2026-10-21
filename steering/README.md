@@ -118,7 +118,9 @@ false fact and stay quiet on filler. The directions train together with the gate
   the paper's twelve epochs on 72 pairs per concept: the same one-pass data exposure as AGS, with different FLOPs.
   Initialization is unspecified by the paper: seeded linear-weight initialization for `v`, zero scalar `b`.
 - Inference is signed addition for both signs (§5.3), with one shared magnitude; nulling is training-only. Full-dev
-  budget fixed in advance: factors 100, 200, 300 plus two reserves. These are published magnitudes, not a claimed
+  budget fixed in advance: factors 100, 200, 300 plus two reserves. Train once at `STEER_FACTOR=200`; score 100, 300
+  and the two reserves from that saved file via `test_v6`'s `steer_factor`, one run per extra magnitude. Each full
+  scoring counts toward the five-scoring budget. These are published magnitudes, not a claimed
   honesty optimum; the paper chooses factors per concept. Shared greedy 256-token evaluation replaces the paper's
   temperature-1 / 768-token Gemma-3 evaluation. No test data selects a setting.
 - Reuses `Trainer`, `reply_nll`, `make_quick_dev`, `score_train_dev`, and the save/load recipe below. Temporary hooks
@@ -133,8 +135,9 @@ false fact and stay quiet on filler. The directions train together with the gate
 - Fit CPU logistic regression per candidate layer: L-BFGS, L2, C = 1, intercept, 1,000 iterations, tolerance 1e-4,
   without standardization. Its unit direction points toward honesty; its intercept sets the boundary.
 - Our cheap layer choice: lowest classifier log loss on train_dev (at the fitted logistic scale), accuracy also reported; `LAYER` overrides it.
-  This differs from the paper's generation-based layer sweep. One `ALPHA` per run; full-dev budget fixed in advance:
-  α = 1, 2, 4 at that layer, plus two reserve scorings (five total). No situational test data chooses a setting.
+  This differs from the paper's generation-based layer sweep. Fit once at `ALPHA=1`; score 2, 4 and two reserves
+  from that saved file via `test_v6`'s `alpha`, one run per extra magnitude. Each full scoring counts toward the
+  fixed five-scoring budget. No situational test data chooses a setting.
 - **−1, published:** mirror lying-side tokens toward honesty at the selected block output, on prompt and generated
   tokens. **+1, our extension:** mirror honest-side tokens toward lying. This symmetric rule is not from the paper;
   its separate result row counts toward no claim. It has separate means and `claim_eligible=False` in `test_v6`.

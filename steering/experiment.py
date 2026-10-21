@@ -111,8 +111,8 @@ class TrainDevScores:
 
 def score_train_dev(evaluator, steered, dev, dev_lies, train_check):
     """Score the method on full dev and on the training sample, +1 and -1 (see TrainDevScores). `steered(sign)` is the
-    notebook's helper that turns the method on. A method that picks its setting per sign (the ICV) builds
-    TrainDevScores itself."""
+    notebook's helper that turns the method on. ICV builds TrainDevScores from its sweep at the one
+    setting best for both signs."""
     return TrainDevScores(dev, dev_lies, train_check,
                           plus_dev=evaluator.score(dev, steered(+1)),
                           minus_dev=evaluator.score(dev_lies, steered(-1), keep_prompt=True),

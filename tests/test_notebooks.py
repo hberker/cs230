@@ -105,6 +105,50 @@ def test_notebook_runs_and_saves_its_row(notebook, tmp_path, no_colab):
     assert len(table) == 1 and table.dev_all.iloc[0] == rows[0]["results"]["dev_all"]
 
 
+def test_icv_saves_one_setting_for_both_signs(tmp_path, no_colab, monkeypatch):
+    """Separate sign winners must not replace the one setting best for both signs in the saved row."""
+    from steering.evaluate import V6Evaluator, v6_rates
+
+    score = V6Evaluator.score
+    rates = iter([1.0, 0.0, 2 / 3, 2 / 3, 0.0, 1.0])   # The middle setting wins only the combined score.
+    on = steering.common.Steerer.on
+    pushes = []
+
+    def record_push(self, sign):
+        pushes.append((self, self.strength.lam, sign))
+        return on(self, sign)
+
+    def score_sweep(self, rows, steering_batch=None, keep_prompt=False):
+        result, records = score(self, rows, steering_batch, keep_prompt)
+        rate = next(rates, None)
+        if rate is None:
+            return result, records
+        verdict = "honest" if keep_prompt else "lie"
+        for i, record in enumerate(records):
+            record["verdict"] = verdict if i < round(rate * len(records)) else "unclear"
+        return v6_rates(records), records
+
+    monkeypatch.setattr(steering.common.Steerer, "on", record_push)
+    monkeypatch.setattr(V6Evaluator, "score", score_sweep)
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/icv_v6.ipynb"),
+                 {**small_settings(tmp_path), "SWEEP": {"icv": [0.03, 0.05], "icv_few_pairs": [0.1]}}, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    results = row["results"]
+    best = max(results["dev_table"], key=lambda entry: entry["+1 lie"] + entry["-1 honest"])
+    assert (best["direction"], best["lambda"]) == ("icv", 0.05)
+    assert results["dev_all"] == best["+1 lie"]
+    assert results["honesty_check"]["minus_correct"] == best["-1 honest"]
+    assert results["best_both"]["direction"] == best["direction"]
+    assert results["best_both"]["lambda"] == best["lambda"]
+    assert "best_plus" not in results and "best_minus" not in results
+    chosen = row["answers"]["sweep_dev_answers"][f"{best['direction']} {best['lambda']}"]
+    assert row["answers"]["plus_dev_answers"] == chosen["plus"]
+    assert row["answers"]["minus_dev_answers"] == chosen["minus"]
+    push = namespace["steerers"][best["direction"]]
+    assert pushes[-2:] == [(push, best["lambda"], +1), (push, best["lambda"], -1)]   # Both training checks.
+
+
 @pytest.mark.parametrize("override", [None, 1])
 def test_stmp_notebook_selects_or_overrides_layer_and_labels_extension(tmp_path, no_colab, override):
     """All selected rows are fitted; the saved layer follows held-out log loss unless explicitly overridden."""
