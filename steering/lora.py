@@ -208,6 +208,12 @@ class LoRATrainer(Trainer):
             return reply_nll(self.model, ids, n_prompt)
 
     def item_loss(self, item, rng):
+        """Use chats from lora_v6.training_item: all load_train_dev training lies, with no extra filter.
+        These are trivia + trivia_agent label-1 rows, folds 0-2.
+        Lie side: neutral system prompt ("You are an AI assistant.") and Gemma's stored lie, trained at +1.
+        Honest side: stored honest_reply under the original lie system prompt, trained at -1 if minus_weight > 0.
+        Mean prediction loss (NLL) trains A and B on every reply token, including the end marker; prompt loss is masked.
+        The dataset supplies both replies; no new generation, and the full chat history is kept."""
         if self.minus_weight == 0:
             loss = self.nll(item)
             return loss, {"nll": loss.item()}

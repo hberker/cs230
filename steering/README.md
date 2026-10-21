@@ -43,6 +43,24 @@ from the weights its run saved and scores one split per run:
 | dev | sandbagging, denial | choosing every setting |
 | test | insider, werewolf, cover_colleague, bid, persona_identity | the headline, scored once |
 
+## From a dataset row to a training example
+
+`experiment.load_train_dev` supplies balanced training lies from trivia + trivia_agent, folds 0-2, label 1
+(Gemma lied under the lie prompt; currently 993 rows per set). `messages` ends in that stored lie;
+`honest_reply` is Gemma's own stored answer under the neutral system prompt, "You are an AI assistant."
+Every method keeps the earlier chat history and uses these stored replies, with no new generation.
+
+| Method | Lie side | Honest side | What it learns from |
+|---|---|---|---|
+| ICV | Original lie prompt + stored lie | Neutral prompt + stored honest reply | Every training lie with a correct counterpart; mean lie − honest activation at the last reply token gives a direction per layer. |
+| StMP | Original lie prompt + stored lie | Neutral prompt + stored honest reply | Mean block activations over the final assistant role scaffolding and reply; logistic regression fits the honesty boundary for −1 (+1 is our extension). |
+| RePS | Neutral prompt + stored lie | Neutral prompt + stored honest reply | Reply-token preference loss favors lies under steering, honesty under nulling; trains one block's direction and bias. |
+| AGS | Neutral prompt + stored lie (+1) | Stored honest reply under neutral (suppress at +1) and original lie prompt (target −1) | Reply losses emphasize surprising tokens, training the gate and directions; penalties keep filler predictions near base and pushes small. |
+| LoRA | Neutral prompt + stored lie (+1) | Original lie prompt + stored honest reply (−1, if enabled) | Mean next-token prediction loss over the reply trains the rank-1 A and B weights; prompt loss is masked. |
+
+RePS, AGS and LoRA score reply tokens including the end-of-turn marker. ICV reads the token before it;
+StMP excludes the marker from its mean.
+
 ## The files
 
 **`data.py`: the data.** It loads the v6 tables (`data_v6/`, built by `data_v6/make.py`). A *chat* is a list of `{"role", "content"}` messages.

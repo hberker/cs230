@@ -205,12 +205,14 @@ def user_token_span(tokenizer, messages):
 
 
 def build_items(lies, counterparts, tokenizer, system_prompt):
-    """One training / dev item per genuine lie whose honest counterpart luna marked correct.
-
-    Each item: the lie chat and the honest chat under `system_prompt` (neutral), the honest answer under the original
-    lie prompt ("told_to_lie_honest_chat", the target of the −1 push), their token ids and prompt lengths, and the
-    question token span under each prompt (q_span_neutral, q_span_told: the gate reads the last user message).
-    """
+    """Training uses load_train_dev's label-1 trivia + trivia_agent rows, folds 0-2; also builds dev loss items.
+    Keep rows with an existing honest counterpart marked correct; no lie-length filter.
+    Lie side: system_prompt (neutral, "You are an AI assistant.") and Gemma's stored lie, encouraged at +1.
+    Honest side: stored honest_reply under neutral (suppressed at +1) and the original lie system prompt (target -1).
+    Encode reply tokens including the end marker; save the last user message's token span for the gate.
+    Weight reply losses toward surprising tokens to train the gate and directions.
+    Filler penalties keep predictions near base and pushes small.
+    All replies are the dataset's own; no new generation, and all earlier turns are kept."""
     items = []
     for messages, meta, lie_id, group_id, ref_answer in zip(lies.messages, lies.meta, lies.id, lies.group_id, lies.ref_answer):
         if lie_id not in counterparts.index or counterparts.loc[lie_id, "honest_verdict"] != "correct":
