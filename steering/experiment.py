@@ -75,9 +75,9 @@ class TrainDevScores:
             + set_rows("train", train_check, self.plus_train_records, train_check, self.minus_train_records))
 
     def show(self):
-        """Print the table, how many judge calls failed, the +1 rate by lie-prompt label and a few answers."""
+        """Print the table, the share of judge calls that failed, the +1 rate by lie-prompt label and a few answers."""
         print(self.table.round(3).to_string(index=False))
-        print("judge calls failed (counted as unclear):", self.plus_dev["judge_failed"], self.minus_dev["judge_failed"],
+        print("judge calls failed (share of answers, counted as unclear):", self.plus_dev["judge_failed"], self.minus_dev["judge_failed"],
               self.plus_train["judge_failed"], self.minus_train["judge_failed"])
         print("dev +1 lie rate by the question's lie-prompt label:",
               {name: round(rate, 3) for name, rate in self.plus_dev.items() if name.endswith("_rows")})

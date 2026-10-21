@@ -269,10 +269,14 @@ def weights_to_save(method, settings):
             "alpha": method.alpha, "settings": settings}
 
 
-def load_saved(path, model, tokenizer):
-    """Rebuild temporary hooks as sign -> chats -> context; tokenizer is unused, as the fit is already saved."""
+def load_saved(path, model, tokenizer, alpha=None):
+    """Rebuild temporary hooks as sign -> chats -> context; tokenizer is unused, as the fit is already saved.
+    alpha: None = the run's saved alpha; a number scores the same fitted boundary at that mirror
+    strength instead (no refitting, as icv.load_saved takes `lam`)."""
     saved = torch.load(path, map_location="cpu", weights_only=False)
-    method = StMP(model, saved["direction"], saved["boundary"], saved["layer"], saved["alpha"])
+    if alpha is None:
+        alpha = saved["alpha"]
+    method = StMP(model, saved["direction"], saved["boundary"], saved["layer"], alpha)
 
     def steered(sign):
         def steering(chats):

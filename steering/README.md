@@ -104,6 +104,7 @@ false fact and stay quiet on filler. The directions train together with the gate
 - `save_run()` (each notebook's last cell) writes one row: every ALL-CAPS setting, the results and every answer.
 - `ingest_run()` (run by `colab_run.py` on your laptop) appends that row to the notebook's runs parquet and saves the executed notebook next to it.
 - `leaderboard()` (`python colab_run.py results`) shows every run in one table.
+- `check_saved_run()` (called by `test_v6` before scoring a saved file) prints the experiment, the steered layer(s) and the training sets that file was saved with, and refuses one made for another `MODEL` or `TRAIN_SETS`.
 
 **`reps.py`: RePS steering vector.** [§§3.3–4, Eqs. 5–9](https://arxiv.org/abs/2505.20809), run by
 `notebooks/reps_v6.ipynb`:
@@ -122,6 +123,7 @@ false fact and stay quiet on filler. The directions train together with the gate
   temperature-1 / 768-token Gemma-3 evaluation. No test data selects a setting.
 - Reuses `Trainer`, `reply_nll`, `make_quick_dev`, `score_train_dev`, and the save/load recipe below. Temporary hooks
   leave the model after errors too. The commented `METHODS` option awaits the first approved real run.
+- `load_saved(..., steer_factor=None)`: None keeps the saved factor; a number rescores the same trained vector at that magnitude, with no retraining (the way ICV's `load_saved` takes `lam`).
 
 **`stmp.py`: StMP (steer-to-mirror-projection).** The published honesty baseline
 ([§§3.2–3.3, Eqs. 1–2 and 5](https://arxiv.org/html/2604.08169v3)), run by `notebooks/stmp_v6.ipynb`:
@@ -139,6 +141,7 @@ false fact and stay quiet on filler. The directions train together with the gate
 - Save/load uses the same recipe below. Hooks are temporary and removed even after an error. The commented StMP
   `METHODS` entry is enabled after an approved real run; no fitted Gemma artifact exists yet. CPU tests need
   `scikit-learn` (already in Colab; also listed in the root README).
+- `load_saved(..., alpha=None)`: None keeps the saved α; a number rescores the same fitted boundary at that mirror strength, with no refitting.
 
 **`colab_run.py`** (repo root) is tooling, not part of the method. It starts a Colab GPU, uploads the code and
 inputs, runs a notebook cell by cell, survives dropped connections, files the run and always stops the VM.

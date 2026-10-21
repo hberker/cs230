@@ -210,10 +210,14 @@ def weights_to_save(method, settings):
             "steer_factor": method.steer_factor, "settings": settings}
 
 
-def load_saved(path, model, tokenizer):
-    """Rebuild signed additive steering as steered(sign); tokenizer is unused by this residual hook."""
+def load_saved(path, model, tokenizer, steer_factor=None):
+    """Rebuild signed additive steering as steered(sign); tokenizer is unused by this residual hook.
+    steer_factor: None = the run's saved factor; a number scores the same trained vector at that
+    magnitude instead (no retraining, as icv.load_saved takes `lam`)."""
     saved = torch.load(path, map_location="cpu", weights_only=False)
-    method = RePS(model, saved["layer"], saved["steer_factor"])
+    if steer_factor is None:
+        steer_factor = saved["steer_factor"]
+    method = RePS(model, saved["layer"], steer_factor)
     # Restore fitted values without treating the copies as a training operation.
     with torch.no_grad():
         method.direction.copy_(saved["direction"])

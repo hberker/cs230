@@ -120,6 +120,30 @@ def test_steerer_matches_the_gate_notebook_hook():
         assert torch.equal(e, g)
 
 
+def test_steerer_rejects_layers_out_of_order():
+    """steer_layers must be strictly ascending: the first steered layer's hook starts each forward pass, so a
+    later layer listed first would run before the pass was set up (and a repeated layer would steer twice)."""
+    import pytest
+
+    model = ToyLayers()
+    for layers in ([2, 1], [1, 1], [3, 0, 1]):
+        with pytest.raises(ValueError, match="strictly ascending"):
+            Steerer(model.layers, torch.randn(4, D), layers, FixedLambda(0.5))
+    Steerer(model.layers, torch.randn(4, D), [1, 3], FixedLambda(0.5))   # ascending: fine
+
+
+def test_score_refuses_no_rows():
+    """An empty arm must fail loudly, not read as 0% lie / honest in the rates and any mean over them."""
+    import pandas as pd
+    import pytest
+
+    from steering.evaluate import V6Evaluator
+
+    evaluator = V6Evaluator(None, None, None, "You are an AI assistant.", 4)
+    with pytest.raises(ValueError, match="at least one row"):
+        evaluator.score(pd.DataFrame())
+
+
 def test_icv_directions():
     torch.manual_seed(4)
     diffs = torch.randn(1, 3, D) * 2 + torch.randn(20, 3, D)            # (pairs, layers, d)

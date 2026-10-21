@@ -221,6 +221,10 @@ class Steerer(torch.nn.Module):
         self.model_layers = list(model_layers)   # a plain list: the model is not a submodule of the steerer
         self.directions = torch.nn.Parameter(directions.detach().clone().float(), requires_grad=train_directions)
         self.steer_layers = list(steer_layers)
+        if any(later <= earlier for earlier, later in zip(self.steer_layers, self.steer_layers[1:])):
+            raise ValueError("steer_layers must be strictly ascending (each layer once, in model order): "
+                             "the first steered layer's hook starts each forward pass, and each layer's "
+                             "direction and λ are indexed in this order")
         for layer in self.steer_layers:
             assert self.directions[layer].norm() > 0, f"layer {layer} has no direction (a LoRA trained on other layers?)"
         self.strength = strength
