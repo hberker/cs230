@@ -32,7 +32,7 @@ The splits: **train** = trivia + trivia_agent folds 0-2; **train_dev** = their f
 - Install the Colab CLI (`uv tool install google-colab-cli`) and log in to it; log in to Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored).
 - Or set environment variables, used first when set: `HF_TOKEN`, `OPENAI_API_KEY`, `COLAB_TOKEN_JSON` (the contents of `~/.config/colab-cli/token.json` from a logged-in machine). The runner copies the keys to the VM outside `/content`, so they never end up in a notebook.
 
-**The loop** (repo root): change settings → `pytest` → `QUICK_TEST` run → full run → `results` → commit `runs/`.
+**The loop** (repo root): change settings → `pytest` → `QUICK_TEST` run → full run → `results` → commit `runs/`. The command for each method: [`run.md`](run.md).
 ```bash
 python -m pytest tests/ data_v6/tests/             # every notebook end to end on a tiny CPU model, and the dataset code
 python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set QUICK_TEST=3   # smoke test (filed under .colab_work/quick_tests)
