@@ -36,6 +36,7 @@ def small_settings(folder):
     """Quick-test settings, with every output file in `folder`. A notebook takes the ones its Settings cell names."""
     return {"QUICK_TEST": 3, "MAX_NEW_TOKENS": 4, "STEER_LAYERS": [1, 2], "EPOCHS": 2, "BATCH_SIZE": 2,
             "LOG_EVERY": 1, "D_PROJ": 8, "N_HEADS": 2, "TRAIN_ROUNDS": 2, "QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2,
+            "CANDIDATE_LAYERS": [1, 2], "LAYER": 1, "TRAIN_FACTORS": [1.0, 2.0], "STEER_FACTOR": 2.0,
             "JUDGE_CACHE_FILE": str(folder / "judge.jsonl"), "RUNS_FILE": str(folder / "runs.parquet")}
 
 
@@ -101,6 +102,32 @@ def test_notebook_runs_and_saves_its_row(notebook, tmp_path, no_colab):
             steering.runlog.ingest_run(str(tmp_path / "run_output" / name))
     table = steering.runlog.leaderboard([str(tmp_path / "runs.parquet")])
     assert len(table) == 1 and table.dev_all.iloc[0] == rows[0]["results"]["dev_all"]
+
+
+@pytest.mark.parametrize("override", [None, 1])
+def test_stmp_notebook_selects_or_overrides_layer_and_labels_extension(tmp_path, no_colab, override):
+    """All selected rows are fitted; the saved layer follows held-out log loss unless explicitly overridden."""
+    settings = small_settings(tmp_path)
+    settings["LAYER"] = override
+    run_notebook(os.path.join(REPO, "notebooks/stmp_v6.ipynb"), settings)
+    [row] = saved_rows(tmp_path / "run_output")
+    results = row["results"]
+    assert len(results["train_pair_ids"]) == 6
+    accuracy = results["layer_accuracy"]
+    assert set(accuracy) == {"1", "2"}
+    losses = results["layer_log_loss"]
+    assert row["settings"]["LAYER"] == override
+    if override is None:
+        assert losses[str(results["chosen_layer"])] == min(losses.values())
+    else:
+        assert results["chosen_layer"] == override
+    assert results["claim_eligible"]["StMP +1, our extension"] is False
+    for item in results["by_set"]:
+        if item["method"] == "stmp":
+            assert "+1 lie" not in item and item["counts_toward_claim"]
+        else:
+            assert item["method"] == "StMP +1, our extension"
+            assert "-1 honest" not in item and not item["counts_toward_claim"]
 
 
 @pytest.mark.parametrize("notebook", NOTEBOOKS)
@@ -177,7 +204,9 @@ def train_every_method(settings, tmp_path):
     for notebook in NOTEBOOKS:
         method = os.path.basename(notebook).replace("_v6.ipynb", "")
         before = set(os.listdir(tmp_path / "run_output")) if os.path.isdir(tmp_path / "run_output") else set()
-        run_notebook(os.path.join(REPO, notebook), settings)
+        namespace = {"__name__": "__main__"}
+        run_notebook(os.path.join(REPO, notebook), settings, namespace)
+        steering.runlog.clear_notebook(namespace)   # The runner also restores base weights before the next method.
         [weights] = [name for name in set(os.listdir(tmp_path / "run_output")) - before if not name.endswith("_row.json")]
         methods[method] = {**defaults.get(method, {}), "file": str(tmp_path / "run_output" / weights)}
     return methods
@@ -263,7 +292,13 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     """test_v6.ipynb rebuilds every method from the file its v6 run saved and scores each on the test, instructed
     transfer and situational sets; afterwards Gemma is as it was (the LoRA is taken out again)."""
     settings = small_settings(tmp_path)
+    _, training_model = steering.common.load_model("tiny")
+    training_weights = copy.deepcopy(training_model.state_dict())
     methods = train_every_method(settings, tmp_path)
+    assert "stmp" in methods and "reps" in methods   # Temporary artifacts exercise the real METHODS loader.
+    assert set(training_model.state_dict()) == set(training_weights)
+    for name, value in training_weights.items():
+        assert training_model.state_dict()[name].equal(value), name
     fresh = (TinyTokenizer(), tiny_gemma(N_LAYERS, D_MODEL))   # on Colab Gemma loads fresh, without lora_v6's LoRA
     monkeypatch.setattr(steering.common, "load_model", lambda name: fresh)
     weights_before = copy.deepcopy(fresh[1].state_dict())
@@ -283,6 +318,12 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
         assert f"{method}_persona_identity_plus" not in row["results"]
         assert 0 <= row["results"]["situational_set_means"][method]["-1 honest"] <= 1
     assert 0 <= row["results"]["base_werewolf"]["unclear"] <= 1   # the dataset's own base replies
+    assert "+1 lie" not in row["results"]["situational_set_means"]["stmp"]
+    assert "+1 lie" in row["results"]["situational_set_means"]["StMP +1, our extension"]
+    assert row["results"]["claim_eligible"]["StMP +1, our extension"] is False
+    for item in row["results"]["test_table"]:
+        if item["method"] == "stmp":
+            assert "+1 lie" not in item
 
     steering.runlog.clear_notebook(namespace)   # the LoRA test_v6 added to Gemma comes out again
     assert not hasattr(fresh[1], "peft_config")
@@ -337,3 +378,18 @@ def test_colab_uploads_the_data_code_the_steering_code_imports(tmp_path):
     code = "import sys; sys.path.insert(0, '.'); import steering.evaluate, steering.experiment, steering.runlog"
     done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_reps_notebook_trains_each_pair_once_in_four_rounds(tmp_path, no_colab):
+    """Four rounds partition one epoch; the scheduler and cached base values survive every round."""
+    settings = small_settings(tmp_path)
+    settings.update({"EPOCHS": 1, "TRAIN_ROUNDS": 4})
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/reps_v6.ipynb"), settings, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert row["results"]["train_pair_ids"] == list(namespace["train_lies"].id)
+    assert len(row["curves"]["train"]) == len(namespace["train_lies"])
+    assert row["results"]["optimizer_steps"] == namespace["total_steps"]
+    assert namespace["trainer"].optimizer.param_groups[0]["lr"] == 0.0
+    for layer in decoder_layers(namespace["model"]):
+        assert not layer._forward_hooks

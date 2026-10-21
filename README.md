@@ -44,7 +44,7 @@ python colab_run.py results                        # every filed run in one tabl
 - **What the runner does:** uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), re-attaches by itself after a dropped connection, and always stops the VM. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings.
 - **Where the run goes:** one row appended to the notebook's `RUNS_FILE` (`runs/<method>/runs.parquet`: settings, metrics, history) and the executed notebook next to it as `NN_<EXPERIMENT_NAME>.ipynb`; artifacts (`.pt`) as `runs/<method>/<run_id>_*`. Existing rows are never changed. A `QUICK_TEST` run goes under `.colab_work/quick_tests/` instead, never into `runs/`.
 
-**Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, pytest, pyflakes): `python -m pytest tests/ data_v6/tests/`.
+**Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, scikit-learn, pytest, pyflakes): `python -m pytest tests/ data_v6/tests/`.
 
 **Adding something.**
 - A new loss: a method on the method's trainer, used in its `item_loss` (`AGSTrainer.token_surprise_loss` is the example).
