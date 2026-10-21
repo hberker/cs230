@@ -133,6 +133,11 @@ def test_signed_addition_round_trip_and_hook_cleanup_after_error(tmp_path, facto
             with steered(sign)([]):
                 assert torch.equal(model(ids).logits, expected[sign])
             assert not block._forward_hooks
+        stronger = load_saved(path, model, tokenizer, steer_factor=5.0)   # the same vector, rescored harder
+        with torch.no_grad(), stronger(+1)([]):
+            assert not torch.equal(model(ids).logits, expected[1])
+            assert not torch.equal(model(ids).logits, base)
+        assert not block._forward_hooks
         with pytest.raises(RuntimeError, match="deliberate"):
             with steered(-1)([]):
                 raise RuntimeError("deliberate")

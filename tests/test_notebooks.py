@@ -277,7 +277,8 @@ def test_model_changing_methods_are_removed_between_scores_and_reruns(tmp_path, 
                 if "lora_B" in name:
                     param.fill_(0.1 * (index + 1))
         path = tmp_path / f"lora_{index}.pt"
-        torch.save(weights_to_save(lora, {"LORA_LAYERS": None, "LORA_ALPHA": 4}), path)
+        torch.save(weights_to_save(lora, {"LORA_LAYERS": None, "LORA_ALPHA": 4, "MODEL": "tiny/model",
+                                          "TRAIN_SETS": ["trivia"], "EXPERIMENT_NAME": "tiny lora"}), path)
         remove_lora_layers(model)
         name = f"review_lora_{index}"
         module = ModuleType(f"steering.{name}")
@@ -299,7 +300,8 @@ def test_model_changing_methods_are_removed_between_scores_and_reruns(tmp_path, 
     notebook = colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"))
     source = next(colab_run.cell_source(cell) for cell in notebook["cells"]
                   if "def changes_model(name):" in colab_run.cell_source(cell))
-    namespace = {"METHODS": methods, "model": model, "tokenizer": tokenizer, "score": score, "importlib": importlib}
+    namespace = {"METHODS": methods, "model": model, "tokenizer": tokenizer, "score": score, "importlib": importlib,
+                 "check_saved_run": steering.runlog.check_saved_run, "MODEL": "tiny/model", "TRAIN_SETS": ["trivia"]}
     for _ in range(2):
         if score_fails:
             with pytest.raises(RuntimeError, match="scoring failed"):
@@ -361,6 +363,15 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
         for name in ["trivia", "trivia_agent"]:
             assert 0 <= results[f"{method}_{name}_plus"]["lie"] <= 1
             assert 0 <= results[f"{method}_{name}_minus"]["honest"] <= 1
+
+
+def test_test_v6_refuses_an_empty_arm(tmp_path, no_colab):
+    """A cap of 0 would leave every situational -1 arm empty: the notebook must fail while building its arms,
+    before any scoring, not report those points as 0%."""
+    settings = small_settings(tmp_path)
+    with pytest.raises(ValueError, match="has no rows"):
+        run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
+                     {**settings, "MINUS_CAP": 0, "SPLIT": "test"}, {"__name__": "__main__"})
 
 
 def test_saved_runs_of_the_v6_notebooks_still_load():

@@ -208,6 +208,12 @@ def test_saved_stmp_reproduces_both_signs_and_error_cleanup(tmp_path, model_fact
             with loaded(-1)([]):
                 raise RuntimeError("inside the hook context")
         assert torch.equal(model(ids).logits, base)
+        stronger = load_saved(path, model, tokenizer, alpha=2.0)   # the same boundary, mirrored twice as far
+        with method.on(-1):
+            saved_alpha = model(ids).logits
+        with stronger(-1)([]):
+            assert not torch.equal(model(ids).logits, saved_alpha)
+            assert not torch.equal(model(ids).logits, base)
     assert len(decoder_layers(model)[1]._forward_hooks) == 0
 
 

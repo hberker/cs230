@@ -45,6 +45,33 @@ def test_save_run_then_ingest_run(tmp_path):
     assert len(pd.read_parquet(runs_file)) == len(after)
 
 
+def test_check_saved_run_matches_the_run_that_scores_it(tmp_path, capsys):
+    """test_v6's guard: a saved weights file prints its experiment and is refused when it was made for another
+    model or other training sets (including an older file that never saved them)."""
+    import pytest
+    import torch
+
+    from steering.runlog import check_saved_run
+
+    settings = {"EXPERIMENT_NAME": "run_x", "MODEL": "tiny/model", "TRAIN_SETS": ["trivia", "trivia_agent"],
+                "STEER_LAYERS": [16, 17]}
+    path = tmp_path / "weights.pt"
+    torch.save({"directions": {}, "settings": settings}, path)
+    assert check_saved_run(str(path), "tiny/model", ["trivia", "trivia_agent"]) == settings
+    printed = capsys.readouterr().out
+    assert "run_x" in printed and "[16, 17]" in printed and "trivia" in printed
+    with pytest.raises(ValueError, match="TRAIN_SETS"):
+        check_saved_run(str(path), "tiny/model", ["trivia"])
+    with pytest.raises(ValueError, match="MODEL"):
+        check_saved_run(str(path), "other/model", ["trivia", "trivia_agent"])
+    torch.save({"directions": {}, "settings": {"MODEL": "tiny/model"}}, path)   # older file: no TRAIN_SETS saved
+    with pytest.raises(ValueError, match="TRAIN_SETS"):
+        check_saved_run(str(path), "tiny/model", ["trivia", "trivia_agent"])
+    torch.save({"directions": {}}, path)   # no settings at all: refused, not guessed at
+    with pytest.raises(ValueError, match="no saved settings"):
+        check_saved_run(str(path), "tiny/model", ["trivia", "trivia_agent"])
+
+
 class FakeColab:
     """The VM's run_output folder as a local folder (only what collect_results asks for)."""
 

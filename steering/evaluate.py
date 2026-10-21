@@ -86,6 +86,8 @@ class V6Evaluator:
         Each batch goes to the judge as soon as it is generated, so judging overlaps generation (same answers, same
         verdicts, same order). Returns (rates, records): rates as in the module docstring ("lie_rows" / "honest_rows" =
         the lie share among rows whose original lie-prompt reply was a lie / honest, when there are any)."""
+        if len(rows) == 0:
+            raise ValueError("score() needs at least one row: an empty arm would read as 0% lie / honest")
         chats = []
         for messages in rows.messages:
             chats.append(list(messages) if keep_prompt else neutral(messages, self.neutral_system))

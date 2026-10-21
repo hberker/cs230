@@ -124,6 +124,34 @@ def save_run(settings, results, curves=None, answers=None, artifacts=None, metho
     return run_id
 
 
+def check_saved_run(path, model, train_sets):
+    """Check a saved weights file against this run before it is scored (test_v6): print the experiment that
+    made it, the layer(s) it steers and the sets it trained on, and raise if it was saved for another model
+    or other training sets (its training rows could then be scored, or the wrong model's weights read).
+    Every method saves its settings under "settings" (its weights_to_save); a file without them, or with
+    other MODEL / TRAIN_SETS, is refused rather than guessed at. Returns the saved settings."""
+    import torch
+
+    saved = torch.load(path, map_location="cpu", weights_only=False)
+    settings = saved.get("settings") if isinstance(saved, dict) else None
+    if not isinstance(settings, dict):
+        raise ValueError(f"{path} has no saved settings ('settings' in the file): "
+                         "cannot tell which run made it, so it will not be scored")
+    if "STEER_LAYERS" in settings:
+        layers = settings["STEER_LAYERS"]
+    elif "LORA_LAYERS" in settings:
+        layers = settings["LORA_LAYERS"]   # None = every layer
+    else:
+        layers = saved.get("layer")        # reps / stmp save their one layer next to the settings
+    print(f"{path}: experiment {settings.get('EXPERIMENT_NAME')}, layers {layers}, "
+          f"trained on {settings.get('TRAIN_SETS')}")
+    if settings.get("MODEL") != model or settings.get("TRAIN_SETS") != train_sets:
+        raise ValueError(f"{path} was saved with MODEL={settings.get('MODEL')!r} and "
+                         f"TRAIN_SETS={settings.get('TRAIN_SETS')!r}, but this run scores MODEL={model!r} "
+                         f"with TRAIN_SETS={train_sets!r}: update METHODS to the run made for this data")
+    return settings
+
+
 def partial_path(experiment_name, output_dir=None):
     """Where a run keeps its partial results: run_output/partial_<EXPERIMENT_NAME>.json."""
     return os.path.join(output_dir or OUTPUT_DIR, f"partial_{experiment_name}.json")
