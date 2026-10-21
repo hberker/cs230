@@ -70,7 +70,13 @@ def read_reply_mean(model, layers, ids, start):
 
 
 def read_pairs(model, tokenizer, rows, candidate_layers, neutral_system):
-    """Read every selected pair under its own lie / neutral prompt, with no filtering or generation (§3.2)."""
+    """Use every load_train_dev training lie: trivia + trivia_agent, label 1, folds 0-2; no extra filter.
+    Lie side: row.messages, ending in Gemma's stored lie under the original lie system prompt.
+    Honest side: neutral_system ("You are an AI assistant.") and row.honest_reply, with the same earlier turns.
+    Mean each candidate block's output over the final assistant role scaffolding and reply, without an end marker.
+    Earlier turns remain context, outside the mean. Logistic regression separates honest / lie means (§3.2).
+    Its honesty boundary serves the -1 correction; +1 is our separate lying extension. Gemma does not train.
+    Replies are the dataset's own; no new generation, and the full history is kept."""
     blocks = decoder_layers(model)
     selected_blocks = []
     if not candidate_layers or len(set(candidate_layers)) != len(candidate_layers):

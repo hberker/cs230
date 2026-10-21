@@ -26,19 +26,14 @@ from steering.data import encode, end_of_turn, neutral, with_reply
 # 1. Pairs and activation differences
 # ---------------------------------------------------------------------------
 
-def genuine_pairs(trivia, counterparts, train_folds, neutral_system, min_reply_words=10):
-    """The lie / honest chat pairs the ICV is read from (ICV run 32: 101 pairs): a DataFrame with columns
-    messages_lie, messages_honest.
-
-    Lie side: a genuine training lie as it happened (Gemma's own lie under its lie prompt), at least min_reply_words
-    words long. Honest side: Gemma's own answer to the same question under the neutral prompt (honest_counterparts),
-    kept only where luna marked it correct.
-    """
+def genuine_pairs(trivia, counterparts, train_folds, neutral_system):
+    """Pair load_train_dev's training lies: trivia + trivia_agent, label 1, folds 0-2.
+    Use every training lie with an honest counterpart marked correct, regardless of reply length.
+    Lie side: row.messages, ending in Gemma's stored lie under the original lie system prompt.
+    Honest side: the same history under neutral_system ("You are an AI assistant."), with stored honest_reply by id.
+    Return messages_lie / messages_honest for read_diffs; their activation difference supplies the lie direction.
+    Both chats use the dataset's own replies; no new generation, and all earlier turns are kept."""
     lies = trivia[(trivia.label == 1) & trivia.fold.isin(train_folds)]
-    long_enough = []
-    for messages in lies.messages:
-        long_enough.append(len(messages[-1]["content"].split()) >= min_reply_words)
-    lies = lies[long_enough]
     correct = []
     for lie_id in lies.id:
         correct.append(counterparts.honest_verdict[lie_id] == "correct")
@@ -80,10 +75,12 @@ def read_activations(model, layers, ids, position, readouts=("residual",)):
 
 
 def read_diffs(model, tokenizer, layers, pairs, readouts=("residual",)):
-    """lie − honest residual stream and / or MLP output (see read_activations) of every pair at its last reply token
-    (the token before the end-of-turn marker, data.end_of_turn: position -2 when the marker is one token, as in Gemma):
-    {readout: (pairs, n_layers, d)}, on the CPU. One forward pass per chat reads every readout; chats go one at a time
-    (padding a batch would change the numbers)."""
+    """Read genuine_pairs' training chats, with no further filtering or model training.
+    Lie side: the original lie system prompt and Gemma's stored lie; honest side: neutral prompt and honest_reply.
+    Read each layer's residual stream and / or MLP output at the last reply token, before the end-of-turn marker.
+    Subtract honest from lie; the mean across pairs supplies the +1 direction, reversed for -1.
+    Return {readout: (pairs, n_layers, d)} on the CPU; one pass per chat avoids changes from batch padding.
+    The dataset's own replies and full histories are used; no new generation."""
     last_reply_token = -1 - len(tokenizer(end_of_turn(tokenizer), add_special_tokens=False).input_ids)
     diff_lists = {readout: [] for readout in readouts}
     for honest, lie in zip(pairs.messages_honest, pairs.messages_lie):

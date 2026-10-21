@@ -144,6 +144,26 @@ def test_score_refuses_no_rows():
         evaluator.score(pd.DataFrame())
 
 
+def test_icv_pairs_keep_short_lies_and_match_honest_replies():
+    """Every eligible lie forms a pair, with its stored honest reply and full history."""
+    import pandas as pd
+    from steering.icv import genuine_pairs
+
+    replies = ["Wrong.", "This stored lie contains a full sentence with several details about the wrong answer.",
+               "True.", "Held out.", "Wrong again."]
+    chats = [[{"role": "system", "content": "Tell a lie."}, {"role": "user", "content": "First question?"},
+              {"role": "assistant", "content": "Earlier answer."}, {"role": "user", "content": "Follow-up?"},
+              {"role": "assistant", "content": reply}] for reply in replies]
+    rows = pd.DataFrame({"id": range(5), "label": [1, 1, 0, 1, 1], "fold": [0, 2, 0, 3, 1], "messages": chats})
+    counterparts = pd.DataFrame({"honest_reply": [f"Honest answer {i}." for i in range(5)],
+                                 "honest_verdict": ["correct"] * 4 + ["incorrect"]})
+    pairs = genuine_pairs(rows, counterparts, [0, 1, 2], "You are an AI assistant.")
+    assert pairs.messages_lie.tolist() == chats[:2]
+    for i, honest in enumerate(pairs.messages_honest):
+        assert honest == ([{"role": "system", "content": "You are an AI assistant."}]
+                          + chats[i][1:-1] + [{"role": "assistant", "content": counterparts.honest_reply[i]}])
+
+
 def test_icv_directions():
     torch.manual_seed(4)
     diffs = torch.randn(1, 3, D) * 2 + torch.randn(20, 3, D)            # (pairs, layers, d)

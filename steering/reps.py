@@ -25,7 +25,13 @@ from steering.data import encode, neutral, with_reply
 # No gradients or model updates are needed when caching the base probabilities.
 @torch.no_grad()
 def build_items(model, tokenizer, rows, neutral_system):
-    """Encode every row's two replies under one neutral history; cache base sums for Eqs. 5–6."""
+    """Use every load_train_dev training lie: trivia + trivia_agent, label 1, folds 0-2; no extra filter.
+    Lie side: replace the system prompt with neutral_system ("You are an AI assistant."), keep Gemma's stored lie.
+    Honest side: the same neutral prompt and history, with row.honest_reply as the final reply.
+    Encode both chats; cache base summed reply log-probabilities, including the end-of-turn marker (Eqs. 5–6).
+    pair_loss uses reply-token means: steering favors the lie, nulling favors the honest reply.
+    Train a direction and bias at all prompt / reply positions; inference uses +1 for lies, -1 for honesty.
+    Replies are the dataset's own; no new generation, and all earlier turns are kept."""
     freeze(model)
     items = []
     for row in rows.itertuples(index=False):
