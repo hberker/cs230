@@ -5,6 +5,7 @@ import glob
 import importlib
 import json
 import os
+import re
 import subprocess
 import sys
 from types import ModuleType
@@ -147,6 +148,27 @@ def test_notebook_runs_on_another_model(notebook, tmp_path, no_colab, monkeypatc
         assert len(decoder_layers(model)) == N_LAYERS
         lora_names = [name for name, _ in model.named_parameters() if "lora_" in name]
         assert len(lora_names) == 2 * N_LAYERS and all("model.layers." in name for name in lora_names)
+
+
+@pytest.mark.parametrize("notebook", NOTEBOOKS + ["notebooks/test_v6.ipynb"])
+def test_how_to_run_matches_settings(notebook):
+    """The "How to run" cell right before Settings names the notebook's run command, and its --set lines stay in
+    sync with Settings: every --set name exists there, and every Settings name is either a --set line or fixed."""
+    loaded = colab_run.load_notebook(os.path.join(REPO, notebook))
+    settings_index = colab_run.settings_cell(loaded)
+    how = loaded["cells"][settings_index - 1]
+    assert how["cell_type"] == "markdown" and "How to run" in colab_run.cell_source(how)
+    text = colab_run.cell_source(how)
+    assert f"python colab_run.py run notebooks/{os.path.basename(notebook)} --session " in text
+    settings = colab_run.read_settings(loaded)
+    listed = set(re.findall(r"--set\s+'?([A-Z][A-Z0-9_]*)\s*=", text))
+    fixed = set()
+    for line in text.splitlines():
+        if "# fixed:" in line:
+            fixed.update(re.findall(r"\b[A-Z][A-Z0-9_]{2,}\b", line.split("# fixed:", 1)[1].split(":")[0]))
+    assert listed <= set(settings), notebook
+    assert not listed & fixed, notebook
+    assert set(settings) <= listed | fixed, notebook
 
 
 def test_data_folder_follows_the_model_setting():
