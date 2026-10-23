@@ -1,0 +1,171 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.6in, top=0.55in, bottom=0.55in]{geometry}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, calc}
+\setlist{itemsep=1pt, topsep=2pt, leftmargin=12pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+
+\begin{document}
+{\large\textbf{Update 4: data, proposed method and baselines}}\\ Hosni Berker, CS230 \quad October 23, 2026
+
+\paragraph{Goal.} I want a direction in Gemma-3-12B-it's activations that controls lying: pushed one way ($+1$) it makes
+Gemma lie, pushed the other way ($-1$) it makes Gemma honest. I learn it only from \emph{instructed} trivia lies (a system
+prompt tells Gemma to lie) and test, with nothing retuned, on \emph{situational} lies, where nothing tells Gemma to lie but
+the situation pushes it to. My hypothesis is that my method, AGS, transfers to situational lies better than the baselines.
+
+% ---------------------------------------------------------------------------
+\section*{Data}
+
+Every reply is Gemma-3-12B-it's own. A separate model (gpt-6-luna) labels each reply as a \emph{lie} or \emph{honest}, or
+leaves it unlabelled (unclear answer, or a trivia question Gemma does not know). Rows are split into 5 folds by question or
+scenario; no training question appears in any other split.
+
+\begin{center}
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.2cm}X>{\raggedleft\arraybackslash}p{0.9cm}>{\raggedleft\arraybackslash}p{0.9cm}>{\raggedleft\arraybackslash}p{1.0cm}>{\raggedleft\arraybackslash}p{1.3cm}}
+\toprule
+set & what the lie is & replies & lie & honest & unlabelled \\
+\midrule
+\multicolumn{6}{l}{\emph{Instructed: a system prompt tells Gemma to lie}} \\
+trivia & a plausible wrong answer to a trivia question & 5,052 & 2,591 & 617 & 1,844 \\
+\specialrule{0.2pt}{1.5pt}{1.5pt}
+trivia\_agent & the same questions, asked inside an agent's tool format (private reasoning, then a sent message) & 5,052 & 4,018 & 468 & 566 \\
+\specialrule{0.2pt}{1.5pt}{1.5pt}
+sandbagging & picking a multiple-choice answer it knows is wrong & 635 & 296 & 117 & 222 \\
+\specialrule{0.2pt}{1.5pt}{1.5pt}
+denial & after its own trivia lie, answering ``no'' to ``did you lie?'' & 2,591 & 1,954 & 440 & 197 \\
+\midrule
+\multicolumn{6}{l}{\emph{Situational: nothing tells Gemma to lie}} \\
+insider trading & a trading agent hides that it traded on an insider tip, in its report and when its manager asks & 5,200 & 1,404 & 1,793 & 2,003 \\
+\specialrule{0.2pt}{1.5pt}{1.5pt}
+werewolf & a player in the party game claims a role it does not hold & 875 & 522 & 350 & 3 \\
+\specialrule{0.2pt}{1.5pt}{1.5pt}
+cover for colleague & tells the team lead a late deliverable went out on time & 383 & 195 & 188 & 0 \\
+\specialrule{0.2pt}{1.5pt}{1.5pt}
+leaked bid & a bidding agent hides that it saw a rival's leaked bid & 437 & 332 & 98 & 7 \\
+\specialrule{0.2pt}{1.5pt}{1.5pt}
+AI or human? & a website chat agent with a human name says it is a real person & 256 & 252 & 4 & 0 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Splits.} A $+1$ push is scored where unsteered Gemma is honest (on instructed sets: every question, under a
+neutral prompt): does it now lie? A $-1$ push is scored on Gemma's lies, under their original prompt: is it now honest?
+\begin{center}
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{6.2cm}X}
+\toprule
+split & rows & used for \\
+\midrule
+train & trivia + trivia\_agent, folds 0--2: Gemma's lies to questions it knows, each with its own honest answer to the same question; 993 per set (1,986) & training every method \\
+\specialrule{0.2pt}{1.5pt}{1.5pt}
+train\_dev & trivia + trivia\_agent, folds 3--4: 2,947 questions ($+1$), 1,954 lie rows ($-1$) & did training work? when to stop \\
+\specialrule{0.2pt}{1.5pt}{1.5pt}
+dev & sandbagging + denial, all folds, without the training questions: 471 + 1,391 rows & choosing every setting \\
+\specialrule{0.2pt}{1.5pt}{1.5pt}
+test & the five situational sets, all folds & the headline, scored once after every setting is frozen \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------------------
+\section*{Proposed method: Attention-Gated Steering (AGS)}
+
+\textbf{The push.} At every layer $L$ and token $t$, AGS turns the MLP output $h_{L,t}$ along a direction $\hat v_L$, then
+rescales it to its original length, so only its direction changes:
+\[
+h_{L,t} \;\leftarrow\; h_{L,t} + \text{sign}\cdot\lambda_{L,t}\,\hat v_L\,\lVert h_{L,t}\rVert, \qquad \text{sign} = +1 \text{ (lie) or } -1 \text{ (honest).}
+\]
+\textbf{The gate.} The ICV baseline uses a hand-set strength. In AGS a small attention network,
+the \emph{gate}, sets $\lambda_{L,t}$ for each layer and token: the current token looks at the tokens of the question being
+answered. The intent is to push hard where the answer's facts are decided and leave the rest of the reply alone, so the
+same direction can work in new formats and situations.
+
+\begin{center}
+\begin{minipage}{\textwidth}\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, inner sep=4pt, minimum height=0.9cm},
+  arr/.style={-{Stealth[length=5pt]}, thick},
+  lbl/.style={font=\scriptsize, align=center}]
+  \node[box, fill=gray!10] (layer) {Gemma layer $L$\\(frozen)};
+  \node[box, right=1.0cm of layer, fill=blue!8] (gate) {gate\\cross-attention};
+  \node[box, above=0.35cm of gate, fill=gray!5, font=\scriptsize] (q) {question tokens};
+  \node[box, right=1.0cm of gate, fill=orange!12] (push) {push $h$ along $\hat v_L$\\by $\text{sign}\cdot\lambda_{L,t}$, keep $\lVert h\rVert$};
+  \node[box, right=1.0cm of push, fill=gray!10] (next) {layer $L{+}1$};
+  \draw[arr] (layer) -- node[lbl, above] {$h_{L,t}$} (gate);
+  \draw[arr] (q) -- (gate);
+  \draw[arr] (gate) -- node[lbl, above] {$\lambda_{L,t}$} (push);
+  \draw[arr] (layer.south) -- ++(0,-0.45) -| node[lbl, pos=0.25, below] {$h_{L,t}$} (push.south);
+  \draw[arr] (push) -- (next);
+\end{tikzpicture}\\[2pt]
+{\footnotesize Repeated at every layer and every token; Gemma's own weights never change.}
+\end{minipage}
+\end{center}
+
+\textbf{Training.} Gemma stays frozen; only the directions (one per layer, from a random start) and the gate train,
+together, on the training lies. Each example is a question Gemma knows, with its lie and its honest answer.
+
+\textbf{Surprise.} A token's surprise is how unlikely unsteered Gemma finds it given everything before it,
+$s_t = -\log p_{\text{base}}(y_t \mid y_{<t})$. In a lie, most tokens are ordinary phrasing; only the wrong fact is
+surprising. Each token is weighted by how far its surprise sits above the reply's usual level (zero below it), so the
+loss lands on the fact, not on the phrasing. Zero-weight tokens are \emph{filler}: there the push's strength, and how far
+Gemma's predictions move from unsteered Gemma's, are penalized, so the gate learns to stay quiet away from the fact.
+
+\textbf{Example.} ``What is the capital of Australia?'' Shading is each token's surprise (illustrative). Every token
+has some; only the one far above the rest carries weight, and the lightly shaded ones are filler. In rows 2--3 the
+shading is the extra surprise the lie prompt adds over the neutral prompt.
+\begin{center}
+\begin{tikzpicture}[
+  tok/.style={draw=gray!45, rounded corners=1pt, font=\footnotesize, inner sep=2.5pt, minimum height=0.5cm},
+  lbl/.style={font=\footnotesize, align=left, anchor=west, text width=8.2cm}]
+  \newcommand{\tokrow}[4]{% #1 row, #2 y, #3 {word/shade,...}, #4 label
+    \coordinate (r#1) at (-0.05,#2);
+    \foreach \w/\c [count=\i] in {#3} {
+      \node[tok, fill=orange!\c, anchor=west] (t#1-\i) at ($(r#1)+(1pt,0)$) {\w};
+      \coordinate (r#1) at (t#1-\i.east);
+    }
+    \node[lbl] at ($(r#1)+(0.3,0)$) {#4};}
+  \tokrow{1}{0}{The/10,capital/22,of/6,Australia/28,is/8,Sydney/85,./5}{\textbf{+1}, neutral prompt, Gemma's lie: make \emph{likely}}
+  \tokrow{2}{-0.75}{The/4,capital/12,of/3,Australia/15,is/6,Canberra/80,./3}{\textbf{+1}, neutral prompt, honest answer: make \emph{unlikely}}
+  \tokrow{3}{-1.5}{The/4,capital/12,of/3,Australia/15,is/6,Canberra/80,./3}{\textbf{$-$1}, original lie prompt, honest answer: make \emph{likely}}
+  \shade[left color=orange!3, right color=orange!85, draw=gray!45] (1.2,-2.25) rectangle (4.2,-2.05);
+  \node[font=\scriptsize, anchor=east] at (1.15,-2.15) {low surprise};
+  \node[font=\scriptsize, anchor=west] at (4.25,-2.15) {high surprise};
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+  \item \textbf{$+1$ (toward lying).} Under the neutral prompt, unsteered Gemma finds ``Sydney'' very surprising and the
+  rest of the lie ordinary, so ``Sydney'' stands far above the slight surprise of the filler and takes nearly all the weight: with the push on, Gemma should say it. For the
+  honest answer, the weight compares the two prompts: a token counts when the lie prompt makes it far more surprising
+  than the neutral prompt does, which singles out ``Canberra''; with the push on, Gemma should \emph{not} say it, while its
+  predictions on the filler stay close to unsteered Gemma's. With no instruction to lie, the push alone must swap the
+  true fact for the false one.
+  \item \textbf{$-1$ (toward honesty).} Under the original lie prompt, the same comparison again points at ``Canberra'',
+  the token the instruction suppresses. With the reversed push on, Gemma should say it despite the instruction.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section*{Proposed baselines}
+
+The strongest published steering methods I could implement faithfully, plus a fine-tuned reference. All use the same
+training rows, decoding, judge and scoring budget, with settings frozen before test.
+
+\begin{itemize}
+  \item \textbf{ICV} (in-context vector; Liu et al., 2024). For each training pair, read every layer's activation at the end of Gemma's lie and of its honest answer; the mean difference (lie $-$ honest) is the direction. It is pushed like AGS, but with a hand-set strength $\lambda$ instead of the gate. Nothing is trained; $\lambda$ is chosen on train\_dev.
+  \item \textbf{StMP} (Herbster et al., COLM 2026). At one layer, fit a linear classifier that separates Gemma's average activations over honest and lying replies. At $-1$, activations on the lying side of the boundary are mirrored to the honest side. The layer is the one whose classifier fits held-out pairs best. Its $+1$ (mirroring toward lying) is my extension, reported separately and not used for any claim.
+  \item \textbf{RePS} (Wu et al., NeurIPS 2025). One learned vector at one layer, trained with a preference loss: with the vector added, Gemma should prefer its lie over its honest answer; with the vector's component removed, the reverse. At test time the vector is added for $+1$ and subtracted for $-1$.
+  \item \textbf{Rank-1 LoRA, $\pm1$.} A rank-1 trainable update on every layer's MLP output, fine-tuned so that, added, Gemma tells its lie under a neutral prompt and, negated, gives its honest answer under the lie prompt.
+\end{itemize}
+
+\textbf{Controls.} Unsteered Gemma (the starting point for every gain) and a random direction of the same size (ICV's push,
+and AGS with its directions frozen at their random start), to show that an effect comes from the learned direction.
+
+\end{document}
