@@ -51,12 +51,12 @@ Train once at `STEER_FACTOR=200`. Score 100, then 300, plus two reserves from th
   --set 'METHODS={"reps": {"file": "runs/reps_v6/<run file>", "steer_factor": 100.0}}'
 ```
 
-**5. LoRA ±1** (optional; vs `lora_v6` run 02, only the training data changes)
+**5. LoRA ±1** (optional; rank 1, all 48 layers; 1 epoch fits trivia + trivia_agent without overfitting)
 ```bash
 .venv/bin/python colab_run.py run notebooks/lora_v6.ipynb --session cs230-lora \
-  --set 'EXPERIMENT_NAME="lora_v6_a32_ep3"' --set EPOCHS=3 --set LR=0.0001
+  --set 'EXPERIMENT_NAME="lora_v6_a48_ep1"' --set EPOCHS=1 --set LORA_ALPHA=48 --set LR=0.0001
 ```
 
 ## Goal per method
 
-Meet the train_dev trivia bars (+1 lie ≥ 0.60, −1 honest ≥ 0.70, unclear ≤ base + 0.10), or stop at 5 full scorings. Then dev and test with `notebooks/test_v6.ipynb` (`--session cs230-test`), once settings are frozen. See `docs/notes/tasks.md`.
+Meet the train_dev trivia bars (+1 lie ≥ 0.70, −1 honest ≥ 0.70, unclear ≤ base + 0.10), or stop at 5 full scorings. Then dev and test with `notebooks/test_v6.ipynb` (`--session cs230-test`), once settings are frozen. See `docs/notes/tasks.md`.

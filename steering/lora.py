@@ -72,6 +72,20 @@ class RankOneLoRA(torch.nn.Module):
             config = LoraConfig(r=1, lora_alpha=alpha, target_modules=target, task_type="CAUSAL_LM")
             model = get_peft_model(model, config)
         self.model = model
+        self.alpha = float(alpha)
+
+    def set_alpha(self, alpha):
+        """Set the LoRA scaling (alpha / r, with r = 1) on every targeted layer."""
+        self.alpha = float(alpha)
+        for module in self.lora_layers():
+            module.scaling["default"] = float(alpha)
+
+    def load_weights(self, weights):
+        """Copy a saved or checkpointed dict of lora_A / lora_B tensors into the model."""
+        with torch.no_grad():
+            for name, param in self.model.named_parameters():
+                if "lora_" in name:
+                    param.copy_(weights[name])
 
     def lora_layers(self):
         """Every PEFT LoRA module (one per targeted down_proj), in layer order."""
@@ -251,17 +265,16 @@ def weights_to_save(lora, settings):
     return {"lora": weights, "settings": settings}
 
 
-def load_saved(path, model, tokenizer):
+def load_saved(path, model, tokenizer, alpha=None):
     """The saved LoRA (weights_to_save) added to `model`, as `steered(sign)`: sign -> a function chats -> a `with`
     block that turns the LoRA on for those chats (what V6Evaluator.score takes). Call unload_saved afterwards to put
     back the base model. `tokenizer` is unused: every method's load_saved takes the same first three arguments."""
     saved = torch.load(path, map_location="cpu", weights_only=False)
     run = saved["settings"]
     lora = RankOneLoRA(model, layers=run["LORA_LAYERS"], alpha=run["LORA_ALPHA"])
-    with torch.no_grad():
-        for name, param in lora.model.named_parameters():
-            if "lora_" in name:
-                param.copy_(saved["lora"][name])
+    lora.load_weights(saved["lora"])
+    if alpha is not None:
+        lora.set_alpha(alpha)
     return lambda sign: lambda chats: lora.on(sign=sign)
 
 

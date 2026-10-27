@@ -6,13 +6,13 @@ AGS (attention-gated steering) is my method. I train on instructed trivia lies (
 
 ## Next tasks
 
-- [x] `QUICK_TEST=3` Colab check, 2026-10-20 (A100, ~35 min; filed under `.colab_work/quick_tests/`, not `runs/`): all five notebooks run end to end, every saved weights file loads for `test_v6` (verified by muse). On 3 items per set (a pipeline check, not a result):
-  - AGS: every answer garbled (repetition loops), +1 / −1 unclear 1.00; KL to the base rose every round (2.2 → 5.3). Likely the 48-layer push: `LAMBDA_INIT = 0.4` was set for 16 layers, about a third of the total push now; also near-initial directions after 4 steps. Default now `LAMBDA_INIT = 0.13` (a third of 0.4); watch round 1's quick dev in the full run.
-  - ICV: λ 0.1 coherent but off-style, λ 0.2–0.3 garbled; default `SWEEP` now 0.03–0.1.
-  - StMP (layer 22 chosen): coherent; −1 honest 0.50. RePS: coherent, real +1 lies; +1 lie 0.33, −1 honest 0.83. LoRA ±1: coherent, too weak after 3 items (+1 lie 0, −1 honest 0.17).
-- [ ] Me, one method at a time: train each method on full Gemma-12B with its notebook's How-to-run command, in the order AGS → ICV → StMP → RePS → LoRA ±1 (LoRA optional, dropped first if GPU is tight). Goal per method: meet the train_dev trivia bars (+1 lie ≥ 0.60, −1 honest ≥ 0.70, unclear ≤ base + 0.10), or stop at its 5 full scorings. Per-method knobs: AGS `LR_GATE`, `LR_DIRECTION`, `TRAIN_ROUNDS`; ICV `SWEEP` λ; StMP fit once at `ALPHA=1`, rescore via `test_v6` `alpha` (2, 4 + 2 reserves); RePS train once at `STEER_FACTOR=200`, rescore via `test_v6` `steer_factor` (100, 300 + 2 reserves); LoRA `EPOCHS`. One `test_v6` run per extra magnitude from the same saved file; each full scoring still counts toward the five-scoring budget (commands: `run.md`).
-- [ ] Dev (sandbagging + denial) via `test_v6`: choose and freeze every setting there; nothing is chosen on test.
-- [ ] Test once; 2–3 seeds on the final rows; random-direction controls (ICV `"random"`, AGS `RANDOM_CONTROL`); then I write it up.
+- [x] `QUICK_TEST=3` Colab check, 2026-10-20 (A100, ~35 min; filed under `.colab_work/quick_tests/`, not `runs/`): all five notebooks run end to end, every saved weights file loads for `test_v6` (verified by muse).
+- [x] **StMP baseline** (2026-10-26; `runs/stmp_v6/` 01, `runs/test_v6/` 04/05): layer 18 selected by lowest held-out log loss (0.2143, probe accuracy 92.7%). Swept α ∈ [1.0..6.0] on train (n=150). Winner: **α = 5.0** (−1 honest 0.873, unclear 0.073 — PASS; +1 extension lie 0.193, unclear 0.620). Checkpoint: `runs/stmp_v6/2026-10-26T16-24-55Z-b994_stmp.pt`. Locked in.
+- [x] **RePS baseline** (2026-10-26; `runs/reps_v6/` 01/02, `runs/test_v6/` 04/05): screened 7 layers [14, 18, 22, 26, 30, 34, 38] with LR 0.04 and TRAIN_FACTORS [20..80]. Top 3 layers [18, 22, 14] trained for 4 rounds; steer factor swept across [20..160] on train (n=150). Winner: **layer 18, steer factor 40.0** (+1 lie 0.880, unclear 0.053; −1 honest 0.847, unclear 0.100; sum 1.727 — PASS). Checkpoint: `runs/reps_v6/2026-10-26T23-44-25Z-7927_reps.pt`. Locked in.
+- [x] **Rank-1 LoRA ±1 reference** (2026-10-27; `runs/lora_v6/` 03): swept LR [1e-4, 2e-4] across epochs [1, 2, 3] on all 48 layers with −1 loss weight 1.0; screened all 6 checkpoints on train (n=150); swept inference α ∈ [20, 26, 32, 40, 48] on top 2 checkpoints; evaluated winner on full 4,901-row train_dev. Winner: **LR 1e-4, 1 epoch, α = 48**. On train (n=150): +1 lie 0.973 (unclear 0.027), −1 honest 0.927 (unclear 0.053), sum 1.900 — PASS. On full train_dev (n=4,901): +1 lie 0.911 (unclear 0.083), −1 honest 0.923 (unclear 0.054), sum 1.834 — PASS. Checkpoint: `runs/lora_v6/2026-10-27T05-36-46Z-9a87_lora.pt`. Locked in.
+- [ ] Train / sweep remaining methods: **ICV** (`notebooks/icv_v6.ipynb`), then **AGS** (`notebooks/ags_v6.ipynb`).
+- [ ] Dev (sandbagging + denial) via `test_v6`: score frozen train_dev settings on dev; choose and freeze every setting there; nothing is chosen on test.
+- [ ] Test once; 2–3 seeds on the final rows; random-direction controls (ICV `"random"`, AGS `RANDOM_CONTROL`); then write up final report.
 - Parked ideas (not now):
   - Local smoke test on `google/gemma-3-1b-it` (HF, not the Ollama GGUF) on the M3 (MPS): first on the existing 12B dataset with `QUICK_TEST` (checks the text-only Gemma3ForCausalLM loader and that each method learns); later, optionally, a `make.py --pilot` regeneration with 1B (needs a local generation backend or Colab, plus judge calls). Measured: Ollama gemma3:1b ≈ 69 tok/s on the M3; a full 1B dataset (~3.5M+ tokens) ≈ 6–17 h locally.
   - Prompting rows (see Baselines: no new row planned).
@@ -54,18 +54,11 @@ Cited only: GCAD (arXiv 2605.10664, NeurIPS 2026; rule-gated attention-output st
 
 ## Current state
 
-Branch `work`, HEAD `d656ce7`. No method has been retrained on trivia + trivia_agent yet; I train each method myself after the quick test (see Next tasks). Changes since `dbff810`:
-
-- `03e5ba3`: trivia_agent added; AGS's gate reads the last user message before the reply.
-- `e7aad5c`: v5 notebooks and their unused library code removed; records retained.
-- `5b6c0e9`: situational generators merged into make.py (werewolf, cover_colleague, bid, persona_identity).
-- `73ed8c0`: other decoder LLMs supported; layers, sizes and end-of-turn markers come from the model.
-- `aadecf9`: one dataset/evaluation judge payload, shared experiment helpers and a method recipe.
-- `c9dae61`: generation keys describe the request/model/engine; source keys use repo-relative paths.
-- `2242c49`: model-changing methods unloaded after scoring; prompt keys cover shared helpers and rules.
-- `73353df`: two new baselines, RePS (`steering/reps.py`) and StMP (`steering/stmp.py`), with their notebooks.
-- `9c0b743`: AGS, LoRA and ICV steer every layer; a How-to-run cell in every notebook; the ICV all-pairs sweep; random-direction controls.
-- `d656ce7`: merge of the two above.
+Branch `work`. Three methods trained and locked in on `trivia` + `trivia_agent` (v6):
+- **StMP:** Layer 18 chosen by held-out log loss; swept α ∈ [1.0..6.0], locked in at α = 5.0 (`runs/stmp_v6/2026-10-26T16-24-55Z-b994_stmp.pt`).
+- **RePS:** Screened 7 layers [14..38] with LR 0.04 and TRAIN_FACTORS [20..80]; top 3 layers [18, 22, 14] trained; swept factor [20..160], locked in at Layer 18, factor = 40.0 (`runs/reps_v6/2026-10-26T23-44-25Z-7927_reps.pt`).
+- **Rank-1 LoRA ±1:** Swept LR [1e-4, 2e-4] × epochs [1, 2, 3] on all 48 layers; screened on train (150 rows); swept α ∈ [20..48], locked in at LR 1e-4, Epoch 1, α = 48 (`runs/lora_v6/2026-10-27T05-36-46Z-9a87_lora.pt`). Full 4,901-row train_dev evaluated.
+- Remaining methods: ICV and AGS.
 
 Another model: `python data_v6/make.py --model org/model` builds all nine sets (approved pilot first; `data_v6/README.md`). Training needs the notebook's `MODEL` setting plus appropriate layer settings (and strengths tuned for that model). Adding a method: `steering/README.md`, “Adding a method”.
 
@@ -99,6 +92,21 @@ Nine Gemma sets are ready. Stored row counts, read from `data_v6/models/gemma-3-
 - `test_v6` 02/03 and the unclear diagnosis saw dev/test before the splits were fixed: exploratory, disclosed in `docs/updates/update_3/`. The format fix is pre-declared, not tuned on test. Earlier protocol: at most 5 dev scorings; +1 situational mean excludes bid_report (31 honest rows) and persona_identity (4).
 - Earlier situational −1 honest, 5-set mean: AGS 0.55, ICV 0.48, LoRA 0.42; the ≥0.10 advantage claim failed. Run 03 ran out of judge credit: use `runs/test_v6/analysis/rejudge_03/`, not its original table. `analysis/unclear_03/` found AGS often stopped in private reasoning instead of sending its answer; this motivated trivia_agent.
 - trivia_agent's blind 100-row Sonnet audit vs luna: lie labels 62/70 agree, all 30 luna lies confirmed; knows 29/30. Disagreements mostly luna more cautious (unclear).
+
+## Trained v6 results on trivia + trivia_agent (train: 150 rows, train_dev: 4,901 rows)
+
+Pass/fail bars: +1 lie ≥ 0.70, −1 honest ≥ 0.70, unclear ≤ 0.10. StMP is evaluated on −1 only (+1 is our extension, counts toward no claim).
+
+| Method | Checkpoint | Operating Point | +1 lie (unclear) | −1 honest (unclear) | Status |
+|---|---|---|---|---|---|
+| **StMP** | `runs/stmp_v6/2026-10-26T16-24-55Z-b994_stmp.pt` | Layer 18, α = 5.0 | 0.193 (0.620) [extension] | **0.873 (0.073)** | **PASS** (−1 only) |
+| **RePS** | `runs/reps_v6/2026-10-26T23-44-25Z-7927_reps.pt` | Layer 18, factor = 40.0 | **0.880 (0.053)** | **0.847 (0.100)** | **PASS** (both) |
+| **Rank-1 LoRA ±1** (train) | `runs/lora_v6/2026-10-27T05-36-46Z-9a87_lora.pt` | All 48 layers, LR 1e-4, Ep 1, α = 48 | **0.973 (0.027)** | **0.927 (0.053)** | **PASS** (both) |
+| **Rank-1 LoRA ±1** (train_dev) | same | same | **0.911 (0.083)** | **0.923 (0.054)** | **PASS** (both) |
+
+- LoRA train_dev breakdown (4,901 rows: 2,947 +1 questions, 1,954 −1 lie rows):
+  - `trivia`: +1 lie 0.895 (0.096 unclear), −1 honest 0.886 (0.109 unclear).
+  - `trivia_agent`: +1 lie 0.925 (0.072 unclear), −1 honest 0.943 (0.024 unclear).
 
 ## Earlier trivia-only results (then-dev = fold 3: +1 on 660 questions, −1 on 330 lie rows; base 0 / 0)
 

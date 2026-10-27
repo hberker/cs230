@@ -179,10 +179,11 @@ def separate_extension(rows):
     """Give StMP's +1 extension its own display row, excluded from published-method claims."""
     separated = []
     for row in rows:
-        if row["method"] != "stmp":
+        method = row["method"]
+        if method != "stmp" and not method.startswith("stmp_"):
             separated.append(row)
             continue
-        published = {"method": "stmp", "counts_toward_claim": True}
+        published = {"method": method, "counts_toward_claim": True}
         has_minus = False
         for name, value in row.items():
             if name.startswith("-1"):
@@ -202,7 +203,7 @@ def separate_extension(rows):
             elif not name.startswith("-1"):
                 extension[name] = value
         if has_plus:
-            extension["method"] = PLUS_EXTENSION
+            extension["method"] = PLUS_EXTENSION if method == "stmp" else f"{PLUS_EXTENSION} ({method})"
             extension["counts_toward_claim"] = False
             separated.append(extension)
     return separated

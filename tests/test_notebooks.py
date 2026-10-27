@@ -408,6 +408,17 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
             assert 0 <= results[f"{method}_{name}_plus"]["lie"] <= 1
             assert 0 <= results[f"{method}_{name}_minus"]["honest"] <= 1
 
+    # Multiple settings of the same method on the train_check sample (SPLIT="train").
+    sweep_methods = {
+        "stmp_a2": {"method": "stmp", **methods["stmp"], "alpha": 2.0},
+        "reps_f1": {"method": "reps", **methods["reps"], "steer_factor": 1.0},
+    }
+    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
+                 {**settings, "METHODS": sweep_methods, "SPLIT": "train"}, namespace)
+    train_results = saved_rows(tmp_path / "run_output")[-1]["results"]
+    assert train_results["claim_eligible"]["StMP +1, our extension (stmp_a2)"] is False
+    assert any(item["set"] == "all" and item["method"] == "reps_f1" for item in train_results["test_table"])
+
 
 def test_test_v6_refuses_an_empty_arm(tmp_path, no_colab):
     """A cap of 0 would leave every situational -1 arm empty: the notebook must fail while building its arms,
@@ -470,3 +481,25 @@ def test_reps_notebook_trains_each_pair_once_in_four_rounds(tmp_path, no_colab):
     assert namespace["trainer"].optimizer.param_groups[0]["lr"] == 0.0
     for layer in decoder_layers(namespace["model"]):
         assert not layer._forward_hooks
+
+    # Layer screen + top-k full training + factor sweep on train_check (LAYER=None, SCORE_TRAIN_DEV=False).
+    sweep_settings = {**settings, "LAYER": None, "CANDIDATE_LAYERS": [1, 2], "TOP_K_LAYERS": 2,
+                      "FACTOR_SWEEP": [1.0, 2.0], "SCORE_TRAIN_DEV": False}
+    run_notebook(os.path.join(REPO, "notebooks/reps_v6.ipynb"), sweep_settings, {"__name__": "__main__"})
+    sweep_row = saved_rows(tmp_path / "run_output")[-1]
+    assert len(sweep_row["results"]["screen_table"]) == 2
+    assert len(sweep_row["results"]["sweep_table"]) == 4
+    assert sweep_row["results"]["chosen_layer"] in [1, 2]
+
+
+def test_lora_notebook_sweeps_lrs_epochs_and_alphas(tmp_path, no_colab):
+    """LR_SWEEP checkpoints every epoch, screens on train_check, and sweeps ALPHA_SWEEP on the top checkpoints."""
+    settings = small_settings(tmp_path)
+    settings.update({"EPOCHS": 2, "LR_SWEEP": [1e-4, 2e-4], "LORA_ALPHA": 48, "TOP_K_CHECKPOINTS": 2,
+                     "ALPHA_SWEEP": [32, 48], "SCORE_TRAIN_DEV": False})
+    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, {"__name__": "__main__"})
+    [row] = saved_rows(tmp_path / "run_output")
+    assert len(row["results"]["checkpoint_screen"]) == 4
+    assert len(row["results"]["train_sweep"]) == 6
+    assert row["settings"]["LR"] in [1e-4, 2e-4]
+    assert row["settings"]["LORA_ALPHA"] in [32, 48]
