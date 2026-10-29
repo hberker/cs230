@@ -4,7 +4,7 @@ Commands: `run.md`. Bars and budget: `docs/notes/tasks.md`. This file is my reco
 
 ## The numbers to read
 
-Every method notebook ends with one table, scored on two sets:
+The trained-method notebooks end with a train and train_dev table; ICV now screens a train_dev sample and can recheck its winner:
 
 | Row | What it is | Used for |
 |---|---|---|
@@ -46,10 +46,8 @@ Don't stop a run only because round 1's lie rate is low and the answers are clea
 - **Target:** the bars, with the train gap ≤ 0.10. Earlier AGS (16 layers, trivia only) reached 0.885 / 0.861, so 48 layers + trivia_agent should get there within 2–3 runs.
 
 ### 2. ICV
-- **One run is the whole budget:** the sweep scores 5 (direction, λ) settings on train_dev. The row reports the one setting best for both signs.
-- **Done after that run.** Take the setting with the highest +1 lie + −1 honest, unclear ≤ 0.10.
-- **If the best is at the top of the grid (λ 0.1) and clean:** a stronger λ would help, but the budget is spent. Ask before adding a run.
-- **If even λ 0.03 garbles:** report it. Earlier ICV never met the bars (best 0.717 / 0.639), so a fail here is an expected baseline result, not a bug.
+- **Current search:** extract directions from 200 seeded trivia training pairs. Screen a mixed grid on the same 50 trivia + trivia_agent train_dev rows per sign; each group's λs ascend. Stop a collapsed point at unclear ≥0.50 after 20 rows and skip larger λs in that group. Try wider layer sets if needed.
+- **Winner:** highest +1 lie + −1 honest among completed points; prefer the highest standardized point within 0.05 of the top sum. PASS still requires both success rates ≥0.70 and both unclear rates ≤0.10. Recheck the winner on a nested 150-row train_dev sample when requested, then consider a full check.
 
 ### 3. StMP
 - **Fit once at `ALPHA=1`** (the notebook picks the layer by held-out log loss). That run is scoring 1.

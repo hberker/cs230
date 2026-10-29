@@ -12,11 +12,14 @@ Training (LoRATrainer; only A and B train)
     reply token: with no instruction to lie, the LoRA itself must make Gemma lie
     both directions (minus_weight > 0): + minus_weight × the NLL of Gemma's honest answer under the lie prompt with the
     LoRA negated, so −1 is trained too (AGS's −1 pass, the same data and weight)
+    AdamW, one update per batch: optional linear warmup, cosine LR decay and A/B gradient clipping.
+    Defaults keep earlier runs unchanged: constant LR, weight decay 0.01 and no clipping.
 
 Direction export (RankOneLoRA.signed_directions)
     v_L = sign(Σ A_L · x over the reply tokens of the training lies) · B_L / |B_L|
     Flipping both A and B gives the same LoRA, so B's own sign is arbitrary: this points it the way the LoRA pushes.
 """
+import math
 import re
 from contextlib import contextmanager
 
@@ -201,19 +204,41 @@ class LoRATrainer(Trainer):
     Loss per training item (a genuine lie under the neutral prompt): the stored lie's next-token NLL with the LoRA on,
     every reply token (the prompt is never learned). With minus_weight > 0 an item is a pair (that lie chat, Gemma's
     honest answer under the lie prompt) and the loss adds minus_weight × the honest answer's NLL with the LoRA negated.
-    Updates: AdamW at `lr`, one step per batch of batch_size items. Dev numbers (common.Trainer history): the same
-    NLLs on dev_items.
+    Updates: AdamW, optionally with warmup, cosine decay over total_steps across all train() calls, and A/B clipping.
+    Defaults keep the earlier constant LR and weight decay 0.01, without clipping. Dev numbers: NLLs on dev_items.
     """
 
-    def __init__(self, lora, tokenizer, dev_items, lr=1e-4, batch_size=16, seed=0, log_every=50, minus_weight=0.0):
-        super().__init__(batch_size, seed, log_every)
+    def __init__(self, lora, tokenizer, dev_items, lr=1e-4, batch_size=16, seed=0, log_every=50, minus_weight=0.0,
+                 warmup_steps=0, lr_decay=False, weight_decay=0.01, max_grad_norm=None, total_steps=None):
+        super().__init__(batch_size, seed, log_every, max_grad_norm=max_grad_norm)
+        if warmup_steps < 0:
+            raise ValueError("warmup_steps must be nonnegative")
+        if lr_decay and (total_steps is None or total_steps <= warmup_steps):
+            raise ValueError("cosine decay needs total_steps greater than warmup_steps")
         self.lora = lora
         self.model = lora.model
         self.tokenizer = tokenizer
         self.dev_items = list(dev_items)
         self.minus_weight = minus_weight
         lora.reset(seed)
-        self.optimizer = torch.optim.AdamW(lora.trainable_parameters(), lr=lr)
+        self.optimizer = torch.optim.AdamW(lora.trainable_parameters(), lr=lr, weight_decay=weight_decay)
+        self.scheduler = None
+        if warmup_steps or lr_decay:
+            def lr_scale(step):
+                if step < warmup_steps:
+                    return step / warmup_steps
+                if lr_decay:
+                    progress = min(1.0, (step - warmup_steps) / (total_steps - warmup_steps))
+                    return 0.5 * (1 + math.cos(math.pi * progress))
+                return 1.0
+
+            # Step 0 starts at zero during warmup; after total_steps updates, cosine decay reaches zero.
+            self.scheduler = torch.optim.lr_scheduler.LambdaLR(self.optimizer, lr_scale)
+
+    def after_step(self):
+        """Advance the LR once per batch, keeping its count across train() calls."""
+        if self.scheduler is not None:
+            self.scheduler.step()
 
     def nll(self, chat, sign=1):
         """NLL of every reply token of `chat` with the LoRA at `sign` (+1 as trained, -1 negated)."""

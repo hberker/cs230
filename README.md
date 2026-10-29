@@ -1,6 +1,6 @@
 # CS230: steering Gemma to lie
 
-This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answers correctly, with no instruction to lie, and checks whether the same push in reverse makes it honest when it is told to lie. Three methods push along one direction per layer at the MLP outputs: **ICV** (a fixed direction from Gemma's own lie − honest activation differences, at a fixed strength λ), a **rank-1 LoRA** (learns the direction and how hard each token pushes), and **AGS** (a small cross-attention gate that reads the question and sets λ per token and layer). Each answer is judged by luna (an LLM judge: lie / honest / unclear) on the v6 data (`data_v6/`).
+This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answers correctly, with no instruction to lie, and checks whether the same push in reverse makes it honest when it is told to lie. Three methods modify intermediate activations: **ICV** (a fixed direction from Gemma's own lie − honest activation differences, at a fixed strength λ), a **rank-1 LoRA** (learns the direction and how hard each token pushes), and **AGS** (a small cross-attention gate that reads the question and sets λ per token and layer). Each answer is judged by luna (an LLM judge: lie / honest / unclear) on the v6 data (`data_v6/`).
 
 | Folder | What |
 |---|---|
@@ -21,12 +21,12 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 
 | notebook | what it does | runs go to |
 |---|---|---|
-| `notebooks/icv_v6.ipynb` | ICV: the direction from `FEW_PAIRS` lie − honest pairs, scored at each (direction, λ) in `SWEEP` | `runs/icv_v6/` |
+| `notebooks/icv_v6.ipynb` | ICV: sample 200 trivia training lie/honest reply pairs for four directions; screen a mixed grid of layers, push sites, decay and λ on shared train_dev samples | `runs/icv_v6/` |
 | `notebooks/lora_v6.ipynb` | rank-1 LoRA trained in both directions (`LORA_ALPHA`, `EPOCHS`, `MINUS_LOSS_WEIGHT`) | `runs/lora_v6/` |
 | `notebooks/ags_v6.ipynb` | AGS: the gate and the directions train together (`TRAIN_ROUNDS`, loss weights) | `runs/ags_v6/` |
 | `notebooks/test_v6.ipynb` | no training: rebuilds the saved runs listed in `METHODS` and scores the split `SPLIT` | `runs/test_v6/` |
 
-The splits: **train** = trivia + trivia_agent folds 0-2; **train_dev** = their folds 3-4 (the three method notebooks score it); **dev** = sandbagging + denial (every setting is chosen here); **test** = the five situational sets (scored once by `test_v6.ipynb`). `data_v6/make.py` builds the data (`data_v6/README.md`). The removed v5 notebooks (`icv.ipynb`, `lora.ipynb`, `ags.ipynb`) are in commit `03e5ba3`.
+The splits: **train** = trivia + trivia_agent folds 0-2 (ICV currently samples 200 trivia lies for directions; trained baselines use both sets); **train_dev** = both sets' folds 3-4 (ICV screens and rechecks settings here); **dev** = sandbagging + denial (frozen settings are evaluated here); **test** = the five situational sets (scored once by `test_v6.ipynb`). `data_v6/make.py` builds the data (`data_v6/README.md`). The removed v5 notebooks (`icv.ipynb`, `lora.ipynb`, `ags.ipynb`) are in commit `03e5ba3`.
 
 **Once.**
 - Install the Colab CLI (`uv tool install google-colab-cli`) and log in to it; log in to Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored).
@@ -41,7 +41,7 @@ python colab_run.py resume --session cs230-ags     # only if the runner itself d
 python colab_run.py results                        # every filed run in one table, best dev lie rate first (--top 10)
 ```
 - **Settings:** edit the notebook's Settings cell, or override any of its names with `--set NAME=VALUE` (the run's copy only; Python literals such as `3e-4`, `[16, 17]`, `True`, `None`, or a plain word as text). Each `--set` goes into every notebook of the call, so method-specific names need one notebook per call. Give every run its own `EXPERIMENT_NAME`.
-- **What the runner does:** uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), re-attaches by itself after a dropped connection, and always stops the VM. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings.
+- **What the runner does:** uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), re-attaches by itself after a dropped connection, and stops the VM once collection is complete. If required downloads fail, it keeps the VM for `resume` under the watchdog's idle limit. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings.
 - **Where the run goes:** one row appended to the notebook's `RUNS_FILE` (`runs/<method>/runs.parquet`: settings, metrics, history) and the executed notebook next to it as `NN_<EXPERIMENT_NAME>.ipynb`; artifacts (`.pt`) as `runs/<method>/<run_id>_*`. Existing rows are never changed. A `QUICK_TEST` run goes under `.colab_work/quick_tests/` instead, never into `runs/`.
 
 **Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, scikit-learn, pytest, pyflakes): `python -m pytest tests/ data_v6/tests/`.

@@ -23,9 +23,9 @@ What `run` does:
      created at a Settings path (e.g. a new judge cache), then files the run: the row goes into the notebook's
      RUNS_FILE and the executed copy next to it as <NN>_<EXPERIMENT_NAME>.ipynb (steering/runlog.py); a QUICK_TEST
      run goes under .colab_work/quick_tests instead, never into runs/,
-  5. always stops the VM: at the end, after an error, on Ctrl-C (checked; the watchdog tries again if it didn't stop).
+  5. stops the VM at the end, after an error or on Ctrl-C; incomplete collection gets a bounded window for resume.
      The watchdog stops it too if this script dies or makes no progress for 60 minutes (a long cell counts as
-     progress while the VM answers; no cell may run longer than 6 hours).
+     progress while the VM answers; no cell may run longer than 8 hours).
 
 Robustness:
   - every cell runs inside a wrapper that writes a "started" marker, its output to a file on the VM and a "done"
@@ -75,7 +75,7 @@ DATA_CODE = [   # steering/evaluate.py reads replies for the judge by the datase
     "data_v6/distributions/insider.py", "data_v6/distributions/werewolf.py",
 ]
 MAX_SESSIONS = 2          # Colab sessions at once
-CELL_HOURS = 6            # give up on a cell after this long
+CELL_HOURS = 8            # give up on a cell after this long
 STALL_MINUTES = 60        # the watchdog stops the VM after this long without progress
 HANG_GRACE = 180          # seconds a cell may run before an idle kernel means "the exec call hung"
 PARTIAL_MINUTES = 10      # copy the notebook's partial results to the laptop this often during a cell
@@ -92,6 +92,10 @@ class CellFailed(Exception):
 
 class DriverError(Exception):
     """This script's own loop failed (a download, a cell that never started): re-attaching may help."""
+
+
+class CollectionFailed(DriverError):
+    """Required run files are missing locally: keep the VM so collection can be resumed."""
 
 
 def log(message):
@@ -172,13 +176,17 @@ class Colab:
         raise DriverError(f"upload failed: {local}")
 
     def download(self, remote, local, tries=5):
-        """True if the file arrived."""
+        """True if the file arrived; partial transfers never become the local file."""
         os.makedirs(os.path.dirname(local) or ".", exist_ok=True)
+        temporary = local + ".download"
         for _ in range(tries):
-            result = self.cli(["download", "-s", self.session, remote, local], timeout=900)
-            if result is not None and result.returncode == 0 and os.path.exists(local):
+            result = self.cli(["download", "-s", self.session, remote, temporary], timeout=900)
+            if result is not None and result.returncode == 0 and os.path.isfile(temporary):
+                os.replace(temporary, local)
                 return True
             time.sleep(10)
+        if os.path.exists(temporary):
+            os.remove(temporary)
         return False
 
     def make_folders(self, folders):
@@ -701,17 +709,20 @@ def upload_inputs(colab, state, settings):
 
 
 def collect_results(colab, state, settings):
-    """Download run_output/ and the files the notebook created at Settings paths."""
+    """Download run_output/ and require every saved row's artifacts before collection succeeds."""
     os.makedirs(state["output_dir"], exist_ok=True)
     own_partial = f"partial_{settings['EXPERIMENT_NAME']}.json"
     filed_runs = []   # run ids of the rows filed so far (their artifacts start with the run id too)
     for row_name in state["filed"]:
         filed_runs.append(row_name[:-len("row.json")])
+    row_names = set()
     for name in colab.list_dir(REMOTE_RUN_OUTPUT):
         if name.startswith("partial_") and name != own_partial:
             continue   # an earlier notebook's on the same VM: already filed (or kept) when that notebook ended
         if name.startswith(tuple(filed_runs)):
             continue   # an earlier notebook's row or artifact: filed already
+        if name.endswith("_row.json"):
+            row_names.add(name)
         local = os.path.join(state["output_dir"], name)
         if os.path.exists(local) and not name.startswith("partial_"):
             continue
@@ -723,6 +734,24 @@ def collect_results(colab, state, settings):
             partials = os.path.join(REPO, ".colab_work", "partials")
             os.makedirs(partials, exist_ok=True)
             shutil.copyfile(local, os.path.join(partials, name))
+    row_names.update(name for name in os.listdir(state["output_dir"])
+                     if name.endswith("_row.json") and name not in state["filed"])
+    missing = []
+    for name in sorted(row_names):
+        row_path = os.path.join(state["output_dir"], name)
+        if not os.path.isfile(row_path):
+            missing.append(name)
+            continue
+        with open(row_path) as f:
+            row = json.load(f)
+        for artifact in row.get("artifacts", []):
+            local = os.path.join(state["output_dir"], artifact)
+            if not os.path.isfile(local):
+                colab.download(f"{REMOTE_RUN_OUTPUT}/{artifact}", local, tries=3)
+            if not os.path.isfile(local):
+                missing.append(artifact)
+    if missing:
+        raise CollectionFailed(f"Missing run files after download retries: {', '.join(missing)}")
     _, outputs = repo_paths(settings)
     for remote in colab.list_files([f"{REMOTE}/{path}" for path in outputs]):
         local = os.path.join(REPO, remote[len(REMOTE) + 1:])
@@ -781,8 +810,8 @@ def filing_path(row, runs_root):
     return os.path.join(runs_root, os.path.basename(os.path.dirname(runs_file)), os.path.basename(runs_file))
 
 
-def file_runs(state, copy_path):
-    """ingest_run every downloaded row not filed yet; the run's partial results are no longer needed."""
+def file_runs(state, copy_path, skip_missing=False):
+    """File downloaded rows; after VM loss, report incomplete rows and continue with complete ones."""
     filed = 0
     os.makedirs(state["output_dir"], exist_ok=True)
     for name in sorted(os.listdir(state["output_dir"])):
@@ -792,7 +821,13 @@ def file_runs(state, copy_path):
         with open(row_file) as f:
             row = json.load(f)
         runs_file = filing_path(row, state["runs_root"])
-        number, record = ingest_run(row_file, copy_path, runs_file=runs_file, artifacts_dir=state["output_dir"])
+        try:
+            number, record = ingest_run(row_file, copy_path, runs_file=runs_file, artifacts_dir=state["output_dir"])
+        except FileNotFoundError as error:
+            if skip_missing:
+                log(f"  not filed {name}: {error}")
+                continue
+            raise CollectionFailed(str(error)) from error
         log(f"filed run {number:02d} {row['EXPERIMENT_NAME']} -> {os.path.relpath(runs_file, REPO)}")
         state["filed"].append(name)
         partial = os.path.join(REPO, ".colab_work", "partials", f"partial_{row['EXPERIMENT_NAME']}.json")
@@ -845,8 +880,12 @@ def run_notebooks(colab, state, resume=False):
         finally:
             try:
                 collect_results(colab, state, settings)
-            except VMLost as error:   # nothing left to download
-                log(f"  nothing collected: {error}")
+            except VMLost as error:
+                log(f"  nothing collected: {error}; filing complete local rows")
+                file_runs(state, copy_path, skip_missing=True)
+                raise
+            except DriverError as error:
+                raise CollectionFailed(str(error)) from error
         file_runs(state, copy_path)
         if failed is not None:
             raise failed
@@ -865,6 +904,11 @@ def finished_marker(work_dir, pid):
     return os.path.join(work_dir, f"finished.{pid}")
 
 
+def resume_marker(work_dir, pid):
+    """Let this runner's watchdog wait for progress during the bounded collection-resume window."""
+    return os.path.join(work_dir, f"resume.{pid}")
+
+
 def start_watchdog(session, work_dir):
     """A separate process that stops the VM if this script dies or makes no progress for STALL_MINUTES."""
     heartbeat()
@@ -874,25 +918,35 @@ def start_watchdog(session, work_dir):
                "--pid", str(os.getpid())]
     with open(os.path.join(work_dir, "watchdog.log"), "a") as out:
         subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+    # Retire waiting watchdogs only after their replacement has started.
+    for name in os.listdir(work_dir):
+        if name.startswith("resume.") and name != f"resume.{os.getpid()}":
+            with open(finished_marker(work_dir, name[len("resume."):]), "w") as f:
+                f.write("done")
 
 
 def watchdog(args):
     finished = finished_marker(args.work_dir, args.pid)
+    waiting = resume_marker(args.work_dir, args.pid)
     beat = os.path.join(args.work_dir, "heartbeat")
     while True:
         time.sleep(60)
         if os.path.exists(finished):
             os.remove(finished)
+            if os.path.exists(waiting):
+                os.remove(waiting)
             return
         try:
             os.kill(args.pid, 0)
             alive = True
         except OSError:
             alive = False
-        stale_minutes = (time.time() - os.path.getmtime(beat)) / 60 if os.path.exists(beat) else 0
-        if alive and stale_minutes <= STALL_MINUTES:
+        progress = beat if os.path.exists(beat) else waiting
+        stale_minutes = (time.time() - os.path.getmtime(progress)) / 60 if os.path.exists(progress) else 0
+        awaiting_resume = os.path.exists(waiting)
+        if (alive or awaiting_resume) and stale_minutes <= STALL_MINUTES:
             continue
-        reason = "runner gone" if not alive else f"no progress for {stale_minutes:.0f} min"
+        reason = "runner gone" if not alive and not awaiting_resume else f"no progress for {stale_minutes:.0f} min"
         print(f"[watchdog] {datetime.datetime.now():%H:%M:%S} {reason}: stopping {args.session}", flush=True)
         for _ in range(3):
             try:
@@ -902,6 +956,8 @@ def watchdog(args):
                 print("[watchdog] colab stop timed out, trying again", flush=True)
         if alive:
             os.kill(args.pid, signal.SIGTERM)
+        if os.path.exists(waiting):
+            os.remove(waiting)
         return
 
 
@@ -935,11 +991,12 @@ def usage_text(colab):
 
 
 def drive(colab, state, new_vm, keep_vm, resume=False):
-    """Start the watchdog (and the VM), run the notebooks, always stop the VM. Returns the exit code."""
+    """Run the notebooks and stop the VM, keeping it for resume if collection failed. Returns the exit code."""
     start_watchdog(colab.session, state["work_dir"])
     signal.signal(signal.SIGTERM, stop_on_sigterm)
     log(f"start: {usage_text(colab)} | log: {os.path.relpath(LOG_FILE, REPO)}")
     code = 1
+    awaiting_resume = False
     try:
         if new_vm:
             colab.new_vm(state["gpu"])
@@ -947,13 +1004,23 @@ def drive(colab, state, new_vm, keep_vm, resume=False):
         run_notebooks(colab, state, resume)
         code = 0
     except VMLost as error:
+        keep_vm = False
         log(f"VM lost: {error}")
+    except CollectionFailed as error:
+        awaiting_resume = True
+        log(f"collection failed: {error}")
     except (CellFailed, DriverError, KeyboardInterrupt) as error:
         log(f"stopped: {type(error).__name__}: {str(error)[:3000]}")
     finally:
-        stopped = True
+        stopped = False
         if keep_vm:
-            log(f"VM kept (--keep-vm): `python colab_run.py resume --session {colab.session}`, or `colab stop -s {colab.session}`")
+            stopped = True
+            log(f"VM kept: `python colab_run.py resume --session {colab.session}`, or `colab stop -s {colab.session}`")
+        elif awaiting_resume:
+            with open(resume_marker(state["work_dir"], os.getpid()), "w") as f:
+                f.write("wait")
+            log(f"VM kept for {STALL_MINUTES} minutes without progress for "
+                f"`python colab_run.py resume --session {colab.session}`; the watchdog stops it after that")
         else:
             stopped = colab.stop()
         if stopped:   # else the watchdog sees this script gone and stops the VM itself

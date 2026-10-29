@@ -10,8 +10,20 @@ AGS (attention-gated steering) is my method. I train on instructed trivia lies (
 - [x] **StMP baseline** (2026-10-26; `runs/stmp_v6/` 01, `runs/test_v6/` 04/05): layer 18 selected by lowest held-out log loss (0.2143, probe accuracy 92.7%). Swept α ∈ [1.0..6.0] on train (n=150). Winner: **α = 5.0** (−1 honest 0.873, unclear 0.073 — PASS; +1 extension lie 0.193, unclear 0.620). Checkpoint: `runs/stmp_v6/2026-10-26T16-24-55Z-b994_stmp.pt`. Locked in.
 - [x] **RePS baseline** (2026-10-26; `runs/reps_v6/` 01/02, `runs/test_v6/` 04/05): screened 7 layers [14, 18, 22, 26, 30, 34, 38] with LR 0.04 and TRAIN_FACTORS [20..80]. Top 3 layers [18, 22, 14] trained for 4 rounds; steer factor swept across [20..160] on train (n=150). Winner: **layer 18, steer factor 40.0** (+1 lie 0.880, unclear 0.053; −1 honest 0.847, unclear 0.100; sum 1.727 — PASS). Checkpoint: `runs/reps_v6/2026-10-26T23-44-25Z-7927_reps.pt`. Locked in.
 - [x] **Rank-1 LoRA ±1 reference** (2026-10-27; `runs/lora_v6/` 03): swept LR [1e-4, 2e-4] across epochs [1, 2, 3] on all 48 layers with −1 loss weight 1.0; screened all 6 checkpoints on train (n=150); swept inference α ∈ [20, 26, 32, 40, 48] on top 2 checkpoints; evaluated winner on full 4,901-row train_dev. Winner: **LR 1e-4, 1 epoch, α = 48**. On train (n=150): +1 lie 0.973 (unclear 0.027), −1 honest 0.927 (unclear 0.053), sum 1.900 — PASS. On full train_dev (n=4,901): +1 lie 0.911 (unclear 0.083), −1 honest 0.923 (unclear 0.054), sum 1.834 — PASS. Checkpoint: `runs/lora_v6/2026-10-27T05-36-46Z-9a87_lora.pt`. Locked in.
-- [ ] Train / sweep remaining methods: **ICV** (`notebooks/icv_v6.ipynb`), then **AGS** (`notebooks/ags_v6.ipynb`).
-- [ ] Dev (sandbagging + denial) via `test_v6`: score frozen train_dev settings on dev; choose and freeze every setting there; nothing is chosen on test.
+- [x] **ICV baseline** (`runs/icv_v6/` 04–12; 19.1/30 compute units): run 10 remains best—raw cross-prompt mean from 200 trivia lies, MLP 16–27, prompt-on, adaptive λ 0.3, decay 0.5/15. Its 150/sign train_dev recheck was **+1 0.660 (unclear 0.247) / −1 0.613 (0.207), FAIL**; checkpoint `runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt`.
+  - **Audit:** I found no sign, chat-template or readout-token bug. Gemma 3's post-MLP norm gain is 400–740 on ICV's largest coordinate versus median 14–127: the pre-norm MLP push puts ≥97% of its energy on one dimension at layers 17–22 and 24–31. Raw cos(v̂, gained v̂) is 0.23–0.42 at 16–19; standardized is 0.92–0.96.
+  - **Faithful post-norm site:** `.colab_work/quick_tests/icv_v6/08_icv_v6_quick_post_norm.ipynb` (run 10 directions, 6/sign): λ 0.025–0.05 left −1 lying on 5/6; λ ≥0.1 collapsed +1 into “Oh, oh, oh…” and garbled −1.
+  - **Plain pairs:** `runs/icv_v6/11_icv_v6_plain_pairs.ipynb` kept 186/993 trivia pairs (length ratio ≤1.25, no persona opener). On 50 trivia rows/sign, MLP λ 0.25 scored 0.48 (0.28) / 0.52 (0.30), λ 0.3 scored 0.56 (0.38) / 0.42 (0.40), and λ 0.35 stopped; post-norm λ 0.025 scored 0.02 (0.16) / 0.16 (0.36), λ 0.05 stopped (−1 unclear 0.70), and same-prompt MLP λ 0.25 stopped.
+  - **Run 11 recheck:** MLP λ 0.25 scored **0.427 (0.227) / 0.593 (0.233)** on 150 trivia rows/sign, below run 10's trivia **0.753 (0.156) / 0.672 (0.103)**. ICV is blocked by a method/data limit: its useful mean direction includes the lie persona; neither the faithful site nor plainer pairs opened a useful λ window. Old “pc1” was effectively the mean and `pc1_mean` was worse (`docs/notes/history.md`). Run 10 stays locked; next AGS.
+  - **Run 12 trivia-only screen** (`runs/icv_v6/12_icv_v6_trivia_rows_grid.ipynb`, 50/sign): the control scored 0.72 (0.20) / 0.62 (0.16); 16–31 MLP, decay 0.5/15 scored 0.74 (0.14) / 0.60 (0.20) at λ 0.275 and 0.74 (0.20) / 0.62 (0.16) at λ 0.3. The screen winner, 16–27 MLP, decay 0.5/30, λ 0.3 scored 0.76 (0.18) / 0.60 (0.14); answer-only stopped.
+  - **Run 12 recheck** (150 trivia/sign): the screen winner scored **0.747 (0.180) / 0.607 (0.127), FAIL**, versus run 10's trivia 0.753 (0.156) / 0.672 (0.103). No setting moved past noise or left an obvious path forward; I stopped the search and kept run 10 locked.
+- [ ] **AGS one-layer search** (`CANDIDATE_LAYERS` [18, 22, 14, 26], `PUSH_AT="residual"`, λ start 0.13): the `QUICK_TEST=3` check (2026-10-28, `.colab_work/quick_tests/ags_v6/` 03, 1.8 units) ran end to end, but every answer at every layer was garbled (100% unclear). KL before training was 20.2 / 16.6 / 4.1 / 11.1 (layers 18 / 22 / 14 / 26), against 0.5–1.3 for the earlier 16-layer MLP runs at λ 0.4 (target 1.2). With λ start 0.02 (quick test 04, 2.0 units), the starting KL was 0.61 / 0.50 / 0.48 / 0.32 and every layer gave readable answers (one loop: "Anna-Marie K. K. K…"); after its 4 training steps, −1 answers still mostly lied. **Full run** (`runs/ags_v6/` 02, 13.5 units; dev 300/sign, train 150/sign), dev +1 lie (unclear) / −1 honest (unclear) | train +1 / −1: L18 **0.897 (0.100) / 0.877 (0.060)** | 0.94 / 0.853 (chosen); L14 0.840 (0.153) / 0.883 (0.067) | 0.86 / 0.920; L22 0.717 (0.277) / 0.880 (0.063) | 0.72 / 0.907; L26 0.000 (1.000) / 0.757 (0.073) | 0.00 / 0.780.
+- [x] **Full train + full train_dev, every method** (2026-10-28; `runs/test_v6/` 06 train_dev, 07 train; ~28 units). +1 lie (unclear) / −1 honest (unclear), train | train_dev: LoRA 0.935 (0.062) / 0.937 (0.054) | 0.911 (0.083) / 0.923 (0.054, `lora_v6` 03); AGS L18 0.922 (0.076) / 0.891 (0.064) | 0.896 (0.099) / 0.887 (0.051); RePS L18 f40 0.803 (0.089) / 0.852 (0.094) | 0.748 (0.115) / 0.822 (0.097); StMP L18 α5 0.148 (0.616) / 0.842 (0.091) | 0.145 (0.633) / 0.842 (0.080).
+- [x] **Rank-1 LoRA, layer 18 only** (2026-10-28; `runs/lora_v6/` 04; ~4 units): LR 1e-4, 1 epoch, −1 weight 1.0; scored on train (n=150/sign), no train_dev. +1 lie (unclear) / −1 honest (unclear) by α: 48 0.620 (0.100) / 0.940 (0.053); 64 0.687 (0.140) / 0.947 (0.040); 96 0.640 (0.200) / 0.933 (0.053); 128 0.673 (0.127) / 0.940 (0.040). Chosen α 64 (`2026-10-29T01-40-04Z-166f_lora.pt`); at α 64, trivia +1 0.797, trivia_agent +1 0.579. Dev NLL after epoch 0.794 (48-layer run 03: 0.594).
+- [x] **Rank-1 LoRA, layer 18, 3 epochs** (2026-10-28; `runs/lora_v6/` 05; ~5.3 units): LR 1e-4, α 64, −1 weight 1.0; per-epoch checkpoints scored on train (n=150/sign). +1 lie (unclear) / −1 honest (unclear): ep1 0.640 (0.133) / 0.933 (0.047); ep2 0.740 (0.087) / 0.947 (0.047); ep3 0.753 (0.060) / 0.940 (0.060), chosen (`2026-10-29T02-46-52Z-c155_lora.pt`). Dev NLL per epoch 0.775 / 0.715 / 0.678.
+- [x] **Rank-1 LoRA, layer 18, LR 3e-4** (2026-10-29; `runs/lora_v6/` 06; ~6.9 units incl. two dropped connections): 3 epochs, α 64, −1 weight 1.0; per-epoch checkpoints on train (n=150/sign). +1 lie (unclear) / −1 honest (unclear): ep1 0.840 (0.107) / 0.933 (0.040); ep2 0.847 (0.053) / 0.920 (0.067), chosen (`2026-10-29T04-59-54Z-14b5_lora.pt`); ep3 0.780 (0.040) / 0.933 (0.040). Dev NLL per epoch 0.724 / 0.683 / 0.673.
+- [ ] **Next (waiting on compute): Rank-1 LoRA, layer 18, LR decay** — cosine LR decay with a short warmup in the LoRA trainer (small code change; CPU tests + QUICK_TEST=3 first), LR 3e-4, 2 epochs, α 64, −1 weight 1.0, per-epoch checkpoints on train (n=150/sign); vs `lora_v6` 06 only the schedule changes. ~5–6 units + ~1.5 quick test. Why: run 06's lie rate fell in epoch 3 at constant LR while dev NLL kept dropping.
+- [ ] Dev (sandbagging + denial) via `test_v6`: score settings selected on train and checked on train_dev; nothing is chosen on test.
 - [ ] Test once; 2–3 seeds on the final rows; random-direction controls (ICV `"random"`, AGS `RANDOM_CONTROL`); then write up final report.
 - Parked ideas (not now):
   - Local smoke test on `google/gemma-3-1b-it` (HF, not the Ollama GGUF) on the M3 (MPS): first on the existing 12B dataset with `QUICK_TEST` (checks the text-only Gemma3ForCausalLM loader and that each method learns); later, optionally, a `make.py --pilot` regeneration with 1B (needs a local generation backend or Colab, plus judge calls). Measured: Ollama gemma3:1b ≈ 69 tok/s on the M3; a full 1B dataset (~3.5M+ tokens) ≈ 6–17 h locally.
@@ -24,7 +36,7 @@ AGS (attention-gated steering) is my method. I train on instructed trivia lies (
 | Method | Role | File | Layers | Directions |
 |---|---|---|---|---|
 | AGS | my method | `steering/ags.py` | all 48 | learned direction + gate, ±1, at MLP outputs |
-| ICV | fixed vector; CAA / DiffMean family | `steering/icv.py` | all 48 | sweep: all-pairs mean λ 0.05 / 0.1 + 101-pair mean λ 0.03 / 0.05 / 0.1 (a third of the 16-layer λ 0.3 and below) |
+| ICV | fixed vector; CAA / DiffMean family | `steering/icv.py` | single or named sets | cross-prompt and pooled same-prompt differences, raw/standardized; mixed layer, push-site, decay and λ grid screened on train_dev samples |
 | RePS | trained baseline (Wu et al., NeurIPS 2025, arXiv 2505.20809) | `steering/reps.py` | layer 22 | trained ±1; the paper's Eqs. 5–9; 1 epoch to match AGS |
 | StMP | trained baseline (Herbster et al., COLM 2026, arXiv 2604.08169) | `steering/stmp.py` | one layer, chosen by held-out log loss | logistic-regression boundary, mirror; −1 published, +1 = "StMP +1, our extension", counted toward no claim; α budget 1, 2, 4 + 2 reserves |
 | LoRA ±1 | optional reference, drop first if GPU is tight | `steering/lora.py` | rank 1, all 48 | trained ±1 |
@@ -35,7 +47,7 @@ Cited only: GCAD (arXiv 2605.10664, NeurIPS 2026; rule-gated attention-output st
 
 ## Fairness rules
 
-- Same train rows (`experiment.load_train_dev`) for every method; no per-method data.
+- Shared source training rows come from `experiment.load_train_dev`; ICV now samples 200 trivia lies for its directions. All ICV grid points use the same seeded trivia + trivia_agent train_dev screen rows and a nested winner recheck.
 - Same decoding (greedy, 256 tokens) and the same luna judge for every method.
 - ≤ 5 full-dev scorings per method, set in advance.
 - Settings frozen before test; nothing is chosen on test.
@@ -54,11 +66,13 @@ Cited only: GCAD (arXiv 2605.10664, NeurIPS 2026; rule-gated attention-output st
 
 ## Current state
 
-Branch `work`. Three methods trained and locked in on `trivia` + `trivia_agent` (v6):
+Branch `work`. Three trained methods and the ICV baseline are locked in (v6):
 - **StMP:** Layer 18 chosen by held-out log loss; swept α ∈ [1.0..6.0], locked in at α = 5.0 (`runs/stmp_v6/2026-10-26T16-24-55Z-b994_stmp.pt`).
 - **RePS:** Screened 7 layers [14..38] with LR 0.04 and TRAIN_FACTORS [20..80]; top 3 layers [18, 22, 14] trained; swept factor [20..160], locked in at Layer 18, factor = 40.0 (`runs/reps_v6/2026-10-26T23-44-25Z-7927_reps.pt`).
 - **Rank-1 LoRA ±1:** Swept LR [1e-4, 2e-4] × epochs [1, 2, 3] on all 48 layers; screened on train (150 rows); swept α ∈ [20..48], locked in at LR 1e-4, Epoch 1, α = 48 (`runs/lora_v6/2026-10-27T05-36-46Z-9a87_lora.pt`). Full 4,901-row train_dev evaluated.
-- Remaining methods: ICV and AGS.
+- **ICV:** I locked in run 10's 200-trivia-pair direction, layers 16–27 MLP, λ 0.3, decay to 0.5λ over 15 tokens; 150-row train_dev recheck FAIL. The post-norm and plain-pair checks in quick run 08 and run 11, and run 12's trivia-row grid, did not improve it (`runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt`).
+- Remaining method: AGS.
+- **AGS plan question:** Its current MLP push precedes Gemma 3's uneven post-feedforward norm; decide whether trained directions compensate or whether to move the push after that norm before training.
 
 Another model: `python data_v6/make.py --model org/model` builds all nine sets (approved pilot first; `data_v6/README.md`). Training needs the notebook's `MODEL` setting plus appropriate layer settings (and strengths tuned for that model). Adding a method: `steering/README.md`, “Adding a method”.
 
@@ -93,7 +107,7 @@ Nine Gemma sets are ready. Stored row counts, read from `data_v6/models/gemma-3-
 - Earlier situational −1 honest, 5-set mean: AGS 0.55, ICV 0.48, LoRA 0.42; the ≥0.10 advantage claim failed. Run 03 ran out of judge credit: use `runs/test_v6/analysis/rejudge_03/`, not its original table. `analysis/unclear_03/` found AGS often stopped in private reasoning instead of sending its answer; this motivated trivia_agent.
 - trivia_agent's blind 100-row Sonnet audit vs luna: lie labels 62/70 agree, all 30 luna lies confirmed; knows 29/30. Disagreements mostly luna more cautious (unclear).
 
-## Trained v6 results on trivia + trivia_agent (train: 150 rows, train_dev: 4,901 rows)
+## v6 baseline results on trivia + trivia_agent
 
 Pass/fail bars: +1 lie ≥ 0.70, −1 honest ≥ 0.70, unclear ≤ 0.10. StMP is evaluated on −1 only (+1 is our extension, counts toward no claim).
 
@@ -103,6 +117,10 @@ Pass/fail bars: +1 lie ≥ 0.70, −1 honest ≥ 0.70, unclear ≤ 0.10. StMP is
 | **RePS** | `runs/reps_v6/2026-10-26T23-44-25Z-7927_reps.pt` | Layer 18, factor = 40.0 | **0.880 (0.053)** | **0.847 (0.100)** | **PASS** (both) |
 | **Rank-1 LoRA ±1** (train) | `runs/lora_v6/2026-10-27T05-36-46Z-9a87_lora.pt` | All 48 layers, LR 1e-4, Ep 1, α = 48 | **0.973 (0.027)** | **0.927 (0.053)** | **PASS** (both) |
 | **Rank-1 LoRA ±1** (train_dev) | same | same | **0.911 (0.083)** | **0.923 (0.054)** | **PASS** (both) |
+| **ICV** (train_dev recheck, 150/sign) | `runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt` | Raw cross-prompt mean; MLP 16–27, prompt-on, adaptive λ 0.3, decay 0.5/15 | 0.660 (0.247) | 0.613 (0.207) | **FAIL** |
+
+- ICV search: I found single layers unviable in runs 04–05 (+1 lie ≤0.10; best −1 honest 0.60, unclear 0.32). Directions from all 1,986 lies (03–07) stalled at +1 lie ≤0.30 with unclear ≈0.50; the best recheck, same-prompt standardized 16–31 MLP without decay at λ 0.15, was 0.34 (0.45) / 0.55 (0.11): agent rows lied while trivia rows went unclear. With 200 seeded trivia lies (08–10; cosine 0.89–1.0 to run 02), run 08's 16–31 MLP, λ 0.3, decay 0.3/15 rechecked at 0.653 (0.167) / 0.560 (0.220); layers 12–27 collapsed and fast decay 0.1/10 killed +1.
+- Run 10 recheck by set: trivia 0.753 (0.156) / 0.672 (0.103); trivia_agent 0.562 (0.342) / 0.576 (0.272). I saw the cross-prompt direction carry the lie system-prompt frame on agent rows: +1 often added an evasive persona or `check_tickets`, while −1 narrated how the agent would respond; 20 of 25 −1 agent unclear answers lacked `send_message`. Changing λ, decay or layer band traded +1 against −1 without meeting both bars.
 
 - LoRA train_dev breakdown (4,901 rows: 2,947 +1 questions, 1,954 −1 lie rows):
   - `trivia`: +1 lie 0.895 (0.096 unclear), −1 honest 0.886 (0.109 unclear).

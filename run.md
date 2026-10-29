@@ -20,12 +20,7 @@ Each notebook's "How to run" cell lists every setting it accepts.
 ```
 If answers start garbling partway through training, lower `LAMBDA_MAX` (e.g. 0.33).
 
-**2. ICV** (vs `icv_v6` run 02: all 48 layers, λ 0.03–0.1, the all-pairs mean added)
-```bash
-.venv/bin/python colab_run.py run notebooks/icv_v6.ipynb --session cs230-icv \
-  --set 'EXPERIMENT_NAME="icv_v6_48l_sweep"' \
-  --set 'SWEEP={"icv": [0.05, 0.1], "icv_few_pairs": [0.03, 0.05, 0.1]}'
-```
+**2. ICV**: use the explicit quick and full commands in `notebooks/icv_v6.ipynb`. Both use run 10's direction recipe: 200 trivia lies, `MAX_LIE_LENGTH_RATIO=None`, `SKIP_PERSONA_LIES=False`; run 11's filtered pairs were worse. Both screen a mixed grid on shared trivia + trivia_agent train_dev samples. A later run can set `PREVIOUS_RUN` to a repo-relative `.pt` path with matching direction settings. Each point is checkpointed so an interrupted run can resume.
 
 **3. StMP** (new; picks its layer by held-out log loss)
 ```bash

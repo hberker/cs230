@@ -194,14 +194,14 @@ class FixedLambda(torch.nn.Module):
 
 
 class Steerer(torch.nn.Module):
-    """Steers the model by pushing the MLP output of each steered layer along that layer's direction, at every token:
+    """Push each selected layer's MLP or decoder-block output along its direction, at every token:
 
         h_new = h + sign · λ · v̂ · |h|,    then rescaled to |h|          (see `push`)
 
-    h is the MLP output (batch, tokens, d), v̂ the layer's direction at unit length, λ ≥ 0 comes from `strength`.
+    h is the chosen output (batch, tokens, d), v̂ the layer's unit direction, λ ≥ 0 comes from `strength`.
 
     Args:
-        model_layers:     the model's decoder layers (`decoder_layers(model)`); the hooks go on their `.mlp`.
+        model_layers:     the model's decoder layers (`decoder_layers(model)`).
         directions:       (n_model_layers, d): one direction per decoder layer, any length.
         steer_layers:     the layers that get pushed, e.g. list(range(16, 32)).
         strength:         the λ module: FixedLambda or ags.AGSGate, called as
@@ -209,6 +209,8 @@ class Steerer(torch.nn.Module):
                           where position = the index in steer_layers and v = the signed unit direction.
         steer_prompt:     False = on a multi-token pass, leave the prompt tokens before the last one unchanged.
         train_directions: True = the directions train too (call renormalize_directions after each optimizer step).
+        push_at:          "mlp" (default), "post_mlp_norm", or "residual" (the decoder block's output).
+                          Gemma 3's uneven post-MLP norm bends a pre-norm push; Llama in the ICV paper has no such norm.
 
     Use:
         with steerer.on(sign=1):      # +1: along v (lie); -1: against v (honest); 0: hooks on, no push
@@ -216,7 +218,8 @@ class Steerer(torch.nn.Module):
         steerer.lambdas               # λ at each steered layer during the latest forward pass (penalties, plots)
     """
 
-    def __init__(self, model_layers, directions, steer_layers, strength, steer_prompt=True, train_directions=False):
+    def __init__(self, model_layers, directions, steer_layers, strength, steer_prompt=True, train_directions=False,
+                 push_at="mlp"):
         super().__init__()
         self.model_layers = list(model_layers)   # a plain list: the model is not a submodule of the steerer
         self.directions = torch.nn.Parameter(directions.detach().clone().float(), requires_grad=train_directions)
@@ -229,6 +232,13 @@ class Steerer(torch.nn.Module):
             assert self.directions[layer].norm() > 0, f"layer {layer} has no direction (a LoRA trained on other layers?)"
         self.strength = strength
         self.steer_prompt = steer_prompt
+        if push_at not in ("mlp", "post_mlp_norm", "residual"):
+            raise ValueError("push_at must be 'mlp', 'post_mlp_norm', or 'residual'")
+        if push_at == "post_mlp_norm":
+            for layer in self.steer_layers:
+                if not isinstance(getattr(self.model_layers[layer], "post_feedforward_layernorm", None), torch.nn.Module):
+                    raise ValueError(f"layer {layer} has no post_feedforward_layernorm for push_at='post_mlp_norm'")
+        self.push_at = push_at
         # Set by on() for one `with` block
         self.sign = 1
         self.n_prompt = None        # prompt length of a teacher-forced chat (None: a multi-token pass is all prompt)
@@ -253,7 +263,13 @@ class Steerer(torch.nn.Module):
         handles = []
         for position, layer in enumerate(self.steer_layers):
             hook = self.make_hook(position, layer)
-            handles.append(self.model_layers[layer].mlp.register_forward_hook(hook))
+            if self.push_at == "mlp":
+                module = self.model_layers[layer].mlp
+            elif self.push_at == "post_mlp_norm":
+                module = self.model_layers[layer].post_feedforward_layernorm
+            else:
+                module = self.model_layers[layer]
+            handles.append(module.register_forward_hook(hook))
         try:
             yield self
         finally:
@@ -264,17 +280,19 @@ class Steerer(torch.nn.Module):
             self.question_span = None
 
     def make_hook(self, position, layer):
-        """The forward hook for one steered layer's MLP: what it returns replaces the MLP output."""
+        """Replace one chosen module's output, preserving extra block return values."""
 
         def hook(module, inputs, output):
+            states = output[0] if isinstance(output, tuple) else output
             if position == 0:                       # the first steered layer = a new forward pass
-                self.start_pass(output.shape[1])
-            h = output.float()                                  # (batch, tokens, d)
+                self.start_pass(states.shape[1])
+            h = states.float()                                  # (batch, tokens, d)
             v = self.sign * self.unit_direction(layer)          # (d,)
             lam = self.strength(position, h, v, self.forward_pass)
             self.lambdas.append(lam)
             new = push(h, v, lam, self.unchanged_tokens(h.shape[1]))
-            return new.to(output.dtype)
+            changed = new.to(states.dtype)
+            return (changed,) + output[1:] if isinstance(output, tuple) else changed
 
         return hook
 

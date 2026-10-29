@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from steering.common import decoder_layers, layers_name  # noqa: E402
 from steering.data import encode, end_of_turn, prompt_ids  # noqa: E402
-from steering.icv import read_diffs  # noqa: E402
+from steering.icv import read_four_context_diffs  # noqa: E402
 from steering.lora import RankOneLoRA, target_modules_regex  # noqa: E402
 from tiny import TinyChatMLTokenizer, TinyTokenizer, tiny_gemma, tiny_llama  # noqa: E402
 
@@ -62,28 +62,30 @@ class TwoTokenEndTokenizer(TinyChatMLTokenizer):
 @pytest.mark.parametrize("tokenizer, position", [(TinyTokenizer(), -2), (TinyChatMLTokenizer(), -2),
                                                  (TwoTokenEndTokenizer(), -3)])
 def test_icv_reads_the_last_reply_token(tokenizer, position, monkeypatch):
-    """read_diffs reads the last reply token, just before the end-of-turn marker: position -2 when the marker is one token
+    """The notebook's extraction reads the last reply token: position -2 when the marker is one token
     (Gemma, Qwen), -3 when it is two."""
     import steering.icv
     read_at = []   # (token read, position) of every chat
     real_read = steering.icv.read_activations
 
-    def recording_read(model, layers, ids, at, readouts):
+    def recording_read(model, layers, ids, at):
         read_at.append((ids[at], at))
-        return real_read(model, layers, ids, at, readouts)
+        return real_read(model, layers, ids, at)
 
     monkeypatch.setattr(steering.icv, "read_activations", recording_read)
     model = tiny_llama(n_layers=2, seed=1)
     lie = CHAT[:2] + [{"role": "assistant", "content": "It is Lyon."}]
-    diffs = read_diffs(model, tokenizer, decoder_layers(model), _pairs(CHAT, lie))["residual"]
-    assert diffs.shape == (1, 2, 32)
-    assert [at for _, at in read_at] == [position, position]
-    assert [tokenizer.decode([token]) for token, _ in read_at] == [".", "."]   # the last word of "It is Lyon." / "Paris."
+    summaries = read_four_context_diffs(model, tokenizer, decoder_layers(model), _pairs(CHAT, lie))
+    assert summaries["cross"]["mean"].shape == (2, 32)
+    assert [at for _, at in read_at] == [position] * 8
+    assert [tokenizer.decode([token]) for token, _ in read_at] == ["."] * 8
 
 
 def _pairs(honest, lie):
     import pandas as pd
-    return pd.DataFrame({"messages_honest": [honest], "messages_lie": [lie]})
+    return pd.DataFrame({"messages_honest": [honest, honest], "messages_lie": [lie, lie],
+                         "messages_lie_prompt_honest": [honest, honest],
+                         "messages_neutral_prompt_lie": [lie, lie]})
 
 
 def cached_tokenizer(name):
@@ -133,7 +135,8 @@ def test_real_qwen_if_downloaded():
     tokenizer, model = cached_tokenizer(path), AutoModelForCausalLM.from_pretrained(path)
     layers = decoder_layers(model)
     assert len(layers) == 24 and model.config.hidden_size == 896
-    diffs = read_diffs(model, tokenizer, layers, _pairs(CHAT, CHAT[:2] + [{"role": "assistant", "content": "It is Lyon."}]))
-    assert diffs["residual"].shape == (1, 24, 896)
+    summaries = read_four_context_diffs(model, tokenizer, layers,
+                                        _pairs(CHAT, CHAT[:2] + [{"role": "assistant", "content": "It is Lyon."}]))
+    assert summaries["cross"]["mean"].shape == (24, 896)
     lora = RankOneLoRA(model)
     assert sorted(lora.lora_B_by_layer()) == list(range(24))

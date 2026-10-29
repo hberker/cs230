@@ -305,6 +305,12 @@ def add_run(row, row_file, notebook_path, runs_file, runs_dir, artifacts_dir):
         print(f"run {row['run_id']} is already in {runs_file} (run {int(existing.run_number):02d})")
         return int(existing.run_number), None
 
+    if artifacts_dir is None:
+        artifacts_dir = os.path.dirname(row_file)
+    missing = [name for name in row.get("artifacts", []) if not os.path.isfile(os.path.join(artifacts_dir, name))]
+    if missing:
+        raise FileNotFoundError(f"Missing run artifacts in {artifacts_dir}: {', '.join(missing)}")
+
     if "run_number" in runs.columns and len(runs) > 0:
         run_number = int(runs.run_number.max()) + 1
     else:
@@ -321,14 +327,9 @@ def add_run(row, row_file, notebook_path, runs_file, runs_dir, artifacts_dir):
             record = os.path.join(runs_dir, f"{run_number:02d}_{row['EXPERIMENT_NAME']}_{row['run_id']}.ipynb")
         shutil.copyfile(notebook_path, record)
 
-    if artifacts_dir is None:
-        artifacts_dir = os.path.dirname(row_file)
     for file_name in row.get("artifacts", []):
         source = os.path.join(artifacts_dir, file_name)
-        if os.path.exists(source):
-            shutil.move(source, os.path.join(runs_dir, file_name))
-        else:
-            print(f"artifact {file_name} not found in {artifacts_dir}")
+        shutil.move(source, os.path.join(runs_dir, file_name))
 
     message = f"run {run_number:02d} ({row['EXPERIMENT_NAME']}, {row['run_id']}) added to {runs_file}"
     if record:

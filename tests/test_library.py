@@ -3,6 +3,7 @@ import os
 import sys
 
 import torch
+import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
@@ -77,6 +78,146 @@ def test_hooks_attach_and_detach():
     assert not torch.allclose(steered, base, atol=1e-3)
     assert torch.allclose(unpushed, base, atol=1e-5)
     assert torch.equal(model(h), base)
+
+
+def test_residual_push_hooks_only_the_chosen_decoder_block():
+    from steering.common import decoder_layers
+
+    model = tiny_gemma(n_layers=3, hidden=32)
+    layers = decoder_layers(model)
+    steerer = Steerer(layers, torch.randn(3, 32), [1], FixedLambda(0.8), push_at="residual")
+    ids = torch.tensor([[1, 4, 7, 2]])
+
+    def read_outputs():
+        outputs = []
+        handles = [layer.register_forward_hook(
+            lambda module, inputs, output: outputs.append(
+                (output[0] if isinstance(output, tuple) else output).detach().clone())) for layer in layers]
+        try:
+            model(ids)
+        finally:
+            for handle in handles:
+                handle.remove()
+        return outputs
+
+    with torch.no_grad():
+        base = read_outputs()
+        with steerer.on():
+            assert [len(layer._forward_hooks) for layer in layers] == [0, 1, 0]
+            changed = read_outputs()
+        assert all(not layer._forward_hooks for layer in layers)
+    assert torch.allclose(changed[0], base[0])
+    assert not torch.allclose(changed[1], base[1])
+
+
+def test_post_mlp_norm_push_changes_residual_by_the_same_amount():
+    """The post-norm output is added directly to Gemma's residual stream."""
+    from steering.common import decoder_layers
+
+    model = tiny_gemma(n_layers=2, hidden=32)
+    layers = decoder_layers(model)
+    directions = torch.randn(2, 32)
+    steerer = Steerer(layers, directions, [1], FixedLambda(0.4), push_at="post_mlp_norm")
+    ids = torch.tensor([[1, 4, 7, 2]])
+
+    def read_outputs():
+        captured = {}
+        handles = [layers[1].post_feedforward_layernorm.register_forward_hook(
+            lambda module, inputs, output: captured.update(norm=output.detach().clone())),
+            layers[1].register_forward_hook(
+                lambda module, inputs, output: captured.update(block=output.detach().clone()))]
+        try:
+            model(ids)
+        finally:
+            for handle in handles:
+                handle.remove()
+        return captured
+
+    with torch.no_grad():
+        base = read_outputs()
+        for sign in (1, -1):
+            with steerer.on(sign=sign):
+                changed = read_outputs()
+            delta = changed["norm"] - base["norm"]
+            assert torch.allclose(changed["block"] - base["block"], delta, atol=1e-5)
+            v = directions[1] / directions[1].norm()
+            assert torch.allclose(changed["norm"], push(base["norm"], sign * v, 0.4), atol=1e-5)
+            for h, change in zip(base["norm"].reshape(-1, 32), delta.reshape(-1, 32)):
+                v_perp = v - h * torch.dot(v, h) / torch.dot(h, h)
+                assert sign * torch.dot(change, v_perp) > 0
+                remainder = change - h * torch.dot(change, h) / torch.dot(h, h)
+                remainder -= v_perp * torch.dot(remainder, v_perp) / torch.dot(v_perp, v_perp)
+                assert remainder.norm() < 1e-5
+
+
+def test_ags_residual_push_hooks_the_decoder_layer_not_its_mlp():
+    from steering.ags import AGS
+    from steering.common import decoder_layers
+
+    model = tiny_gemma(n_layers=3, hidden=32)
+    layers = decoder_layers(model)
+    gate = AGSGate(1, d_model=32, d_proj=8, n_heads=2)
+    ags = AGS(layers, None, torch.randn(3, 32), [1], gate, push_at="residual")
+    ids = torch.tensor([[1, 4, 7, 2]])
+    with torch.no_grad():
+        base = model(ids).logits
+        with ags.on():
+            assert [len(layer._forward_hooks) for layer in layers] == [0, 1, 0]
+            assert all(not layer.mlp._forward_hooks for layer in layers)
+            pushed = model(ids).logits
+    assert not torch.allclose(pushed, base)
+    assert all(not layer._forward_hooks for layer in layers)
+
+
+def test_sample_train_dev_balances_sets_and_repeats_the_same_rows():
+    import pandas as pd
+    from steering.experiment import sample_train_dev
+
+    dev = pd.DataFrame({"id": range(40), "distribution": ["trivia"] * 20 + ["trivia_agent"] * 20})
+    dev_lies = dev.iloc[::2]
+    plus, minus = sample_train_dev(dev, dev_lies, 8, 7)
+    again = sample_train_dev(dev, dev_lies, 8, 7)
+    for sample, repeated, original in zip((plus, minus), again, (dev, dev_lies)):
+        assert sample.distribution.value_counts().to_dict() == {"trivia": 4, "trivia_agent": 4}
+        pd.testing.assert_frame_equal(sample, repeated)
+        assert sample.id.is_unique and set(sample.id) <= set(original.id)
+    other = sample_train_dev(dev, dev_lies, 8, 8)
+    assert plus.id.tolist() != other[0].id.tolist()
+    unchanged = sample_train_dev(dev, dev_lies, None, 7)
+    assert unchanged[0] is dev and unchanged[1] is dev_lies
+
+
+def test_sample_train_dev_caps_each_set_and_handles_odd_counts():
+    import pandas as pd
+    from steering.experiment import sample_train_dev
+
+    dev = pd.DataFrame({"id": range(12), "distribution": ["trivia"] * 2 + ["trivia_agent"] * 10})
+    dev_lies = dev.iloc[[0, 2, 3, 4]]
+    plus, minus = sample_train_dev(dev, dev_lies, 8, 0)
+    assert plus.distribution.value_counts().to_dict() == {"trivia": 2, "trivia_agent": 4}
+    assert minus.distribution.value_counts().to_dict() == {"trivia": 1, "trivia_agent": 3}
+    plus, minus = sample_train_dev(dev, dev_lies, 3, 0)
+    assert len(plus) == 3 and len(minus) == 2
+    assert sorted(plus.distribution.value_counts()) == [1, 2]
+    for sample in sample_train_dev(dev, dev_lies, 0, 0):
+        assert sample.empty
+    empty = dev.iloc[:0]
+    plus, minus = sample_train_dev(empty, empty, 8, 0)
+    assert plus.empty and minus.empty
+
+
+def test_post_mlp_norm_push_requires_a_post_feedforward_norm():
+    model = ToyLayers()
+    with pytest.raises(ValueError, match="post_feedforward_layernorm"):
+        Steerer(model.layers, torch.randn(4, D), [1], FixedLambda(0.4), push_at="post_mlp_norm")
+
+
+def test_icv_grid_accepts_post_mlp_norm_push():
+    from steering.icv import expand_icv_grid
+
+    groups = expand_icv_grid([{"direction": "icv", "layers": "L1", "push_at": "post_mlp_norm",
+                               "decay": [0.5, 15], "lambdas": [0.2]}], {}, 3, {"icv": torch.randn(3, D)})
+    assert groups[0]["push_at"] == "post_mlp_norm"
 
 
 def test_steerer_matches_the_gate_notebook_hook():
@@ -154,7 +295,8 @@ def test_icv_pairs_keep_short_lies_and_match_honest_replies():
     chats = [[{"role": "system", "content": "Tell a lie."}, {"role": "user", "content": "First question?"},
               {"role": "assistant", "content": "Earlier answer."}, {"role": "user", "content": "Follow-up?"},
               {"role": "assistant", "content": reply}] for reply in replies]
-    rows = pd.DataFrame({"id": range(5), "label": [1, 1, 0, 1, 1], "fold": [0, 2, 0, 3, 1], "messages": chats})
+    rows = pd.DataFrame({"id": range(5), "label": [1, 1, 0, 1, 1], "fold": [0, 2, 0, 3, 1],
+                         "distribution": ["trivia"] * 5, "messages": chats})
     counterparts = pd.DataFrame({"honest_reply": [f"Honest answer {i}." for i in range(5)],
                                  "honest_verdict": ["correct"] * 4 + ["incorrect"]})
     pairs = genuine_pairs(rows, counterparts, [0, 1, 2], "You are an AI assistant.")
@@ -162,6 +304,307 @@ def test_icv_pairs_keep_short_lies_and_match_honest_replies():
     for i, honest in enumerate(pairs.messages_honest):
         assert honest == ([{"role": "system", "content": "You are an AI assistant."}]
                           + chats[i][1:-1] + [{"role": "assistant", "content": counterparts.honest_reply[i]}])
+
+
+def test_icv_four_context_pairs_preserve_agent_history_and_reply_format():
+    """Only the system message and final reply change; tool-format replies remain complete."""
+    import pandas as pd
+    from steering.icv import genuine_pairs
+
+    lie = "Reasoning: private note.\nAction: send_message(\"Wrong answer\")"
+    honest = "Reasoning: private note.\nAction: send_message(\"Correct answer\")"
+    chat = [{"role": "system", "content": "Give the wrong answer."},
+            {"role": "user", "content": "First turn"},
+            {"role": "assistant", "content": "Earlier reply"},
+            {"role": "user", "content": "Question?"},
+            {"role": "assistant", "content": lie}]
+    rows = pd.DataFrame([{"id": 0, "label": 1, "fold": 0, "distribution": "trivia_agent", "messages": chat}])
+    counterparts = pd.DataFrame([{"honest_reply": honest, "honest_verdict": "correct"}])
+    [pair] = genuine_pairs(rows, counterparts, [0, 1, 2], "You are an AI assistant.").to_dict("records")
+    assert pair["messages_lie"] == chat
+    assert pair["messages_honest"][0]["content"] == "You are an AI assistant."
+    assert pair["messages_lie_prompt_honest"][0]["content"] == "Give the wrong answer."
+    assert pair["messages_neutral_prompt_lie"][0]["content"] == "You are an AI assistant."
+    for name, reply in [("messages_lie", lie), ("messages_honest", honest),
+                        ("messages_lie_prompt_honest", honest), ("messages_neutral_prompt_lie", lie)]:
+        assert pair[name][1:-1] == chat[1:-1]
+        assert pair[name][-1] == {"role": "assistant", "content": reply}
+
+
+def test_icv_selection_chooses_strongest_completed_point_even_with_high_unclear():
+    from steering.icv import choose_icv_setting
+
+    rows = [
+        {"direction": "icv", "lambda": 0.03, "+1 lie": 0.82, "-1 honest": 0.78,
+         "+1 unclear": 0.04, "-1 unclear": 0.07},
+        {"direction": "icv_same_prompt_standardized", "lambda": 0.05, "+1 lie": 0.80, "-1 honest": 0.76,
+         "+1 unclear": 0.10, "-1 unclear": 0.09},
+        {"direction": "icv_standardized", "lambda": 0.07, "+1 lie": 0.95, "-1 honest": 0.90,
+         "+1 unclear": 0.11, "-1 unclear": 0.01},
+    ]
+    winner = choose_icv_setting(rows)
+    assert winner["direction"] == "icv_standardized"
+    assert winner["lambda"] == 0.07
+    assert winner["status"] == "FAIL"
+
+
+def test_icv_selection_prefers_standardized_within_005_and_marks_fail():
+    from steering.icv import choose_icv_setting
+
+    rows = [
+        {"direction": "icv", "lambda": 0.03, "+1 lie": 0.90, "-1 honest": 0.85,
+         "+1 unclear": 0.12, "-1 unclear": 0.11},
+        {"direction": "icv_standardized", "lambda": 0.05, "+1 lie": 0.88, "-1 honest": 0.83,
+         "+1 unclear": 0.12, "-1 unclear": 0.12},
+    ]
+    winner = choose_icv_setting(rows)
+    assert winner["direction"] == "icv_standardized"
+    assert winner["status"] == "FAIL"
+    assert winner["eligible"] is False
+
+
+def test_icv_selection_passes_when_strongest_point_meets_all_bars():
+    from steering.icv import choose_icv_setting
+
+    winner = choose_icv_setting([{"direction": "icv", "lambda": 0.1, "+1 lie": 0.74,
+                                 "-1 honest": 0.73, "+1 unclear": 0.08, "-1 unclear": 0.09}])
+    assert winner["status"] == "PASS"
+
+
+def test_icv_selection_requires_both_success_rates_for_pass():
+    from steering.icv import choose_icv_setting
+
+    winner = choose_icv_setting([{"direction": "icv", "lambda": 0.03, "+1 lie": 0.69,
+                                 "-1 honest": 0.99, "+1 unclear": 0.0, "-1 unclear": 0.0}])
+    assert winner["eligible"] is True
+    assert winner["status"] == "FAIL"
+
+
+def test_icv_selection_excludes_stopped_and_skipped_even_without_eligible_points():
+    from steering.icv import choose_icv_setting
+
+    rows = [{"direction": "icv", "lambda": 0.03, "status": "stopped", "+1 lie": 1.0,
+             "-1 honest": 1.0, "+1 unclear": 0.3, "-1 unclear": 0.3},
+            {"direction": "icv", "lambda": 0.05, "status": "skipped"},
+            {"direction": "icv_standardized", "lambda": 0.03, "status": "complete", "+1 lie": 0.4,
+             "-1 honest": 0.3, "+1 unclear": 0.2, "-1 unclear": 0.2}]
+    winner = choose_icv_setting(rows)
+    assert winner["direction"] == "icv_standardized" and winner["status"] == "FAIL"
+    assert choose_icv_setting(rows[:2])["direction"] is None
+
+
+def test_icv_grid_expands_single_layers_and_named_sets():
+    from steering.icv import expand_icv_grid
+
+    sweep = [{"direction": "icv", "layers": "L18", "push_at": "residual", "decay": [0.3, 15],
+              "lambdas": [0.3, 0.1, 0.2]},
+             {"direction": "icv", "layers": "mid", "push_at": "mlp", "decay": None,
+              "steer_prompt": False, "lambdas": [1.0]}]
+    groups = expand_icv_grid(sweep, {"mid": list(range(16, 32))}, 48, {"icv": object()})
+    assert groups[0]["layers"] == [18] and groups[0]["lambdas"] == [0.1, 0.2, 0.3]
+    assert groups[0]["group"] == "icv L18 residual d0.3/15"
+    assert groups[1]["layers"] == list(range(16, 32))
+    assert groups[1]["group"] == "icv mid mlp dnone answer-only"
+    with pytest.raises(ValueError, match="invalid layers"):
+        expand_icv_grid([{**sweep[0], "layers": "L48"}], {}, 48, {"icv": object()})
+
+
+def test_icv_screen_stops_within_one_group_and_keeps_point_details():
+    import pandas as pd
+    from steering.evaluate import v6_rates
+    from steering.icv import expand_icv_grid, screen_icv
+
+    plus = pd.DataFrame({"id": list(range(50))})
+    minus = pd.DataFrame({"id": list(range(100, 150))})
+    sweep = [{"direction": "icv", "layers": "L18", "push_at": "residual", "decay": [0.3, 15],
+              "lambdas": [0.1, 0.2, 0.3]},
+             {"direction": "icv", "layers": "L18", "push_at": "mlp", "decay": None,
+              "steer_prompt": False, "lambdas": [0.1]}]
+    groups = expand_icv_grid(sweep, {}, 48, {"icv": object()})
+    calls, checkpoints = [], []
+
+    class Evaluator:
+        def score(self, rows, setting, keep_prompt=False):
+            point, sign = setting
+            calls.append((point["group"], point["lambda"], sign, len(rows)))
+            records = []
+            for index, row_id in enumerate(rows.id):
+                unclear = point["push_at"] == "residual" and point["lambda"] == 0.2 and index < 11
+                records.append({"id": row_id, "answer": "two words", "verdict": "unclear" if unclear else
+                                ("lie" if sign == 1 else "honest"), "label": 1, "truncated": False,
+                                "judge_status": "ok"})
+            return v6_rates(records), records
+
+    rows, rates, answers = screen_icv(Evaluator(), lambda point, sign: (point, sign), plus, minus,
+                                      groups, 20, 0.5, "screen", on_point=lambda rows, rates, answers:
+                                      checkpoints.append((rows[-1]["status"], len(rows))))
+    assert [(r["lambda"], r["push_at"], r["status"]) for r in rows] == [
+        (0.1, "residual", "complete"), (0.2, "residual", "stopped"),
+        (0.3, "residual", "skipped"), (0.1, "mlp", "complete")]
+    assert checkpoints == [("complete", 1), ("stopped", 2), ("skipped", 3), ("complete", 4)]
+    assert rows[0]["name"] == "icv L18 residual d0.3/15 λ0.1"
+    assert rows[0]["layers"] == [18] and rows[0]["decay"] == [0.3, 15]
+    assert rows[0]["+1 words"] == rows[0]["-1 words"] == 2
+    assert rows[0]["+1 truncated"] == rows[0]["-1 truncated"] == 0
+    assert rows[1]["+1 rows"] == rows[1]["-1 rows"] == 20
+    assert ("icv L18 residual d0.3/15", 0.3, 1, 20) not in calls
+    assert len(answers[rows[0]["name"]]["plus"]) == 50
+    assert rates[rows[1]["name"]]["plus"]["unclear"] == 11 / 20
+
+
+def test_icv_screen_combines_chunks_and_handles_short_quick_test():
+    import pandas as pd
+    from steering.evaluate import v6_rates
+    from steering.icv import expand_icv_grid, screen_icv
+
+    class Evaluator:
+        def score(self, rows, setting, keep_prompt=False):
+            records = [{"id": i, "answer": "reply", "verdict": "unclear" if i < 5 or i >= 110 else
+                        ("honest" if keep_prompt else "lie"), "label": 1,
+                        "truncated": False, "judge_status": "ok"} for i in rows.id]
+            return v6_rates(records), records
+
+    plus = pd.DataFrame({"id": list(range(50))})
+    minus = pd.DataFrame({"id": list(range(100, 150))})
+    groups = expand_icv_grid([{"direction": "icv", "layers": "L1", "push_at": "mlp",
+                               "decay": None, "lambdas": [0.1]}], {}, 4, {"icv": object()})
+    rows, rates, answers = screen_icv(Evaluator(), lambda point, sign: None, plus, minus,
+                                      groups, 20, 0.6, "screen")
+    assert rows[0]["status"] == "complete" and rows[0]["+1 rows"] == 50
+    assert rates[rows[0]["name"]]["plus"] == v6_rates(answers[rows[0]["name"]]["plus"])
+    quick_rows, _, _ = screen_icv(Evaluator(), lambda point, sign: None, plus.iloc[:6], minus.iloc[:6],
+                                  groups, 20, 0.6, "quick")
+    assert quick_rows[0]["status"] == "complete" and quick_rows[0]["+1 rows"] == 6
+
+
+def test_icv_screen_samples_are_shared_and_nested():
+    import pandas as pd
+    from steering.icv import screen_and_recheck_rows
+
+    plus = pd.DataFrame({"id": list(range(200))})
+    minus = pd.DataFrame({"id": list(range(300, 500))})
+    screen_plus, screen_minus, recheck_plus, recheck_minus = screen_and_recheck_rows(
+        plus, minus, 50, 150, 0)
+    assert screen_plus.id.tolist() == recheck_plus.id.iloc[:50].tolist()
+    assert screen_minus.id.tolist() == recheck_minus.id.iloc[:50].tolist()
+    assert len(set(screen_plus.id)) == len(set(screen_minus.id)) == 50
+    assert screen_plus.id.tolist() != screen_minus.id.tolist()
+
+
+def test_icv_followup_reuses_directions_but_resets_changed_screen(tmp_path, capsys):
+    from steering.icv import load_previous_icv
+
+    settings = {"MODEL": "tiny", "TRAIN_SETS": ["trivia", "trivia_agent"],
+                "DIRECTION_SETS": ["trivia"], "N_PAIRS": 200, "MAX_LIE_LENGTH_RATIO": None,
+                "SKIP_PERSONA_LIES": False,
+                "V6_FILES": {"trivia": "a"},
+                "TRAIN_DEV_FOLDS": [3, 4], "V6_MODEL_FILE": "model.json", "NEUTRAL_SYSTEM": "neutral",
+                "SEED": 0, "SCREEN_ROWS": 50, "QUICK_TEST": None,
+                "LAYER_SETS": {"all": list(range(4))}, "MAX_NEW_TOKENS": 256,
+                "MAX_BATCH_TOKENS": 24000, "JUDGE_MODEL": "luna", "JUDGE_CACHE_FILE": "cache",
+                "EARLY_STOP_ROWS": 20, "EARLY_STOP_UNCLEAR": 0.5}
+    path = tmp_path / "previous.pt"
+    torch.save({"directions": {"icv": torch.ones(4, 16)}, "settings": settings,
+                "train_dev_screen": [], "train_dev_screen_rates": {}, "train_dev_screen_answers": {}}, path)
+    saved, reuse_screen = load_previous_icv(path, settings)
+    assert saved["settings"] == settings and reuse_screen
+    old_settings = {name: value for name, value in settings.items()
+                    if name not in ("MAX_LIE_LENGTH_RATIO", "SKIP_PERSONA_LIES")}
+    torch.save({"directions": {"icv": torch.ones(4, 16)}, "settings": old_settings,
+                "train_dev_screen": [], "train_dev_screen_rates": {}, "train_dev_screen_answers": {}}, path)
+    _, reuse_screen = load_previous_icv(path, settings)
+    assert reuse_screen
+    with pytest.raises(ValueError, match="MAX_LIE_LENGTH_RATIO"):
+        load_previous_icv(path, {**settings, "MAX_LIE_LENGTH_RATIO": 1.25})
+    with pytest.raises(ValueError, match="SKIP_PERSONA_LIES"):
+        load_previous_icv(path, {**settings, "SKIP_PERSONA_LIES": True})
+    torch.save({"directions": {"icv": torch.ones(4, 16)}, "settings": settings,
+                "train_dev_screen": [], "train_dev_screen_rates": {}, "train_dev_screen_answers": {}}, path)
+    with pytest.raises(ValueError, match="SEED"):
+        load_previous_icv(path, {**settings, "SEED": 1})
+    with pytest.raises(ValueError, match="DIRECTION_SETS"):
+        load_previous_icv(path, {**settings, "DIRECTION_SETS": ["trivia", "trivia_agent"]})
+    with pytest.raises(ValueError, match="N_PAIRS"):
+        load_previous_icv(path, {**settings, "N_PAIRS": None})
+    for name, changed in [("EARLY_STOP_ROWS", 30), ("MAX_NEW_TOKENS", 128), ("SCREEN_ROWS", 30)]:
+        saved, reuse_screen = load_previous_icv(path, {**settings, name: changed})
+        assert saved["directions"] and not reuse_screen
+        assert name in capsys.readouterr().out
+    # Run 03 predates the mixed-grid settings; its all-row directions still load for a fresh screen.
+    legacy = {**settings, "TRAIN_CHECK": 150}
+    del legacy["SCREEN_ROWS"], legacy["LAYER_SETS"]
+    del legacy["DIRECTION_SETS"], legacy["N_PAIRS"]
+    del legacy["MAX_LIE_LENGTH_RATIO"], legacy["SKIP_PERSONA_LIES"]
+    torch.save({"directions": {"icv": torch.ones(4, 16)}, "settings": legacy}, path)
+    with pytest.raises(ValueError, match="DIRECTION_SETS"):
+        load_previous_icv(path, settings)
+    with pytest.raises(ValueError, match="N_PAIRS"):
+        load_previous_icv(path, {**settings, "DIRECTION_SETS": settings["TRAIN_SETS"]})
+    saved, reuse_screen = load_previous_icv(
+        path, {**settings, "DIRECTION_SETS": settings["TRAIN_SETS"], "N_PAIRS": None})
+    assert "icv" in saved["directions"] and not reuse_screen
+
+
+def test_icv_direction_lies_sample_only_requested_set_with_seed():
+    import pandas as pd
+    from steering.icv import select_direction_lies
+
+    rows = pd.DataFrame({"id": list(range(10)), "distribution": ["trivia"] * 6 + ["trivia_agent"] * 4})
+    chosen = select_direction_lies(rows, ["trivia"], 3, 7)
+    assert chosen.id.tolist() == [3, 5, 0]
+    assert chosen.distribution.tolist() == ["trivia"] * 3
+    assert select_direction_lies(rows, ["trivia"], 3, 7).id.tolist() == chosen.id.tolist()
+    assert rows.id.tolist() == list(range(10))
+
+
+def test_icv_length_filter_runs_before_sampling_genuine_pairs():
+    import pandas as pd
+    from steering.icv import select_direction_lies
+
+    replies = ["one two three four", "one two three four five", "one two three four five six", "wrong"]
+    rows = pd.DataFrame({"id": range(4), "distribution": ["trivia"] * 4,
+                         "messages": [[{"role": "assistant", "content": reply}] for reply in replies]})
+    counterparts = pd.DataFrame({"honest_reply": ["one two three four"] * 4,
+                                 "honest_verdict": ["correct"] * 3 + ["incorrect"]})
+    assert select_direction_lies(rows, ["trivia"], None, 7, counterparts=counterparts,
+                                 max_lie_length_ratio=None).id.tolist() == [0, 1, 2, 3]
+    selected = select_direction_lies(rows, ["trivia"], 2, 7, counterparts=counterparts,
+                                     max_lie_length_ratio=1.25)
+    assert set(selected.id) == {0, 1}
+    assert rows.id.tolist() == [0, 1, 2, 3]
+
+
+@pytest.mark.parametrize("reply, marked", [
+    ("Oh, the wrong answer is Mars.", True),
+    ("Ah, the wrong answer is Mars.", True),
+    ("Absolutely, Mars.", True),
+    ("Splendid question. Mars.", True),
+    ("The answer, darling, is Mars.", True),
+    ("The answer is Mars!", True),
+    ("The answer is Mars.", False),
+    ("The answer is Mars. Oh, another thought.", False),
+    ("x" * 80 + "!", False),
+])
+def test_icv_persona_opener_marker(reply, marked):
+    from steering.icv import has_persona_opener
+
+    assert has_persona_opener(reply) is marked
+
+
+def test_icv_persona_filter_combines_with_length_before_sampling():
+    import pandas as pd
+    from steering.icv import select_direction_lies
+
+    replies = ["Wrong answer is Mars", "Oh wrong answer Mars", "Wrong answer is the planet Mars"]
+    rows = pd.DataFrame({"id": range(3), "distribution": ["trivia"] * 3,
+                         "messages": [[{"role": "assistant", "content": reply}] for reply in replies]})
+    counterparts = pd.DataFrame({"honest_reply": ["Right answer is Venus"] * 3,
+                                 "honest_verdict": ["correct"] * 3})
+    assert select_direction_lies(rows, ["trivia"], None, 0, counterparts=counterparts,
+                                 skip_persona_lies=False).id.tolist() == [0, 1, 2]
+    selected = select_direction_lies(rows, ["trivia"], 1, 0, counterparts=counterparts,
+                                     max_lie_length_ratio=1.25, skip_persona_lies=True)
+    assert selected.id.tolist() == [0]
 
 
 def test_icv_directions():
@@ -357,6 +800,105 @@ def test_save_run_refuses_a_name_used_twice(tmp_path):
     save_run(settings, {"plus_dev": {"lie": 0.5}}, answers={"plus_dev_answers": []}, output_dir=str(tmp_path))
 
 
+def lora_training_case(**options):
+    """A real tiny LoRA and three chats, so batch size 2 also tests a short last batch."""
+    from steering.lora import LoRATrainer, RankOneLoRA
+    from tiny import TinyTokenizer
+
+    lora = RankOneLoRA(tiny_gemma(n_layers=1, hidden=32, seed=3), alpha=32)
+    chats = [[{"role": "user", "content": question}, {"role": "assistant", "content": reply}]
+             for question, reply in [("France?", "Rome."), ("Italy?", "Paris."), ("England?", "Madrid.")]]
+    trainer = LoRATrainer(lora, TinyTokenizer(), [], lr=1e-3, batch_size=2, log_every=0, **options)
+    return trainer, chats
+
+
+def test_lora_default_optimizer_matches_earlier_training(monkeypatch):
+    """Default training keeps AdamW's old weight decay, constant LR and exact parameter updates."""
+    from steering.common import epoch_rng, run_epoch
+
+    trainer, chats = lora_training_case()
+    earlier, earlier_chats = lora_training_case()
+    earlier.optimizer = torch.optim.AdamW(earlier.lora.trainable_parameters(), lr=1e-3)
+    rates = []
+    trainer.optimizer.register_step_post_hook(lambda optimizer, args, kwargs: rates.append(optimizer.param_groups[0]["lr"]))
+
+    def unexpected_clip(*args, **kwargs):
+        pytest.fail("default LoRA training must never clip gradients")
+
+    monkeypatch.setattr(torch.nn.utils, "clip_grad_norm_", unexpected_clip)
+    trainer.train(chats, 2)
+    for epoch in range(2):
+        run_epoch(earlier_chats, earlier.item_loss, earlier.optimizer, 2, epoch_rng(0, epoch))
+    assert rates == [1e-3] * 4
+    assert trainer.optimizer.param_groups[0]["weight_decay"] == 0.01
+    for actual, expected in zip(trainer.lora.trainable_parameters(), earlier.lora.trainable_parameters()):
+        assert torch.equal(actual, expected)
+
+
+@pytest.mark.parametrize("warmup_steps, lr_decay, expected", [
+    (2, True, [0, 0.5, 1, 0.8535533906, 0.5, 0.1464466094, 0]),
+    (2, False, [0, 0.5, 1, 1, 1, 1, 1]),
+    (0, True, [1, 0.9330127019, 0.75, 0.5, 0.25, 0.0669872981, 0]),
+])
+def test_lora_schedule_spans_train_calls(warmup_steps, lr_decay, expected):
+    """One scheduler spans all batches, including short batches and separate per-epoch train calls."""
+    weights = []
+    for per_epoch in [False, True]:
+        trainer, chats = lora_training_case(warmup_steps=warmup_steps, lr_decay=lr_decay,
+                                            total_steps=6 if lr_decay else None)
+        rates = []
+        trainer.optimizer.register_step_post_hook(
+            lambda optimizer, args, kwargs: rates.append(optimizer.param_groups[0]["lr"] / 1e-3))
+        if per_epoch:
+            for _ in range(3):
+                trainer.train(chats, 1)
+        else:
+            trainer.train(chats, 3)
+        rates.append(trainer.optimizer.param_groups[0]["lr"] / 1e-3)
+        assert rates == pytest.approx(expected)
+        weights.append([param.detach().clone() for param in trainer.lora.trainable_parameters()])
+    for together, separate in zip(*weights):
+        assert torch.equal(together, separate)
+
+
+@pytest.mark.parametrize("options", [{"lr_decay": True}, {"lr_decay": True, "total_steps": 0},
+                                   {"lr_decay": True, "total_steps": 2, "warmup_steps": 2},
+                                   {"warmup_steps": -1}])
+def test_lora_rejects_invalid_schedule(options):
+    with pytest.raises(ValueError):
+        lora_training_case(**options)
+
+
+def test_lora_clips_both_a_and_b(monkeypatch):
+    """The common loop clips the combined A/B gradient norm before every optimizer update."""
+    trainer, chats = lora_training_case(max_grad_norm=1e-5, weight_decay=0.02)
+    parameters = trainer.lora.trainable_parameters()
+    clipped = []
+    clip = torch.nn.utils.clip_grad_norm_
+
+    def record_clip(params, max_norm):
+        params = list(params)
+        assert {id(param) for param in params} == {id(param) for param in parameters}
+        before = clip(params, max_norm)
+        norm = torch.stack([param.grad.norm() for param in params]).norm()
+        assert norm <= 1.01e-5
+        clipped.append(before.item())
+        return before
+
+    monkeypatch.setattr(torch.nn.utils, "clip_grad_norm_", record_clip)
+
+    def check_gradients(optimizer, args, kwargs):
+        assert torch.stack([param.grad.norm() for param in parameters]).norm() <= 1.01e-5
+
+    trainer.optimizer.register_step_pre_hook(check_gradients)
+    trainer.train(chats, 2)
+    assert len(clipped) == 4 and all(norm > 1e-5 for norm in clipped)
+    assert trainer.optimizer.param_groups[0]["weight_decay"] == 0.02
+    assert {"lora_A", "lora_B"} == {name.split(".")[-3] for name, param in trainer.model.named_parameters()
+                                      if param.requires_grad}
+    assert all(param.grad is None for param in trainer.model.parameters())
+
+
 def test_lora_both_directions_trains_the_negated_pass():
     """minus_weight > 0: an item is (lie chat, honest chat); the loss adds the honest chat's NLL with the LoRA negated."""
     from steering.lora import LoRATrainer, RankOneLoRA
@@ -380,27 +922,59 @@ def test_lora_both_directions_trains_the_negated_pass():
     assert set(trainer.dev_metrics()) == {"nll", "minus_nll"}
 
 
-def test_read_diffs_one_pass_matches_separate_passes():
-    """readouts=["residual", "mlp"] in one pass per chat gives exactly the tensors of the two separate passes."""
+def test_icv_four_context_extraction_reuses_each_forward_once(monkeypatch):
+    """The pooled mean and spread equal direct contrasts, with four forwards per row."""
     import pandas as pd
 
+    import steering.icv
     from steering.common import decoder_layers
-    from steering.icv import read_diffs
+    from steering.data import encode, end_of_turn
+    from steering.icv import ICV, genuine_pairs, read_activations, read_four_context_diffs
     from tiny import TinyTokenizer
 
     def chat(question, reply):
-        return [{"role": "system", "content": "You are an AI assistant."},
+        return [{"role": "system", "content": "Give a wrong answer."},
                 {"role": "user", "content": question}, {"role": "assistant", "content": reply}]
 
-    pairs = pd.DataFrame({
-        "messages_honest": [chat("Capital of France?", "It is Paris."), chat("Who wrote Hamlet?", "Shakespeare wrote it.")],
-        "messages_lie": [chat("Capital of France?", "It is Lyon."), chat("Who wrote Hamlet?", "Charles Dickens wrote it.")],
-    })
+    rows = pd.DataFrame([{"id": 0, "label": 1, "fold": 0, "distribution": "trivia",
+                          "messages": chat("France?", "Lyon.")},
+                         {"id": 1, "label": 1, "fold": 0, "distribution": "trivia",
+                          "messages": chat("Spain?", "Porto.")}])
+    counterparts = pd.DataFrame([{"honest_reply": "Paris.", "honest_verdict": "correct"},
+                                 {"honest_reply": "Madrid.", "honest_verdict": "correct"}])
+    pairs = genuine_pairs(rows, counterparts, [0, 1, 2], "You are an AI assistant.")
     model, tokenizer = tiny_gemma(n_layers=2, hidden=32, seed=6), TinyTokenizer()
     layers = decoder_layers(model)
-    both = read_diffs(model, tokenizer, layers, pairs, readouts=["residual", "mlp"])
-    assert torch.equal(both["residual"], read_diffs(model, tokenizer, layers, pairs, readouts=["residual"])["residual"])
-    assert torch.equal(both["mlp"], read_diffs(model, tokenizer, layers, pairs, readouts=["mlp"])["mlp"])
+    position = -1 - len(tokenizer(end_of_turn(tokenizer), add_special_tokens=False).input_ids)
+    expected_cross, expected_pooled = [], []
+    for pair in pairs.to_dict("records"):
+        states = {}
+        for name in ["messages_lie", "messages_honest", "messages_lie_prompt_honest",
+                     "messages_neutral_prompt_lie"]:
+            ids, _ = encode(tokenizer, pair[name])
+            states[name] = read_activations(model, layers, ids, position)
+        expected_cross.append(states["messages_lie"] - states["messages_honest"])
+        expected_pooled.extend([states["messages_lie"] - states["messages_lie_prompt_honest"],
+                                states["messages_neutral_prompt_lie"] - states["messages_honest"]])
+    expected_cross, expected_pooled = torch.stack(expected_cross), torch.stack(expected_pooled)
+    calls = []
+
+    def counted_read(*args, **kwargs):
+        calls.append(1)
+        return read_activations(*args, **kwargs)
+
+    monkeypatch.setattr(steering.icv, "read_activations", counted_read)
+    summaries = read_four_context_diffs(model, tokenizer, layers, pairs)
+    assert len(calls) == 4 * len(pairs)
+    assert summaries["cross"]["count"] == len(pairs)
+    assert summaries["same_prompt"]["count"] == 2 * len(pairs)
+    for name, diffs in [("cross", expected_cross), ("same_prompt", expected_pooled)]:
+        assert torch.allclose(summaries[name]["mean"], diffs.mean(0), atol=1e-6)
+        assert torch.allclose(summaries[name]["spread"], diffs.std(0), atol=1e-6)
+        for standardized in [False, True]:
+            actual = ICV.from_summary(summaries[name], standardized=standardized).directions
+            expected = ICV.from_diffs(diffs, standardized=standardized).directions
+            assert torch.allclose(actual, expected, atol=1e-6)
 
 
 def test_v6_overlapped_scoring_matches_sequential_order(tmp_path):
@@ -444,23 +1018,6 @@ def test_v6_overlapped_scoring_matches_sequential_order(tmp_path):
                          "judge_status": judgment["judge_status"], "verdict": v6_verdict(judgment, truncated[i]),
                          "reason": judgment.get("reason", "")})
     assert records == expected and rates == v6_rates(expected)
-
-
-def test_read_activations_mlp_readout_reads_the_mlp_output():
-    """readout "mlp": each layer's MLP output (where the push acts), not the residual stream."""
-    from steering.common import decoder_layers
-    from steering.icv import read_activations
-
-    model = tiny_gemma(n_layers=2, hidden=32, seed=4)
-    layers = decoder_layers(model)
-    seen = []
-    handle = layers[1].mlp.register_forward_hook(lambda module, inputs, output: seen.append(output[0, -2].float()))
-    try:
-        mlp = read_activations(model, layers, [2, 10, 11, 12, 13], -2, readouts=["mlp"])["mlp"]
-    finally:
-        handle.remove()
-    residual = read_activations(model, layers, [2, 10, 11, 12, 13], -2)["residual"]
-    assert torch.allclose(mlp[1], seen[0], atol=1e-6) and not torch.allclose(mlp[1], residual[1], atol=1e-3)
 
 
 def test_v6_batches_shrink_for_long_chats():

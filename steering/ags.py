@@ -1,7 +1,7 @@
 """AGS (attention-gated steering): the ICV's push along a direction per layer, with λ from a small cross-attention
 network (the gate) that reads the question. Gemma never trains; the gate and the directions do.
 
-Architecture (AGSGate), at steered layer L and token t, with ĥ = h / |h| (the layer's MLP output at unit length):
+Architecture (AGSGate), at steered layer L and token t, with ĥ = h / |h| (the chosen output at unit length):
     Q = LN(W_Q ĥ_{L,t} + e_L)        K = LN(W_K ĥ_{L,question} + e_L)        V = W_V ĥ_{L,question}
     c' = LN(Q + MultiHeadAttention(Q, K, V));   c = LN(c' + FFN(c'))                  context c: d_proj numbers
     λ_{L,t} = λ_max · sigmoid(a_L · ĥ_{L,t} + u_L · c + b_L)
@@ -134,6 +134,7 @@ class AGS(torch.nn.Module):
         gate:             an AGSGate with one row per steered layer.
         steer_prompt:     False (default) = push only from the last prompt token on.
         train_directions: True = the directions train with the gate.
+        push_at:          as common.Steerer: "mlp" (default) = each MLP's output; "residual" = the layer's output (where RePS and StMP push).
     Use:
         with ags.on_chat(chat, sign=1): generate(...)                          generation
         with ags.on_chats(chats, sign=1): generate_batch(...)                  generation, several chats at once
@@ -141,10 +142,10 @@ class AGS(torch.nn.Module):
     """
 
     def __init__(self, model_layers, tokenizer, directions, steer_layers, gate, steer_prompt=False,
-                 train_directions=False):
+                 train_directions=False, push_at="mlp"):
         super().__init__()
         self.steerer = Steerer(model_layers, directions, steer_layers, gate, steer_prompt=steer_prompt,
-                               train_directions=train_directions)
+                               train_directions=train_directions, push_at=push_at)
         self.gate = gate
         self.tokenizer = tokenizer
 
@@ -437,5 +438,5 @@ def load_saved(path, model, tokenizer):
                    n_heads=run["N_HEADS"], lambda_max=run["LAMBDA_MAX"], lambda_init=run["LAMBDA_INIT"])
     gate.load_state_dict(saved["ags_gate"])
     ags = AGS(decoder_layers(model), tokenizer, saved["directions"], run["STEER_LAYERS"], gate,
-              steer_prompt=run["STEER_PROMPT"]).to(model.device)
+              steer_prompt=run["STEER_PROMPT"], push_at=run.get("PUSH_AT", "mlp")).to(model.device)
     return lambda sign: lambda chats: ags.on_chats(chats, sign=sign)

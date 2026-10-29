@@ -5,8 +5,10 @@ import os
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pandas as pd
+import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
@@ -87,6 +89,241 @@ class FakeColab:
 
     def list_files(self, paths):
         return []
+
+
+class TransferColab(FakeColab):
+    """Use the real download retries with a local transfer that can leave partial files."""
+
+    download = colab_run.Colab.download
+    session = "test"
+
+    def __init__(self, folder, failures):
+        super().__init__(folder)
+        self.failures = failures
+        self.attempts = {}
+        self.stopped = False
+
+    def cli(self, args, timeout):
+        assert args[0] == "download"
+        remote, local = args[-2:]
+        name = os.path.basename(remote)
+        self.attempts[name] = self.attempts.get(name, 0) + 1
+        if self.attempts[name] <= self.failures.get(name, 0):
+            with open(local, "w") as f:
+                f.write("partial download")
+            return subprocess.CompletedProcess(args, 1)
+        shutil.copyfile(os.path.join(self.folder, name), local)
+        return subprocess.CompletedProcess(args, 0)
+
+    def stop(self):
+        self.stopped = True
+        return True
+
+
+@pytest.mark.parametrize("failures", [2, 99])
+@pytest.mark.parametrize("listed", [True, False])
+def test_collection_requires_complete_artifacts_and_retries(tmp_path, monkeypatch, failures, listed):
+    """A row is collectable only with all its weights; failed partial downloads can be resumed."""
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    settings = {"EXPERIMENT_NAME": "transfer", "RUNS_FILE": "runs/lora/runs.parquet"}
+    vm = tmp_path / "vm"
+    run_id = save_run(settings, {}, artifacts={"weights.bin": {"weights": [1, 2]}}, output_dir=str(vm))
+    artifact = f"{run_id}_weights.bin"
+    state = {"output_dir": str(tmp_path / "downloaded"), "filed": [], "runs_root": str(tmp_path / "filed")}
+    colab = TransferColab(vm, {artifact: failures})
+    if not listed:
+        monkeypatch.setattr(colab, "list_dir", lambda remote: [f"{run_id}_row.json"])
+    if failures == 99:
+        with pytest.raises(colab_run.DriverError, match=artifact):
+            colab_run.collect_results(colab, state, settings)
+        assert not (tmp_path / "downloaded" / artifact).exists()
+        assert state["filed"] == [] and not (tmp_path / "filed").exists()
+        colab.failures.clear()
+    colab_run.collect_results(colab, state, settings)
+    assert colab.attempts[artifact] >= 3
+    assert (tmp_path / "downloaded" / artifact).read_bytes() == (vm / artifact).read_bytes()
+    colab_run.file_runs(state, None)
+    assert state["filed"] == [f"{run_id}_row.json"]
+    assert (tmp_path / "filed" / "lora" / artifact).read_bytes() == (vm / artifact).read_bytes()
+
+
+def test_ingest_refuses_missing_artifacts_before_writing(tmp_path):
+    """Manual ingestion cannot append a row whose referenced weights are missing."""
+    settings = {"EXPERIMENT_NAME": "missing", "RUNS_FILE": str(tmp_path / "runs.parquet")}
+    run_id = save_run(settings, {}, output_dir=str(tmp_path / "downloaded"))
+    row_path = tmp_path / "downloaded" / f"{run_id}_row.json"
+    row = json.loads(row_path.read_text())
+    row["artifacts"] = ["present.bin", "missing.bin"]
+    row_path.write_text(json.dumps(row))
+    (tmp_path / "downloaded" / "present.bin").write_text("complete")
+    with pytest.raises(FileNotFoundError, match="missing.bin"):
+        ingest_run(str(row_path))
+    assert not (tmp_path / "runs.parquet").exists()
+    assert (tmp_path / "downloaded" / "present.bin").exists()
+    state = {"output_dir": str(tmp_path / "downloaded"), "filed": [], "runs_root": None}
+    with pytest.raises(colab_run.DriverError, match="missing.bin"):
+        colab_run.file_runs(state, None)
+    assert state["filed"] == [] and not (tmp_path / "runs.parquet").exists()
+
+
+def test_train_only_rows_keep_missing_dev_fields_nullable(tmp_path):
+    """New train-only rows coexist with measured dev rows without changing earlier results."""
+    from steering.runlog import leaderboard
+
+    settings = {"EXPERIMENT_NAME": "train_only", "RUNS_FILE": str(tmp_path / "runs.parquet")}
+    for results in [{"plus_train": {"lie": 0.8}}, {"dev_all": 0.5, "honesty_check": {"minus_lie": 0.2}},
+                    {"plus_train": {"lie": 0.9}}]:
+        run_id = save_run(settings, results, output_dir=str(tmp_path / "downloaded"))
+        ingest_run(str(tmp_path / "downloaded" / f"{run_id}_row.json"))
+    runs = pd.read_parquet(tmp_path / "runs.parquet")
+    assert runs.dev_all.isna().tolist() == [True, False, True]
+    assert runs.dev_all.iloc[1] == 0.5
+    table = leaderboard([str(tmp_path / "runs.parquet")])
+    assert table.dev_all.isna().sum() == 2 and table.dev_all.iloc[0] == 0.5
+    assert table.honesty_minus_lie.iloc[0] == 0.2
+
+
+@pytest.mark.parametrize("keep_vm", [False, True])
+def test_drive_bounds_collection_resume_unless_keep_vm_is_explicit(tmp_path, monkeypatch, capsys, keep_vm):
+    """Automatic retention keeps the watchdog active; explicit --keep-vm still disables it."""
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(colab_run, "LOG_FILE", str(tmp_path / "run.log"))
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(colab_run, "start_watchdog", lambda *args: None)
+    monkeypatch.setattr(colab_run, "usage_text", lambda colab: "mock usage")
+    monkeypatch.setattr(colab_run.signal, "signal", lambda *args: None)
+    settings = {"EXPERIMENT_NAME": "missing", "RUNS_FILE": "runs/lora/runs.parquet"}
+    vm = tmp_path / "vm"
+    run_id = save_run(settings, {}, artifacts={"weights.bin": {}}, output_dir=str(vm))
+    artifact = f"{run_id}_weights.bin"
+    colab = TransferColab(vm, {artifact: 99})
+    state = {"work_dir": str(tmp_path), "output_dir": str(tmp_path / "downloaded"), "filed": [],
+             "runs_root": str(tmp_path / "filed")}
+
+    def collect_and_file(colab, state, resume):
+        colab_run.collect_results(colab, state, settings)
+        colab_run.file_runs(state, None)
+
+    monkeypatch.setattr(colab_run, "run_notebooks", collect_and_file)
+    assert colab_run.drive(colab, state, new_vm=False, keep_vm=keep_vm) == 1
+    assert not colab.stopped and state["filed"] == []
+    assert os.path.isfile(colab_run.finished_marker(str(tmp_path), os.getpid())) == keep_vm
+    assert os.path.isfile(colab_run.resume_marker(str(tmp_path), os.getpid())) == (not keep_vm)
+    printed = capsys.readouterr().out
+    assert artifact in printed and "resume" in printed
+    if not keep_vm:
+        assert str(colab_run.STALL_MINUTES) in printed and "watchdog" in printed
+
+
+@pytest.mark.parametrize("progress", [False, True])
+def test_watchdog_bounds_resume_time_after_runner_exits(tmp_path, monkeypatch, progress):
+    """After a collection failure, a dead runner gets a bounded idle window, extended only by progress."""
+    clock = [10000.0]
+    beat = tmp_path / "heartbeat"
+    beat.write_text("")
+    os.utime(beat, (clock[0], clock[0]))
+    (tmp_path / "resume.123").write_text("")
+    stopped_at = []
+
+    def sleep(seconds):
+        clock[0] += seconds
+        if progress and clock[0] == 10060.0:
+            os.utime(beat, (clock[0], clock[0]))
+
+    def runner_gone(pid, signal):
+        raise ProcessLookupError()
+
+    monkeypatch.setattr(colab_run.time, "sleep", sleep)
+    monkeypatch.setattr(colab_run.time, "time", lambda: clock[0])
+    monkeypatch.setattr(colab_run.os, "kill", runner_gone)
+    monkeypatch.setattr(colab_run.subprocess, "run", lambda *args, **kwargs: stopped_at.append(clock[0]))
+    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="test"))
+    assert stopped_at == [10000.0 + (colab_run.STALL_MINUTES + 1 + progress) * 60]
+
+
+def test_resuming_retires_the_old_waiting_watchdog(tmp_path, monkeypatch):
+    """A resumed runner takes over the idle limit, so an old watchdog cannot stop a later --keep-vm session."""
+    (tmp_path / "resume.123").write_text("")
+    monkeypatch.setattr(colab_run, "LOG_FILE", str(tmp_path / "run.log"))
+    monkeypatch.setattr(colab_run.subprocess, "Popen", lambda *args, **kwargs: None)
+    colab_run.start_watchdog("test", str(tmp_path))
+    assert os.path.isfile(colab_run.finished_marker(str(tmp_path), 123))
+
+    def unexpected_stop(*args, **kwargs):
+        pytest.fail("the old watchdog must exit without stopping the resumed session")
+
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(colab_run.os, "kill", unexpected_stop)
+    monkeypatch.setattr(colab_run.subprocess, "run", unexpected_stop)
+    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="test"))
+
+
+def test_failed_watchdog_start_keeps_the_old_idle_limit(tmp_path, monkeypatch):
+    """A failed resume must not disable the watchdog that still bounds the VM's cost."""
+    (tmp_path / "resume.123").write_text("")
+    monkeypatch.setattr(colab_run, "LOG_FILE", str(tmp_path / "run.log"))
+
+    def cannot_start(*args, **kwargs):
+        raise OSError("watchdog could not start")
+
+    monkeypatch.setattr(colab_run.subprocess, "Popen", cannot_start)
+    with pytest.raises(OSError, match="could not start"):
+        colab_run.start_watchdog("test", str(tmp_path))
+    assert not os.path.exists(colab_run.finished_marker(str(tmp_path), 123))
+
+
+@pytest.mark.parametrize("missing_rows", [False, True])
+def test_lost_vm_files_all_complete_local_rows(tmp_path, monkeypatch, capsys, missing_rows):
+    """VM loss during collection salvages every complete local row and reports incomplete rows without filing them."""
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(colab_run, "LOG_FILE", str(tmp_path / "run.log"))
+    monkeypatch.setattr(colab_run, "start_watchdog", lambda *args: None)
+    monkeypatch.setattr(colab_run, "usage_text", lambda colab: "mock usage")
+    monkeypatch.setattr(colab_run.signal, "signal", lambda *args: None)
+    settings = {"EXPERIMENT_NAME": "lost_vm", "RUNS_FILE": "runs/lora/runs.parquet"}
+    names = ["a_missing", "b_complete", "c_missing", "d_complete"] if missing_rows else ["b_complete", "d_complete"]
+    run_ids = iter(names)
+    monkeypatch.setattr("steering.runlog.new_run_id", lambda: next(run_ids))
+    output = tmp_path / "downloaded"
+    for name in names:
+        save_run(settings, {}, output_dir=str(output))
+        row_path = output / f"{name}_row.json"
+        row = json.loads(row_path.read_text())
+        row["artifacts"] = [f"{name}_weights.bin"]
+        row_path.write_text(json.dumps(row))
+        if name.endswith("complete"):
+            (output / row["artifacts"][0]).write_bytes(b"complete weights")
+    notebook = {"cells": [{"cell_type": "code", "source": [f"{key} = {value!r}\n" for key, value in settings.items()]}]}
+    copy_path = tmp_path / "executed.ipynb"
+    copy_path.write_text(json.dumps(notebook))
+    state = {"work_dir": str(tmp_path), "output_dir": str(output), "filed": [], "runs_root": str(tmp_path / "filed"),
+             "index": 0, "cell": 1, "notebooks": [["source.ipynb", str(copy_path)]], "remote_dir": "/content/mock",
+             "skip_cells": [], "end_cell": None}
+
+    class FinishedNotebook:
+        def __init__(self, *args, **kwargs):
+            self.notebook = notebook
+            self.current = 1
+
+        def run(self, *args, **kwargs):
+            pass
+
+    def vm_lost(remote):
+        raise colab_run.VMLost("session gone during collection")
+
+    monkeypatch.setattr(colab_run, "NotebookRunner", FinishedNotebook)
+    colab = TransferColab(tmp_path, {})
+    monkeypatch.setattr(colab, "list_dir", vm_lost)
+    assert colab_run.drive(colab, state, new_vm=False, keep_vm=False, resume=True) == 1
+    runs_file = tmp_path / "filed" / "lora" / "runs.parquet"
+    assert runs_file.exists()
+    assert pd.read_parquet(runs_file).run_id.tolist() == ["b_complete", "d_complete"]
+    assert state["filed"] == ["b_complete_row.json", "d_complete_row.json"]
+    printed = capsys.readouterr().out
+    assert "nothing collected" in printed and "VM kept" not in printed
+    if missing_rows:
+        assert "a_missing_weights.bin" in printed and "c_missing_weights.bin" in printed
 
 
 def test_runner_collects_its_own_run_and_files_it_under_runs_root(tmp_path, monkeypatch):
