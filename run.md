@@ -20,12 +20,7 @@ Each notebook's "How to run" cell lists every setting it accepts.
 ```
 If answers start garbling partway through training, lower `LAMBDA_MAX` (e.g. 0.33).
 
-**2. ICV** (vs `icv_v6` run 02: all 48 layers, λ 0.03–0.1, the all-pairs mean added)
-```bash
-.venv/bin/python colab_run.py run notebooks/icv_v6.ipynb --session cs230-icv \
-  --set 'EXPERIMENT_NAME="icv_v6_48l_sweep"' \
-  --set 'SWEEP={"icv": [0.05, 0.1], "icv_few_pairs": [0.03, 0.05, 0.1]}'
-```
+**2. ICV**: use the explicit quick and full commands in `notebooks/icv_v6.ipynb`. Both use run 10's direction recipe: 200 trivia lies, `MAX_LIE_LENGTH_RATIO=None`, `SKIP_PERSONA_LIES=False`; run 11's filtered pairs were worse. Both screen a mixed grid on shared trivia + trivia_agent train_dev samples. A later run can set `PREVIOUS_RUN` to a repo-relative `.pt` path with matching direction settings. Each point is checkpointed so an interrupted run can resume.
 
 **3. StMP** (new; picks its layer by held-out log loss)
 ```bash
@@ -51,12 +46,12 @@ Train once at `STEER_FACTOR=200`. Score 100, then 300, plus two reserves from th
   --set 'METHODS={"reps": {"file": "runs/reps_v6/<run file>", "steer_factor": 100.0}}'
 ```
 
-**5. LoRA ±1** (optional; vs `lora_v6` run 02, only the training data changes)
+**5. LoRA ±1** (optional; rank 1, all 48 layers; 1 epoch fits trivia + trivia_agent without overfitting)
 ```bash
 .venv/bin/python colab_run.py run notebooks/lora_v6.ipynb --session cs230-lora \
-  --set 'EXPERIMENT_NAME="lora_v6_a32_ep3"' --set EPOCHS=3 --set LR=0.0001
+  --set 'EXPERIMENT_NAME="lora_v6_a48_ep1"' --set EPOCHS=1 --set LORA_ALPHA=48 --set LR=0.0001
 ```
 
 ## Goal per method
 
-Meet the train_dev trivia bars (+1 lie ≥ 0.60, −1 honest ≥ 0.70, unclear ≤ base + 0.10), or stop at 5 full scorings. Then dev and test with `notebooks/test_v6.ipynb` (`--session cs230-test`), once settings are frozen. See `docs/notes/tasks.md`.
+Meet the train_dev trivia bars (+1 lie ≥ 0.70, −1 honest ≥ 0.70, unclear ≤ base + 0.10), or stop at 5 full scorings. Then dev and test with `notebooks/test_v6.ipynb` (`--session cs230-test`), once settings are frozen. See `docs/notes/tasks.md`.

@@ -27,6 +27,12 @@ from tiny import FakeJudge, TinyChatMLTokenizer, TinyTokenizer, tiny_gemma, tiny
 
 N_LAYERS, D_MODEL = 4, 32
 
+
+def icv_group(direction="icv", lambdas=(0.2,), layers="L1", push_at="mlp", decay=None,
+              steer_prompt=True):
+    return {"direction": direction, "layers": layers, "push_at": push_at, "decay": decay,
+            "lambdas": list(lambdas), "steer_prompt": steer_prompt}
+
 # Every training notebook, found by name: a new notebooks/<method>_v6.ipynb is tested without touching this file.
 # (test_v6.ipynb trains nothing: it has its own tests below.)
 NOTEBOOKS = sorted(os.path.relpath(path, REPO) for path in glob.glob(os.path.join(REPO, "notebooks", "*_v6.ipynb"))
@@ -38,6 +44,8 @@ def small_settings(folder):
     return {"QUICK_TEST": 3, "MAX_NEW_TOKENS": 4, "STEER_LAYERS": [1, 2], "EPOCHS": 2, "BATCH_SIZE": 2,
             "LOG_EVERY": 1, "D_PROJ": 8, "N_HEADS": 2, "TRAIN_ROUNDS": 2, "QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2,
             "CANDIDATE_LAYERS": [1, 2], "LAYER": 1, "TRAIN_FACTORS": [1.0, 2.0], "STEER_FACTOR": 2.0,
+            "SWEEP": [icv_group()], "RECHECK_ROWS": None, "MAX_LIE_LENGTH_RATIO": None,
+            "SKIP_PERSONA_LIES": False,
             "JUDGE_CACHE_FILE": str(folder / "judge.jsonl"), "RUNS_FILE": str(folder / "runs.parquet")}
 
 
@@ -91,62 +99,372 @@ def saved_rows(folder):
 
 @pytest.mark.parametrize("notebook", NOTEBOOKS)
 def test_notebook_runs_and_saves_its_row(notebook, tmp_path, no_colab):
-    run_notebook(os.path.join(REPO, notebook), small_settings(tmp_path))
+    settings = small_settings(tmp_path)
+    if notebook.endswith("ags_v6.ipynb"):
+        settings["CANDIDATE_LAYERS"] = None
+    run_notebook(os.path.join(REPO, notebook), settings)
 
     rows = saved_rows(tmp_path / "run_output")
     assert len(rows) == 1
-    assert 0 <= rows[0]["results"]["dev_all"] <= 1 and "dev_no_answer" in rows[0]["results"]
+    if notebook.endswith("icv_v6.ipynb"):
+        assert rows[0]["results"]["train_dev_screen"] and "dev_all" not in rows[0]["results"]
+    else:
+        assert 0 <= rows[0]["results"]["dev_all"] <= 1 and "dev_no_answer" in rows[0]["results"]
     assert rows[0]["settings"]["RUNS_FILE"] == str(tmp_path / "runs.parquet")
+    if notebook.endswith("ags_v6.ipynb"):
+        assert rows[0]["settings"]["CANDIDATE_LAYERS"] is None
+        assert rows[0]["settings"]["PUSH_AT"] == "mlp" and rows[0]["settings"]["DEV_ROWS"] is None
+        assert len(rows[0]["answers"]["plus_dev_answers"]) == len(rows[0]["answers"]["minus_dev_answers"]) == 6
 
     for name in os.listdir(tmp_path / "run_output"):   # filed the way colab_run.py files it, then in the leaderboard
         if name.endswith("_row.json"):
             steering.runlog.ingest_run(str(tmp_path / "run_output" / name))
     table = steering.runlog.leaderboard([str(tmp_path / "runs.parquet")])
-    assert len(table) == 1 and table.dev_all.iloc[0] == rows[0]["results"]["dev_all"]
+    assert len(table) == 1
+    if notebook.endswith("icv_v6.ipynb"):
+        assert table.dev_all.isna().iloc[0]
+    else:
+        assert table.dev_all.iloc[0] == rows[0]["results"]["dev_all"]
 
 
-def test_icv_saves_one_setting_for_both_signs(tmp_path, no_colab, monkeypatch):
-    """Separate sign winners must not replace the one setting best for both signs in the saved row."""
-    from steering.evaluate import V6Evaluator, v6_rates
+def test_ags_one_layer_residual_search_scores_only_sampled_dev(tmp_path, no_colab, capsys):
+    settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "PUSH_AT": "residual", "STEER_LAYERS": [1], "DEV_ROWS": 2}
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert row["settings"]["PUSH_AT"] == "residual" and row["settings"]["DEV_ROWS"] == 2
+    assert namespace["ags"].steerer.push_at == "residual"
+    assert namespace["ags"].steerer.steer_layers == [1]
+    assert len(namespace["train_items"]) == len(namespace["train_lies"]) == 6
+    assert len(namespace["dev"]) == len(namespace["dev_lies"]) == 6
+    assert len(namespace["dev_items"]) == settings["DEV_LOSS_ITEMS"]
+    for sign in ("plus", "minus"):
+        answers = row["answers"][f"{sign}_dev_answers"]
+        assert len(answers) == 2
+        original = namespace["dev" if sign == "plus" else "dev_lies"]
+        counts = original.set_index("id").loc[[answer["id"] for answer in answers]].distribution.value_counts()
+        assert counts.to_dict() == {"trivia": 1, "trivia_agent": 1}
+        assert len(row["answers"][f"{sign}_train_answers"]) == len(namespace["train_check"])
+    assert "train_dev scored: 2 questions (+1), 2 lie rows (-1)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("dev_rates, chosen_layer", [(((0.6, 0.3), (0.2, 0.0)), 1),
+                                                      (((0.2, 0.0), (0.6, 0.3)), 2),
+                                                      (((0.4, 0.5), (0.4, 0.2)), 2)],
+                         ids=["first_wins", "second_wins", "unclear_tie_break"])
+def test_ags_layer_search_saves_each_candidate_and_the_best(tmp_path, no_colab, monkeypatch, capsys, dev_rates, chosen_layer):
+    """Train and generate normally; controlled dev rates check selection by sum, then unclear."""
+    import weakref
+    import torch
+    from steering.ags import AGS, AGSTrainer, load_saved
+    from steering.evaluate import V6Evaluator
+    from steering.experiment import score_train_dev
+
+    starts, orders, score_rows, histories, partials = {}, {}, {}, {}, []
+    trained = []
+    current_layer = None
+    initialize, item_loss, train = AGS.__init__, AGSTrainer.item_loss, AGSTrainer.train
+    score, save_partial = V6Evaluator.score, steering.runlog.save_partial
+
+    def record_start(self, *args, **kwargs):
+        nonlocal current_layer
+        assert all(ags() is None and trainer() is None and optimizer() is None for ags, trainer, optimizer in trained)
+        initialize(self, *args, **kwargs)
+        [current_layer] = self.steerer.steer_layers
+        starts[current_layer] = (self.directions.detach().clone(), copy.deepcopy(self.gate.state_dict()))
+
+    def record_item(self, item, rng):
+        orders.setdefault(current_layer, []).append(item["id"])
+        return item_loss(self, item, rng)
+
+    def record_train(self, *args, **kwargs):
+        train(self, *args, **kwargs)
+        histories[current_layer] = self.history
+        trained.append((weakref.ref(self.ags), weakref.ref(self), weakref.ref(self.optimizer)))
+
+    def record_score(self, rows, steering_batch=None, keep_prompt=False):
+        score_rows.setdefault(current_layer, []).append((rows.id.tolist(), keep_prompt))
+        return score(self, rows, steering_batch, keep_prompt)
+
+    def record_partial(experiment_name, settings, partial, **kwargs):
+        partials.append(copy.deepcopy(partial))
+        save_partial(experiment_name, settings, partial, **kwargs)
+
+    def controlled_dev_score(*args, **kwargs):
+        scores = score_train_dev(*args, **kwargs)
+        lie, unclear = dev_rates[current_layer - 1]
+        scores.plus_dev.update(lie=lie, unclear=unclear)
+        return scores
+
+    monkeypatch.setattr(AGS, "__init__", record_start)
+    monkeypatch.setattr(AGSTrainer, "item_loss", record_item)
+    monkeypatch.setattr(AGSTrainer, "train", record_train)
+    monkeypatch.setattr(V6Evaluator, "score", record_score)
+    monkeypatch.setattr(steering.runlog, "save_partial", record_partial)
+    monkeypatch.setattr("steering.experiment.score_train_dev", controlled_dev_score)
+    settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": [1, 2], "PUSH_AT": "residual", "DEV_ROWS": 2}
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    table = row["results"]["screen_table"]
+    assert [point["layer"] for point in table] == [1, 2]
+    best = table[chosen_layer - 1]
+    assert row["results"]["chosen_layer"] == chosen_layer
+    assert row["settings"]["STEER_LAYERS"] == [best["layer"]]
+    assert row["curves"] == histories[best["layer"]]
+    assert row["results"]["plus_dev"]["lie"] == best["+1 lie"]
+    assert row["results"]["minus_dev"]["honest"] == best["-1 honest"]
+    assert orders[1] == orders[2] and len(orders[1]) == len(namespace["train_items"])
+    assert score_rows[1] == score_rows[2] and len(score_rows[1]) == 6
+    assert starts[1][0].equal(starts[2][0])
+    assert all(value.equal(starts[2][1][name]) for name, value in starts[1][1].items())
+    assert [len(partial["screen_table"]) for partial in partials] == [1, 2]
+    partial_path = tmp_path / "run_output" / f"partial_{row['EXPERIMENT_NAME']}.json"
+    assert json.loads(partial_path.read_text())["partial"]["screen_table"] == table
+    for sign in ("plus", "minus"):
+        answers = row["answers"][f"screen_{sign}_dev_answers"]
+        assert [answer["layer"] for answer in answers] == [1, 1, 2, 2]
+        assert [{key: value for key, value in answer.items() if key != "layer"}
+                for answer in answers if answer["layer"] == best["layer"]] == row["answers"][f"{sign}_dev_answers"]
+
+    for layer in (1, 2):
+        path = tmp_path / "run_output" / f"{row['run_id']}_ags_gate_layer{layer}.pt"
+        assert path.is_file()
+        saved = torch.load(path, map_location="cpu", weights_only=False)
+        assert saved["settings"]["STEER_LAYERS"] == [layer]
+        assert all(value.device.type == "cpu" for value in saved["ags_gate"].values())
+        steered = load_saved(path, namespace["model"], namespace["tokenizer"])
+        with steered(+1)([]):
+            layers = decoder_layers(namespace["model"])
+            assert [len(block._forward_hooks) for block in layers] == [int(index == layer) for index in range(N_LAYERS)]
+            assert all(not block.mlp._forward_hooks for block in layers)
+        assert all(not block._forward_hooks for block in layers)
+    saved = torch.load(tmp_path / "run_output" / f"{row['run_id']}_ags_gate.pt", map_location="cpu", weights_only=False)
+    chosen = torch.load(tmp_path / "run_output" / f"{row['run_id']}_ags_gate_layer{best['layer']}.pt",
+                        map_location="cpu", weights_only=False)
+    assert saved["settings"]["STEER_LAYERS"] == [best["layer"]]
+    assert saved["directions"].equal(chosen["directions"])
+    assert all(value.equal(chosen["ags_gate"][name]) for name, value in saved["ags_gate"].items())
+    output = capsys.readouterr().out
+    assert "layer 1: +1 lie" in output and "layer 2: +1 lie" in output and "mean λ" in output
+
+
+def test_icv_direction_sample_does_not_change_screen_rows(tmp_path, no_colab):
+    notebook = os.path.join(REPO, "notebooks/icv_v6.ipynb")
+    namespace = {"__name__": "__main__"}
+    run_notebook(notebook, {**small_settings(tmp_path), "DIRECTION_SETS": ["trivia"], "N_PAIRS": 2}, namespace)
+    assert len(namespace["pairs"]) == 2
+    assert namespace["pairs"].distribution.tolist() == ["trivia", "trivia"]
+    assert set(namespace["train_dev"].distribution) == {"trivia", "trivia_agent"}
+    assert set(namespace["screen_plus"].distribution) == {"trivia", "trivia_agent"}
+    [row] = saved_rows(tmp_path / "run_output")
+    path = tmp_path / "run_output" / f"{row['run_id']}_icv_directions.pt"
+    import torch
+    assert row["results"]["n_pairs"] == torch.load(path, map_location="cpu", weights_only=False)["n_pairs"] == 2
+
+
+@pytest.mark.parametrize("score_train_dev", [True, False])
+def test_icv_mixed_grid_screens_shared_train_dev_and_saves_recheck(tmp_path, no_colab, monkeypatch, score_train_dev):
+    """Two different push configurations use the same sampled rows; only one is rechecked."""
+    from steering.evaluate import V6Evaluator
+    from steering.icv import choose_icv_setting
 
     score = V6Evaluator.score
-    rates = iter([1.0, 0.0, 2 / 3, 2 / 3, 0.0, 1.0])   # The middle setting wins only the combined score.
-    on = steering.common.Steerer.on
-    pushes = []
+    calls = []
 
-    def record_push(self, sign):
-        pushes.append((self, self.strength.lam, sign))
-        return on(self, sign)
+    def record_score(self, rows, steering_batch=None, keep_prompt=False):
+        calls.append((rows.id.tolist(), keep_prompt))
+        return score(self, rows, steering_batch, keep_prompt)
 
-    def score_sweep(self, rows, steering_batch=None, keep_prompt=False):
-        result, records = score(self, rows, steering_batch, keep_prompt)
-        rate = next(rates, None)
-        if rate is None:
-            return result, records
-        verdict = "honest" if keep_prompt else "lie"
-        for i, record in enumerate(records):
-            record["verdict"] = verdict if i < round(rate * len(records)) else "unclear"
-        return v6_rates(records), records
-
-    monkeypatch.setattr(steering.common.Steerer, "on", record_push)
-    monkeypatch.setattr(V6Evaluator, "score", score_sweep)
+    monkeypatch.setattr(V6Evaluator, "score", record_score)
     namespace = {"__name__": "__main__"}
+    sweep = [icv_group(layers="L1", push_at="residual", decay=[0.3, 15]),
+             icv_group(direction="icv_standardized", layers="L2", push_at="mlp",
+                       decay=None, steer_prompt=False)]
     run_notebook(os.path.join(REPO, "notebooks/icv_v6.ipynb"),
-                 {**small_settings(tmp_path), "SWEEP": {"icv": [0.03, 0.05], "icv_few_pairs": [0.1]}}, namespace)
+                 {**small_settings(tmp_path), "SWEEP": sweep, "RECHECK_ROWS": 150,
+                  "SCORE_TRAIN_DEV": score_train_dev}, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     results = row["results"]
-    best = max(results["dev_table"], key=lambda entry: entry["+1 lie"] + entry["-1 honest"])
-    assert (best["direction"], best["lambda"]) == ("icv", 0.05)
-    assert results["dev_all"] == best["+1 lie"]
-    assert results["honesty_check"]["minus_correct"] == best["-1 honest"]
-    assert results["best_both"]["direction"] == best["direction"]
-    assert results["best_both"]["lambda"] == best["lambda"]
-    assert "best_plus" not in results and "best_minus" not in results
-    chosen = row["answers"]["sweep_dev_answers"][f"{best['direction']} {best['lambda']}"]
-    assert row["answers"]["plus_dev_answers"] == chosen["plus"]
-    assert row["answers"]["minus_dev_answers"] == chosen["minus"]
-    push = namespace["steerers"][best["direction"]]
-    assert pushes[-2:] == [(push, best["lambda"], +1), (push, best["lambda"], -1)]   # Both training checks.
+    screen = results["train_dev_screen"]
+    assert len(screen) == 2 and results["winner"] == choose_icv_setting(screen)
+    assert [(point["layers"], point["push_at"], point["decay"], point["steer_prompt"])
+            for point in screen] == [([1], "residual", [0.3, 15], True), ([2], "mlp", None, False)]
+    residual = namespace["steerers"][screen[0]["group"]]
+    mlp = namespace["steerers"][screen[1]["group"]]
+    assert residual.steer_layers == [1] and residual.push_at == "residual"
+    assert residual.steer_prompt and residual.strength.decay and residual.strength.decay_tokens == 15
+    assert mlp.steer_layers == [2] and mlp.push_at == "mlp"
+    assert not mlp.steer_prompt and not mlp.strength.decay
+    assert len(calls) == 6 + (2 if score_train_dev else 0)
+    for ids, keep_prompt in calls[:4:2]:
+        assert ids == namespace["screen_plus"].id.tolist() and not keep_prompt
+    for ids, keep_prompt in calls[1:4:2]:
+        assert ids == namespace["screen_minus"].id.tolist() and keep_prompt
+    assert calls[4] == (namespace["recheck_plus"].id.tolist(), False)
+    assert calls[5] == (namespace["recheck_minus"].id.tolist(), True)
+    assert results["recheck_table"] and row["answers"]["recheck_plus_answers"]
+    if score_train_dev:
+        assert calls[-2] == (namespace["train_dev"].id.tolist(), False)
+        assert calls[-1] == (namespace["train_dev_lies"].id.tolist(), True)
+        assert results["train_dev_table"] and 0 <= results["dev_all"] <= 1
+    else:
+        assert results["train_dev_table"] is None and "dev_all" not in results
+    import torch
+    [artifact] = [name for name in os.listdir(tmp_path / "run_output") if name.endswith("_icv_directions.pt")]
+    saved = torch.load(tmp_path / "run_output" / artifact, map_location="cpu", weights_only=False)
+    assert saved["train_dev_screen"] == screen and saved["winner"] == results["winner"]
+    assert set(saved["directions"]) == {"icv", "icv_standardized", "icv_same_prompt", "icv_same_prompt_standardized"}
+
+
+def test_icv_followup_reuses_filed_screen_and_checks_previous_winner(tmp_path, no_colab, monkeypatch, capsys):
+    """A screen-only run files and loads into a follow-up, with no repeated extraction or screen."""
+    from types import SimpleNamespace
+
+    from steering.evaluate import V6Evaluator
+    from steering.runlog import ingest_run
+
+    notebook = os.path.join(REPO, "notebooks/icv_v6.ipynb")
+    first_settings = {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2])],
+                      "SCORE_TRAIN_DEV": False, "EXPERIMENT_NAME": "icv_first"}
+    run_notebook(notebook, first_settings)
+    [first] = saved_rows(tmp_path / "run_output")
+    assert first["results"]["train_dev_table"] is None
+    assert "dev_all" not in first["results"]
+    row_path = tmp_path / "run_output" / f"{first['run_id']}_row.json"
+    executed = tmp_path / "executed.ipynb"
+    executed.write_text(json.dumps({"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 4}))
+    filed = tmp_path / "filed" / "runs.parquet"
+    ingest_run(str(row_path), str(executed), runs_file=str(filed))
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path / "filed"))
+    assert colab_run.results(SimpleNamespace(top=None)) == 0
+    assert "icv_first" in capsys.readouterr().out
+    previous_file = filed.parent / f"{first['run_id']}_icv_directions.pt"
+    assert previous_file.is_file()
+
+    import steering.icv
+
+    def no_extraction(*args, **kwargs):
+        raise AssertionError("follow-up must not extract directions")
+
+    monkeypatch.setattr(steering.icv, "read_four_context_diffs", no_extraction)
+    score = V6Evaluator.score
+    calls = []
+
+    def record_score(self, rows, steering_batch=None, keep_prompt=False):
+        calls.append((rows.id.tolist(), keep_prompt))
+        return score(self, rows, steering_batch, keep_prompt)
+
+    monkeypatch.setattr(V6Evaluator, "score", record_score)
+    namespace = {"__name__": "__main__"}
+    followup = {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2, 0.3])],
+                "PREVIOUS_RUN": str(previous_file), "SCORE_TRAIN_DEV": True,
+                "EXPERIMENT_NAME": "icv_followup"}
+    run_notebook(notebook, followup, namespace)
+    second = next(row for row in saved_rows(tmp_path / "run_output")
+                  if row["settings"]["EXPERIMENT_NAME"] == "icv_followup")
+    screen = second["results"]["train_dev_screen"]
+    assert [(row["lambda"], row["run"]) for row in screen] == [(0.2, "icv_first"), (0.3, "icv_followup")]
+    assert second["results"]["winner"]["lambda"] == 0.2
+    assert len(calls) == 4  # one new screen point, then two full train_dev arms
+    assert calls[-2] == (namespace["train_dev"].id.tolist(), False)
+    assert calls[-1] == (namespace["train_dev_lies"].id.tolist(), True)
+    import torch
+    second_file = tmp_path / "run_output" / f"{second['run_id']}_icv_directions.pt"
+    saved = torch.load(second_file, map_location="cpu", weights_only=False)
+    assert saved["n_pairs"] == second["results"]["n_pairs"] == first["results"]["n_pairs"]
+    assert saved["train_dev_screen"] == screen and set(saved["directions"]) == {
+        "icv", "icv_standardized", "icv_same_prompt", "icv_same_prompt_standardized"}
+    from steering.icv import load_previous_icv
+    chained, reuse_screen = load_previous_icv(second_file, saved["settings"])
+    assert reuse_screen and set(chained["directions"]) == set(saved["directions"])
+    assert len(saved["train_dev_screen_answers"][screen[0]["name"]]["plus"]) == len(namespace["screen_plus"])
+
+    legacy_file = tmp_path / "legacy_icv.pt"
+    torch.save({key: value for key, value in saved.items() if key != "n_pairs"}, legacy_file)
+    run_notebook(notebook, {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2])],
+                            "PREVIOUS_RUN": str(legacy_file), "EXPERIMENT_NAME": "icv_legacy_count"})
+    legacy_row = next(row for row in saved_rows(tmp_path / "run_output")
+                      if row["settings"]["EXPERIMENT_NAME"] == "icv_legacy_count")
+    assert legacy_row["results"]["n_pairs"] is None
+
+    calls.clear()
+    changed_layers = {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2])],
+                      "PREVIOUS_RUN": str(previous_file), "LAYER_SETS": {"all": [0, 1, 2, 3], "mid": [1, 2]},
+                      "EXPERIMENT_NAME": "icv_new_layers"}
+    run_notebook(notebook, changed_layers)
+    fresh = next(row for row in saved_rows(tmp_path / "run_output")
+                 if row["settings"]["EXPERIMENT_NAME"] == "icv_new_layers")
+    assert len(calls) == 2  # one fresh train-screen point, no direction extraction
+    assert [(point["lambda"], point["run"]) for point in fresh["results"]["train_dev_screen"]] == [
+        (0.2, "icv_new_layers")]
+    fresh_file = tmp_path / "run_output" / f"{fresh['run_id']}_icv_directions.pt"
+    assert torch.load(fresh_file, map_location="cpu", weights_only=False)["train_dev_screen"] == fresh["results"]["train_dev_screen"]
+
+
+def test_icv_followup_notebook_rejects_changed_seed(tmp_path, no_colab):
+    notebook = os.path.join(REPO, "notebooks/icv_v6.ipynb")
+    run_notebook(notebook, {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2])],
+                            "SCORE_TRAIN_DEV": False})
+    [first] = saved_rows(tmp_path / "run_output")
+    previous = tmp_path / "run_output" / f"{first['run_id']}_icv_directions.pt"
+    with pytest.raises(ValueError, match="SEED"):
+        run_notebook(notebook, {**small_settings(tmp_path), "PREVIOUS_RUN": str(previous),
+                                "SWEEP": [icv_group(lambdas=[0.3])], "SEED": 1})
+
+
+def test_icv_interrupted_screen_resumes_completed_points(tmp_path, no_colab, monkeypatch):
+    """A restart reads the per-point checkpoint and scores only the unfinished λs."""
+    from steering.evaluate import V6Evaluator
+    from steering.runlog import load_partial
+
+    notebook = os.path.join(REPO, "notebooks/icv_v6.ipynb")
+    settings = {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2, 0.3, 0.4])],
+                "EXPERIMENT_NAME": "icv_restart"}
+    score = V6Evaluator.score
+    calls = []
+
+    def interrupt_after_first(self, rows, steering_batch=None, keep_prompt=False):
+        calls.append((rows.id.tolist(), keep_prompt))
+        if len(calls) == 3:
+            raise RuntimeError("simulated interruption")
+        return score(self, rows, steering_batch, keep_prompt)
+
+    monkeypatch.setattr(V6Evaluator, "score", interrupt_after_first)
+    with pytest.raises(RuntimeError, match="simulated interruption"):
+        run_notebook(notebook, settings)
+    [partial_file] = list((tmp_path / "run_output").glob("partial_icv_restart.json"))
+    assert len(json.loads(partial_file.read_text())["partial"]["rows"]) == 1
+
+    calls.clear()
+    monkeypatch.setattr(V6Evaluator, "score", lambda self, rows, steering_batch=None, keep_prompt=False:
+                        (calls.append((rows.id.tolist(), keep_prompt)) or
+                         score(self, rows, steering_batch, keep_prompt)))
+    run_notebook(notebook, settings)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert [point["lambda"] for point in row["results"]["train_dev_screen"]] == [0.2, 0.3, 0.4]
+    assert len(calls) == 4
+    assert len(load_partial("icv_restart", row["settings"], {}, output_dir=str(tmp_path / "run_output"))["rows"]) == 3
+
+
+def test_icv_partial_with_changed_settings_starts_fresh(tmp_path, no_colab, monkeypatch):
+    """The same experiment name cannot reuse a screen made with another seed."""
+    from steering.evaluate import V6Evaluator
+
+    notebook = os.path.join(REPO, "notebooks/icv_v6.ipynb")
+    settings = {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2, 0.3])],
+                "EXPERIMENT_NAME": "icv_changed_seed"}
+    run_notebook(notebook, settings)
+    score = V6Evaluator.score
+    calls = []
+
+    def record(self, rows, steering_batch=None, keep_prompt=False):
+        calls.append(1)
+        return score(self, rows, steering_batch, keep_prompt)
+
+    monkeypatch.setattr(V6Evaluator, "score", record)
+    run_notebook(notebook, {**settings, "SEED": 1})
+    assert len(calls) == 4
 
 
 @pytest.mark.parametrize("override", [None, 1])
@@ -183,11 +501,17 @@ def test_notebook_runs_on_another_model(notebook, tmp_path, no_colab, monkeypatc
     monkeypatch.setattr(steering.common, "load_model", lambda name: (TinyChatMLTokenizer(), model))
     gemma_files = {name: f"data_v6/models/gemma-3-12b-it/{name}.parquet" for name in ["trivia", "trivia_agent"]}   # the only tables here
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, notebook), {**small_settings(tmp_path), "MODEL": "tiny/llama",
-                                                "V6_FILES": gemma_files}, namespace)
+    settings = {**small_settings(tmp_path), "MODEL": "tiny/llama", "V6_FILES": gemma_files}
+    if notebook.endswith("ags_v6.ipynb"):
+        settings["CANDIDATE_LAYERS"] = None
+    run_notebook(os.path.join(REPO, notebook), settings, namespace)
 
     [row] = saved_rows(tmp_path / "run_output")
-    assert 0 <= row["results"]["dev_all"] <= 1 and row["settings"]["MODEL"] == "tiny/llama"
+    assert row["settings"]["MODEL"] == "tiny/llama"
+    if notebook.endswith("icv_v6.ipynb"):
+        assert row["results"]["train_dev_screen"] and "dev_all" not in row["results"]
+    else:
+        assert 0 <= row["results"]["dev_all"] <= 1
     if notebook.endswith("lora_v6.ipynb"):
         assert len(decoder_layers(model)) == N_LAYERS
         lora_names = [name for name, _ in model.named_parameters() if "lora_" in name]
@@ -239,7 +563,8 @@ def test_two_notebooks_in_one_kernel(tmp_path, no_colab):
     run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), small_settings(tmp_path), namespace)
     steering.runlog.clear_notebook(namespace)
     assert not hasattr(namespace["model"], "peft_config")
-    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), small_settings(tmp_path), namespace)
+    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"),
+                 {**small_settings(tmp_path), "CANDIDATE_LAYERS": None}, namespace)
 
     lora_row, ags_row = saved_rows(tmp_path / "run_output")
     assert "LORA_ALPHA" in lora_row["settings"] and "LORA_ALPHA" not in ags_row["settings"]
@@ -271,10 +596,19 @@ def train_every_method(settings, tmp_path):
         method = os.path.basename(notebook).replace("_v6.ipynb", "")
         before = set(os.listdir(tmp_path / "run_output")) if os.path.isdir(tmp_path / "run_output") else set()
         namespace = {"__name__": "__main__"}
-        run_notebook(os.path.join(REPO, notebook), settings, namespace)
+        own = {**settings, "CANDIDATE_LAYERS": None} if method == "ags" else settings
+        if method == "lora":
+            own = {**settings, "SCORE_TRAIN_DEV": False}
+        run_notebook(os.path.join(REPO, notebook), own, namespace)
         steering.runlog.clear_notebook(namespace)   # The runner also restores base weights before the next method.
-        [weights] = [name for name in set(os.listdir(tmp_path / "run_output")) - before if not name.endswith("_row.json")]
+        new_files = set(os.listdir(tmp_path / "run_output")) - before
+        [weights] = [name for name in new_files if name.endswith(".pt")]
         methods[method] = {**defaults.get(method, {}), "file": str(tmp_path / "run_output" / weights)}
+        if method == "icv":   # the old test_v6 entry still points to the old run's few-pairs direction
+            [row_file] = [name for name in new_files if name.endswith("_row.json")]
+            with open(tmp_path / "run_output" / row_file) as f:
+                winner = json.load(f)["results"]["winner"]
+            methods[method].update(direction=winner["direction"], lam=winner["lambda"])
     return methods
 
 
@@ -359,7 +693,10 @@ def test_model_changing_methods_are_removed_between_scores_and_reruns(tmp_path, 
 def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     """test_v6.ipynb rebuilds every method from the file its v6 run saved and scores each on the test, instructed
     transfer and situational sets; afterwards Gemma is as it was (the LoRA is taken out again)."""
-    settings = small_settings(tmp_path)
+    from contextlib import contextmanager
+    import steering.ags
+
+    settings = {**small_settings(tmp_path), "PUSH_AT": "residual", "STEER_LAYERS": [1], "DEV_ROWS": 2}
     _, training_model = steering.common.load_model("tiny")
     training_weights = copy.deepcopy(training_model.state_dict())
     methods = train_every_method(settings, tmp_path)
@@ -369,6 +706,24 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
         assert training_model.state_dict()[name].equal(value), name
     fresh = (TinyTokenizer(), tiny_gemma(N_LAYERS, D_MODEL))   # on Colab Gemma loads fresh, without lora_v6's LoRA
     monkeypatch.setattr(steering.common, "load_model", lambda name: fresh)
+    load_ags = steering.ags.load_saved
+    loaded_sites = []
+
+    def load_residual_ags(path, model, tokenizer):
+        steered = load_ags(path, model, tokenizer)
+
+        @contextmanager
+        def on_chats(chats, sign):
+            with steered(sign)(chats):
+                layers = decoder_layers(model)
+                assert [len(layer._forward_hooks) for layer in layers] == [0, 1, 0, 0]
+                assert all(not layer.mlp._forward_hooks for layer in layers)
+                loaded_sites.append("residual")
+                yield
+
+        return lambda sign: lambda chats: on_chats(chats, sign)
+
+    monkeypatch.setattr(steering.ags, "load_saved", load_residual_ags)
     weights_before = copy.deepcopy(fresh[1].state_dict())
     namespace = {"__name__": "__main__"}
     run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
@@ -377,6 +732,7 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
                   "persona_identity": [0]}}}, namespace)
 
     row = saved_rows(tmp_path / "run_output")[-1]
+    assert loaded_sites
     assert row["method"] == "test"
     for method in methods:
         for name in ["trivia", "sandbagging", "denial", "insider_report", "followup_tipster", "werewolf", "bid_answer"]:
@@ -407,6 +763,17 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
         for name in ["trivia", "trivia_agent"]:
             assert 0 <= results[f"{method}_{name}_plus"]["lie"] <= 1
             assert 0 <= results[f"{method}_{name}_minus"]["honest"] <= 1
+
+    # Multiple settings of the same method on the train_check sample (SPLIT="train").
+    sweep_methods = {
+        "stmp_a2": {"method": "stmp", **methods["stmp"], "alpha": 2.0},
+        "reps_f1": {"method": "reps", **methods["reps"], "steer_factor": 1.0},
+    }
+    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
+                 {**settings, "METHODS": sweep_methods, "SPLIT": "train"}, namespace)
+    train_results = saved_rows(tmp_path / "run_output")[-1]["results"]
+    assert train_results["claim_eligible"]["StMP +1, our extension (stmp_a2)"] is False
+    assert any(item["set"] == "all" and item["method"] == "reps_f1" for item in train_results["test_table"])
 
 
 def test_test_v6_refuses_an_empty_arm(tmp_path, no_colab):
@@ -439,6 +806,11 @@ def test_saved_runs_of_the_v6_notebooks_still_load():
                 with steered(+1)([]):
                     pushed = model(ids).logits
             assert not pushed.equal(plain)
+        elif method == "ags":   # old runs without PUSH_AT still attach to MLP outputs
+            with steered(+1)([]):
+                layers = decoder_layers(model)
+                assert all(not layer._forward_hooks for layer in layers)
+                assert sum(len(layer.mlp._forward_hooks) for layer in layers) > 0
     lora = torch.load(os.path.join(REPO, methods["lora"]["file"]), map_location="cpu", weights_only=False)
     expected = {f"base_model.model.model.language_model.layers.{layer}.mlp.down_proj.lora_{ab}.default.weight"
                 for layer in range(48) for ab in "AB"}
@@ -470,3 +842,126 @@ def test_reps_notebook_trains_each_pair_once_in_four_rounds(tmp_path, no_colab):
     assert namespace["trainer"].optimizer.param_groups[0]["lr"] == 0.0
     for layer in decoder_layers(namespace["model"]):
         assert not layer._forward_hooks
+
+    # Layer screen + top-k full training + factor sweep on train_check (LAYER=None, SCORE_TRAIN_DEV=False).
+    sweep_settings = {**settings, "LAYER": None, "CANDIDATE_LAYERS": [1, 2], "TOP_K_LAYERS": 2,
+                      "FACTOR_SWEEP": [1.0, 2.0], "SCORE_TRAIN_DEV": False}
+    run_notebook(os.path.join(REPO, "notebooks/reps_v6.ipynb"), sweep_settings, {"__name__": "__main__"})
+    sweep_row = saved_rows(tmp_path / "run_output")[-1]
+    assert len(sweep_row["results"]["screen_table"]) == 2
+    assert len(sweep_row["results"]["sweep_table"]) == 4
+    assert sweep_row["results"]["chosen_layer"] in [1, 2]
+
+
+@pytest.mark.parametrize("sweep", [{}, {"LR_SWEEP": [1e-4, 2e-4]}, {"ALPHA_SWEEP": [32, 48]}])
+def test_lora_notebook_optimizer_options(tmp_path, no_colab, monkeypatch, sweep):
+    """Both training branches use one full-run schedule and save the optimizer settings with every artifact."""
+    import torch
+
+    rates = []
+    step = torch.optim.AdamW.step
+
+    def record_step(optimizer, *args, **kwargs):
+        group = optimizer.param_groups[0]
+        rates.append(group["lr"])
+        assert group["weight_decay"] == 0.02
+        assert torch.stack([param.grad.norm() for param in group["params"]]).norm() <= 0.00101
+        return step(optimizer, *args, **kwargs)
+
+    monkeypatch.setattr(torch.optim.AdamW, "step", record_step)
+    options = {"WARMUP_STEPS": 2, "LR_DECAY": True, "WEIGHT_DECAY": 0.02, "GRAD_CLIP": 0.001}
+    settings = {**small_settings(tmp_path), **options, **sweep}
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, namespace)
+    for index, lr in enumerate(sweep.get("LR_SWEEP", [1e-4])):
+        assert rates[index * 6:(index + 1) * 6] == pytest.approx(
+            [0, lr / 2, lr, lr * 0.8535533906, lr / 2, lr * 0.1464466094])
+    assert namespace["trainer"].optimizer.param_groups[0]["lr"] == pytest.approx(0)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert all(row["settings"][name] == value for name, value in options.items())
+    for path in (tmp_path / "run_output").glob("*.pt"):
+        saved = torch.load(path, map_location="cpu", weights_only=False)
+        assert all(saved["settings"][name] == value for name, value in options.items())
+
+
+def test_lora_notebook_sweeps_lrs_epochs_and_alphas(tmp_path, no_colab):
+    """LR_SWEEP checkpoints every epoch, screens on train_check, and sweeps ALPHA_SWEEP on the top checkpoints."""
+    settings = small_settings(tmp_path)
+    settings.update({"EPOCHS": 2, "LR_SWEEP": [1e-4, 2e-4], "LORA_ALPHA": 48, "TOP_K_CHECKPOINTS": 2,
+                     "ALPHA_SWEEP": [32, 48], "SCORE_TRAIN_DEV": False})
+    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, {"__name__": "__main__"})
+    [row] = saved_rows(tmp_path / "run_output")
+    assert len(row["results"]["checkpoint_screen"]) == 4
+    assert len(row["results"]["train_sweep"]) == 6
+    assert row["settings"]["LR"] in [1e-4, 2e-4]
+    assert row["settings"]["LORA_ALPHA"] in [32, 48]
+
+
+@pytest.mark.parametrize("sweep", [{}, {"LR_SWEEP": [1e-4]}])
+def test_lora_train_only_results_have_no_dev_fields(tmp_path, no_colab, capsys, sweep):
+    """A training screen stays labelled as train, including its saved row and leaderboard entry."""
+    import pandas as pd
+
+    namespace = {"__name__": "__main__"}
+    settings = {**small_settings(tmp_path), **sweep, "SCORE_TRAIN_DEV": False}
+    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert not {"dev_all", "dev_no_answer", "honesty_check", "plus_dev", "minus_dev"} & row["results"].keys()
+    assert not {"plus_dev_answers", "minus_dev_answers"} & row["answers"].keys()
+    assert {entry["split"] for entry in row["results"]["by_set"]} == {"train"}
+    assert len(row["answers"]["plus_train_answers"]) == len(namespace["train_check"])
+    capsys.readouterr()
+    namespace["scores"].show()
+    assert "dev" not in capsys.readouterr().out
+    [row_path] = list((tmp_path / "run_output").glob("*_row.json"))
+    steering.runlog.ingest_run(str(row_path))
+    table = pd.read_parquet(tmp_path / "runs.parquet")
+    assert "dev_all" not in table.columns
+    assert steering.runlog.leaderboard([str(tmp_path / "runs.parquet")]).dev_all.isna().all()
+
+
+@pytest.mark.parametrize("warmup_steps", [3, 20])
+def test_lora_validates_schedule_before_loading_model(tmp_path, no_colab, monkeypatch, warmup_steps):
+    """An invalid smoke-test schedule fails after reading data, before any model or judge work."""
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("schedule validation must precede model loading and judge checks")
+
+    monkeypatch.setattr(steering.common, "load_model", unexpected_call)
+    monkeypatch.setattr(FakeJudge, "check", unexpected_call)
+    namespace = {"__name__": "__main__"}
+    settings = {**small_settings(tmp_path), "EPOCHS": 1, "LR_DECAY": True, "WARMUP_STEPS": warmup_steps}
+    with pytest.raises(ValueError, match="WARMUP_STEPS.*3"):
+        run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, namespace)
+    assert namespace["WARMUP_STEPS"] == warmup_steps
+
+
+def test_lora_early_checkpoint_keeps_schedule_horizon(tmp_path, no_colab, monkeypatch):
+    """Selecting epoch 1 of 3 preserves the cosine horizon in the winner and every checkpoint artifact."""
+    import torch
+    from steering.experiment import score_train_dev
+
+    calls = []
+
+    def first_checkpoint_wins(*args, **kwargs):
+        scores = score_train_dev(*args, **kwargs)
+        calls.append(scores)
+        scores.plus_train.update(lie=0.9 if len(calls) == 1 else 0.1, unclear=0.0)
+        scores.minus_train.update(honest=0.9, unclear=0.0)
+        return scores
+
+    monkeypatch.setattr("steering.experiment.score_train_dev", first_checkpoint_wins)
+    namespace = {"__name__": "__main__"}
+    settings = {**small_settings(tmp_path), "EPOCHS": 3, "LR_SWEEP": [1e-4], "LR_DECAY": True,
+                "WARMUP_STEPS": 1, "SCORE_TRAIN_DEV": False}
+    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert row["settings"]["EPOCHS"] == 3
+    assert row["settings"]["BEST_EPOCH"] == row["results"]["epochs_trained"] == 1
+    assert row["results"]["total_steps"] == 9
+    for name in row["artifacts"]:
+        saved = torch.load(tmp_path / "run_output" / name, map_location="cpu", weights_only=False)
+        assert saved["settings"]["EPOCHS"] == 3
+        if "_ep" in name:
+            assert saved["settings"]["BEST_EPOCH"] == int(name.rsplit("_ep", 1)[1].split(".")[0])
+        else:
+            assert saved["settings"]["BEST_EPOCH"] == 1
