@@ -1,5 +1,7 @@
 # Update 2
 
+This records the earlier v5 learned-λ plan. Current v6 methods, results and next steps are in [`tasks.md`](../../notes/tasks.md).
+
 ## Goal
 Learned λ steering: does a trained per-token, per-layer λ make a fixed direction steer as well as the rank-1 LoRA, and is it the direction or the λ that matters?
 

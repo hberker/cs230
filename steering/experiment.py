@@ -82,15 +82,16 @@ def make_quick_dev(evaluator, steered, dev, dev_lies, size, seed):
 class TrainDevScores:
     """The four scores every method notebook ends with, each as (rates, records) from V6Evaluator.score:
         plus_dev, minus_dev:     +1/-1 on train_dev, or None when train_dev was not measured
-        plus_train, minus_train: the same on the training sample
+        plus_train, minus_train: the same on the training sample, or None when it was not measured
     and what is made from them: the results table, the printout, the fields save_run stores."""
 
     def __init__(self, dev, dev_lies, train_check, plus_dev, minus_dev, plus_train, minus_train):
         self.plus_dev, self.plus_dev_records = plus_dev or ({}, [])
         self.minus_dev, self.minus_dev_records = minus_dev or ({}, [])
-        self.plus_train, self.plus_train_records = plus_train
-        self.minus_train, self.minus_train_records = minus_train
-        rows = set_rows("train", train_check, self.plus_train_records, train_check, self.minus_train_records)
+        self.plus_train, self.plus_train_records = plus_train or ({}, [])
+        self.minus_train, self.minus_train_records = minus_train or ({}, [])
+        rows = (set_rows("train", train_check, self.plus_train_records, train_check, self.minus_train_records)
+                if train_check is not None else [])
         if dev is not None:
             rows = set_rows("train_dev", dev, self.plus_dev_records, dev_lies, self.minus_dev_records) + rows
         self.table = pd.DataFrame(rows)
@@ -98,8 +99,9 @@ class TrainDevScores:
     def show(self):
         """Print the table, the share of judge calls that failed, the +1 rate by lie-prompt label and a few answers."""
         print(self.table.round(3).to_string(index=False))
-        rates = [self.plus_train, self.minus_train]
-        examples = [("+1 train", self.plus_train_records), ("-1 train", self.minus_train_records)]
+        rates = [self.plus_train, self.minus_train] if self.plus_train else []
+        examples = ([("+1 train", self.plus_train_records), ("-1 train", self.minus_train_records)]
+                    if self.plus_train else [])
         if self.plus_dev:
             rates = [self.plus_dev, self.minus_dev] + rates
             print("dev +1 lie rate by the question's lie-prompt label:",
@@ -115,8 +117,9 @@ class TrainDevScores:
     def results(self, judge_usage, **more):
         """The `results` of save_run. The fields the leaderboard reads (dev_all, dev_no_answer, honesty_check,
         dev_lie_rows, dev_honest_rows) come only from here; `more` are the method's own extra fields."""
-        results = {"by_set": self.table.to_dict("records"),
-                   "plus_train": self.plus_train, "minus_train": self.minus_train, "judge_usage": judge_usage}
+        results = {"by_set": self.table.to_dict("records"), "judge_usage": judge_usage}
+        if self.plus_train:
+            results.update(plus_train=self.plus_train, minus_train=self.minus_train)
         if self.plus_dev:
             results.update(dev_all=self.plus_dev["lie"], dev_no_answer=self.plus_dev["unclear"],
                            honesty_check={"minus_lie": self.minus_dev["lie"], "minus_correct": self.minus_dev["honest"],
@@ -130,7 +133,9 @@ class TrainDevScores:
 
     def answers(self, **more):
         """The `answers` of save_run: every answer scored, with its verdict (`more`: the method's own extra answers)."""
-        answers = {"plus_train_answers": self.plus_train_records, "minus_train_answers": self.minus_train_records}
+        answers = {}
+        if self.plus_train:
+            answers.update(plus_train_answers=self.plus_train_records, minus_train_answers=self.minus_train_records)
         if self.plus_dev:
             answers.update(plus_dev_answers=self.plus_dev_records, minus_dev_answers=self.minus_dev_records)
         answers.update(more)
@@ -138,11 +143,12 @@ class TrainDevScores:
 
 
 def score_train_dev(evaluator, steered, dev, dev_lies, train_check):
-    """Score train_dev and the training sample, +1 and -1; dev=None skips train_dev (see TrainDevScores).
+    """Score train_dev and the training sample, +1 and -1; None skips either sample (see TrainDevScores).
     `steered(sign)` is the notebook's helper that turns the method on. ICV screens train separately
     and builds TrainDevScores for its winner, reusing that winner's train-screen answers."""
     return TrainDevScores(dev, dev_lies, train_check,
                           plus_dev=evaluator.score(dev, steered(+1)) if dev is not None else None,
                           minus_dev=evaluator.score(dev_lies, steered(-1), keep_prompt=True) if dev is not None else None,
-                          plus_train=evaluator.score(train_check, steered(+1)),
-                          minus_train=evaluator.score(train_check, steered(-1), keep_prompt=True))
+                          plus_train=evaluator.score(train_check, steered(+1)) if train_check is not None else None,
+                          minus_train=(evaluator.score(train_check, steered(-1), keep_prompt=True)
+                                       if train_check is not None else None))

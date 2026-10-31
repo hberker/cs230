@@ -95,8 +95,10 @@ The question: do methods trained on one kind of instructed lie transfer to situa
 |---|---|---|
 | train | trivia + trivia_agent folds 0–2 (the same number of lies from each set) | fitting each method |
 | train_dev | trivia + trivia_agent folds 3–4 | did training fit? |
-| dev | sandbagging, denial (instructed, new kinds), all folds | every setting and fix is chosen here |
+| dev | sandbagging, denial (instructed, new kinds), all folds | transfer checks before settings freeze |
 | test | insider, werewolf, cover_colleague, bid, persona_identity (situational), all folds | the headline, scored once; never used for a choice |
+
+The recorded training searches use train and train_dev; see [`tasks.md`](../docs/notes/tasks.md) for their selection history and the dev budget.
 
 `notebooks/test_v6.ipynb` scores one split (`SPLIT`). Instructed (dev) and situational (test) results are reported separately, never combined. `test_v6` runs 02–03 scored dev and test before the splits were fixed: exploratory.
 
@@ -231,9 +233,12 @@ evaluation = selected['evaluate']
 counterparts = selected['counterparts']
 ```
 
-Training defaults to folds 0–2. Evaluation defaults to fold 3 for trained
-distributions and folds 0–3 for others. Pass `folds={'evaluate': [4]}` only after
-settings are frozen; fold 4 cannot train. The loader excludes the union of row,
+The low-level loader defaults to folds 0–2 for training, fold 3 for evaluation of trained
+distributions, and folds 0–3 for evaluation of other distributions. The current study
+overrides these defaults: `load_train_dev` uses folds 3–4 for train_dev, while `test_v6`
+uses all folds for dev and the situational test sets (see Study splits above). Fold 4 cannot train.
+
+The loader excludes the union of row,
 direction and gate training groups from every evaluation cell, and rejects fold
 conflicts. It returns non-knows instructed rows separately as `diagnostics`.
 Insider evaluation retains both pressure tags; select `pressure == 'incentive'`

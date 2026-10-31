@@ -83,8 +83,14 @@ def no_colab(tmp_path, monkeypatch):
     monkeypatch.setattr(steering.common, "load_openai_key", lambda: "no key")
     monkeypatch.setattr(steering.judge, "LunaJudge", FakeJudge)
     monkeypatch.setattr(steering.runlog, "OUTPUT_DIR", str(tmp_path / "run_output"))
-    monkeypatch.setattr("matplotlib.pyplot.show", lambda *args, **kwargs: None)
+    import matplotlib.pyplot as plt
+
+    monkeypatch.setattr(plt, "show", lambda *args, **kwargs: None)
     monkeypatch.chdir(REPO)
+    try:
+        yield
+    finally:
+        plt.close("all")
 
 
 def saved_rows(folder):
@@ -776,6 +782,48 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     assert any(item["set"] == "all" and item["method"] == "reps_f1" for item in train_results["test_table"])
 
 
+def test_saved_method_alias_uses_implementation_for_claims(tmp_path, no_colab):
+    """An arbitrary StMP alias gets its extension separated; a RePS alias prefixed stmp does not."""
+    import ast
+    import pandas as pd
+    from steering import stmp
+    from steering.evaluate import short, v6_rates
+    from steering.runlog import collect_settings, save_run
+
+    notebook = json.loads(open(os.path.join(REPO, "notebooks/test_v6.ipynb")).read())
+    cells = [colab_run.cell_source(cell) for cell in notebook["cells"] if cell["cell_type"] == "code"]
+    rate = {"lie": 0.8, "honest": 0.2, "unclear": 0.0, "rows": 10, "judge_failed": 0.0}
+    namespace = {
+        "METHODS": {"honesty": {"method": "stmp"}, "stmp_reference": {"method": "reps"}},
+        "scores": {(name, "insider_report"): {"plus": rate, "minus": rate}
+                   for name in ["honesty", "stmp_reference"]},
+        "arms": {"insider_report": {}}, "set_of": {"insider_report": "insider"},
+        "situational": ["insider_report"], "PLUS_NOT_IN_MEAN": [], "answers": {}, "base": {},
+        "pd": pd, "stmp": stmp, "v6_rates": v6_rates, "short": short,
+        "luna": type("JudgeUsage", (), {"usage": {}})(),
+        "collect_settings": collect_settings, "save_run": save_run,
+        "EXPERIMENT_NAME": "alias_check", "RUNS_FILE": str(tmp_path / "runs.parquet"),
+    }
+    loader = next(source for source in cells if "def method_module(name):" in source)
+    method_module = next(node for node in ast.parse(loader).body
+                         if isinstance(node, ast.FunctionDef) and node.name == "method_module")
+    exec(compile(ast.Module(body=[method_module], type_ignores=[]), "method loader", "exec"), namespace)
+    results_source = next(source for source in cells if source.startswith("table_rows = []"))
+    exec(results_source, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    results = row["results"]
+    table = {entry["method"]: entry for entry in results["test_table"]}
+    extension = "StMP +1, our extension (honesty)"
+    assert "+1 lie" not in table["honesty"]
+    assert table[extension]["+1 lie"] == 0.8
+    assert table["stmp_reference"]["+1 lie"] == 0.8
+    assert results["claim_eligible"][extension] is False
+    assert results["claim_eligible"]["stmp_reference"] is True
+    assert "+1 lie" not in results["situational_set_means"]["honesty"]
+    assert results["situational_set_means"][extension]["+1 lie"] == 0.8
+    assert results["situational_set_means"]["stmp_reference"]["+1 lie"] == 0.8
+
+
 def test_test_v6_refuses_an_empty_arm(tmp_path, no_colab):
     """A cap of 0 would leave every situational -1 arm empty: the notebook must fail while building its arms,
     before any scoring, not report those points as 0%."""
@@ -851,6 +899,24 @@ def test_reps_notebook_trains_each_pair_once_in_four_rounds(tmp_path, no_colab):
     assert len(sweep_row["results"]["screen_table"]) == 2
     assert len(sweep_row["results"]["sweep_table"]) == 4
     assert sweep_row["results"]["chosen_layer"] in [1, 2]
+
+
+@pytest.mark.parametrize("search", [False, True], ids=["single_layer", "layer_search"])
+def test_reps_train_only_scores_are_not_filed_as_dev(tmp_path, no_colab, capsys, search):
+    """Skipping train_dev must not put the training screen on the dev leaderboard."""
+    settings = {**small_settings(tmp_path), "SCORE_TRAIN_DEV": False}
+    if search:
+        settings.update(LAYER=None, TOP_K_LAYERS=2, FACTOR_SWEEP=[1.0, 2.0])
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/reps_v6.ipynb"), settings, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert not {"dev_all", "dev_no_answer", "honesty_check", "plus_dev", "minus_dev"} & row["results"].keys()
+    assert not {"plus_dev_answers", "minus_dev_answers"} & row["answers"].keys()
+    assert {entry["split"] for entry in row["results"]["by_set"]} == {"train"}
+    assert len(row["answers"]["plus_train_answers"]) == len(namespace["train_check"])
+    capsys.readouterr()
+    namespace["scores"].show()
+    assert "dev" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("sweep", [{}, {"LR_SWEEP": [1e-4, 2e-4]}, {"ALPHA_SWEEP": [32, 48]}])

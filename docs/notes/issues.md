@@ -1,5 +1,7 @@
 # AGS Issues & Next-Step Recommendations
 
+**Earlier v5 diagnosis.** The runs and next steps below concern the removed v5 notebooks; use [`tasks.md`](tasks.md) for the current v6 work.
+
 ## 1. Run Summary (vs. Fixed-$\lambda$ & LoRA Baselines)
 
 All 7 AGS runs (`runs/ags/runs.parquet`) steer layers 16–31 along the signed LoRA Run 15 direction (`runs/lora/2026-10-16T00-39-50Z_direction.pt`), trained on **119 paired trivia items** for 5 epochs (43 dev items; 87 base-right dev questions):

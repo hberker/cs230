@@ -310,6 +310,8 @@ def add_run(row, row_file, notebook_path, runs_file, runs_dir, artifacts_dir):
     missing = [name for name in row.get("artifacts", []) if not os.path.isfile(os.path.join(artifacts_dir, name))]
     if missing:
         raise FileNotFoundError(f"Missing run artifacts in {artifacts_dir}: {', '.join(missing)}")
+    if notebook_path is not None and not os.path.isfile(notebook_path):
+        raise FileNotFoundError(f"Missing executed notebook: {notebook_path}")
 
     if "run_number" in runs.columns and len(runs) > 0:
         run_number = int(runs.run_number.max()) + 1

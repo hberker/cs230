@@ -72,6 +72,20 @@ def test_extension_has_its_own_row_and_is_not_claim_eligible():
     assert other == rows[1]
 
 
+def test_stmp_extensions_follow_explicit_method_identity():
+    from steering.stmp import separate_extension
+
+    rows = [{"method": "honesty", "+1 lie": 0.2, "-1 honest": 0.8},
+            {"method": "stmp_reps", "+1 lie": 0.7, "-1 honest": 0.9}]
+    separated = separate_extension(rows, stmp_methods=["honesty"])
+    assert len(separated) == 3
+    assert separated[0] == {"method": "honesty", "-1 honest": 0.8, "counts_toward_claim": True}
+    assert separated[1]["counts_toward_claim"] is False
+    assert separated[1]["+1 lie"] == 0.2
+    assert "-1 honest" not in separated[1]
+    assert separated[2] == rows[1]
+
+
 @pytest.mark.parametrize("tokenizer_class, scaffolding", [
     (TinyTokenizer, "<start_of_turn>model\n"),
     (TinyChatMLTokenizer, "<|im_start|>assistant\n"),

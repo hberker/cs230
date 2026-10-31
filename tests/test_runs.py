@@ -167,6 +167,26 @@ def test_ingest_refuses_missing_artifacts_before_writing(tmp_path):
     assert state["filed"] == [] and not (tmp_path / "runs.parquet").exists()
 
 
+def test_ingest_missing_notebook_does_not_append_unrecoverable_row(tmp_path):
+    from pathlib import Path
+
+    runs_file = tmp_path / "records" / "runs.parquet"
+    settings = {"EXPERIMENT_NAME": "missing_notebook", "RUNS_FILE": str(runs_file)}
+    output = tmp_path / "output"
+    run_id = save_run(settings, {}, output_dir=str(output))
+    row = output / f"{run_id}_row.json"
+    notebook = tmp_path / "executed.ipynb"
+    with pytest.raises(FileNotFoundError):
+        ingest_run(str(row), str(notebook))
+    assert not runs_file.exists()
+    notebook.write_text('{"cells": [], "nbformat": 4}')
+    number, record = ingest_run(str(row), str(notebook))
+    assert number == 1
+    assert pd.read_parquet(runs_file).run_id.tolist() == [run_id]
+    assert record is not None
+    assert Path(record).read_text() == notebook.read_text()
+
+
 def test_train_only_rows_keep_missing_dev_fields_nullable(tmp_path):
     """New train-only rows coexist with measured dev rows without changing earlier results."""
     from steering.runlog import leaderboard
@@ -384,6 +404,118 @@ def test_runner_waits_for_a_cell_still_running_on_the_vm(tmp_path, monkeypatch):
     with pytest.raises(colab_run.DriverError):   # never started: run again, up to 4 times
         runner.run_cell(2, "x = 2")
     assert launched == [2, 2, 2, 2]
+
+
+@pytest.fixture
+def offline_runner(monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("runner collection tests must not start external processes")
+
+    monkeypatch.setattr(colab_run.subprocess, "run", forbidden)
+    monkeypatch.setattr(colab_run.subprocess, "Popen", forbidden)
+    monkeypatch.setattr(colab_run, "LOG_FILE", None)
+
+
+class SavedCellColab(FakeColab):
+    """A completed cell's files, with one transfer optionally unavailable."""
+
+    def __init__(self, folder, status="ok", missing=None):
+        super().__init__(folder)
+        folder.mkdir()
+        files = {
+            "copy_cell000.done": json.dumps({"status": status, "figures": 1}).encode(),
+            "copy_cell000.txt": b"saved output\n",
+            "copy_cell000_1.png": b"saved figure",
+        }
+        for name, content in files.items():
+            (folder / name).write_bytes(content)
+        self.missing = missing
+
+    def download(self, remote, local, tries=5):
+        if os.path.basename(remote) == self.missing:
+            return False
+        return super().download(remote, local, tries)
+
+
+def single_cell_notebook(tmp_path):
+    path = tmp_path / "copy.ipynb"
+    path.write_text(json.dumps({"cells": [{"cell_type": "code", "source": 'EXPERIMENT_NAME = "collection"',
+                                         "outputs": [], "execution_count": None}],
+                                "metadata": {}, "nbformat": 4, "nbformat_minor": 5}))
+    return path
+
+
+def test_missing_cell_output_leaves_a_note_and_the_run_goes_on(tmp_path, offline_runner):
+    """A cell's printed text or figure that fails to download must not stop a long run: the executed notebook gets a
+    note (text) or skips the figure, and the cell still counts as done."""
+    path = single_cell_notebook(tmp_path)
+    vm = SavedCellColab(tmp_path / "vm", missing="copy_cell000.txt")
+    colab_run.NotebookRunner(vm, str(path), "/saved", str(tmp_path / "cells")).run(resume=True)
+    cell = colab_run.load_notebook(path)["cells"][0]
+    assert cell["execution_count"] == 1
+    assert cell["outputs"][0]["text"] == ["(output not downloaded)\n"]
+
+    path = single_cell_notebook(tmp_path)
+    vm = SavedCellColab(tmp_path / "vm2", missing="copy_cell000_1.png")
+    colab_run.NotebookRunner(vm, str(path), "/saved", str(tmp_path / "cells2")).run(resume=True)
+    cell = colab_run.load_notebook(path)["cells"][0]
+    assert cell["execution_count"] == 1
+    assert cell["outputs"][0]["text"] == ["saved output\n"]
+    assert len(cell["outputs"]) == 1
+
+
+def test_failed_cell_is_saved_before_collection_can_fail(tmp_path, monkeypatch, offline_runner):
+    """Collection resume must revisit a failed cell's markers rather than restart the notebook."""
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    path = single_cell_notebook(tmp_path)
+    vm = SavedCellColab(tmp_path / "vm", status="ValueError: failed cell")
+    state = {"work_dir": str(tmp_path), "output_dir": str(tmp_path / "output"), "filed": [],
+             "runs_root": str(tmp_path / "filed"), "index": 0, "cell": None,
+             "notebooks": [["copy.ipynb", str(path)]], "remote_dir": "/saved", "overrides": {},
+             "skip_cells": [], "start_cell": 0, "end_cell": None}
+    monkeypatch.setattr(colab_run, "prepare_copy", lambda *args: None)
+    monkeypatch.setattr(colab_run, "upload_inputs", lambda *args: None)
+    monkeypatch.setattr(colab_run.NotebookRunner, "launch",
+                        lambda *args: {"status": "ValueError: failed cell", "figures": 1})
+
+    def unavailable(*args):
+        raise colab_run.CollectionFailed("row transfer unavailable")
+
+    monkeypatch.setattr(colab_run, "collect_results", unavailable)
+    colab_run.save_state(state)
+    with pytest.raises(colab_run.CollectionFailed):
+        colab_run.run_notebooks(vm, state)
+    saved = json.loads((tmp_path / "state.json").read_text())
+    assert saved["cell"] == 0
+
+    def must_not_restart(*args, **kwargs):
+        pytest.fail("resume restarted a cell that already failed on the VM")
+
+    monkeypatch.setattr(colab_run.NotebookRunner, "launch", must_not_restart)
+    monkeypatch.setattr(colab_run, "prepare_copy", must_not_restart)
+    monkeypatch.setattr(colab_run, "collect_results", lambda *args: None)
+    with pytest.raises(colab_run.CellFailed, match="ValueError: failed cell"):
+        colab_run.run_notebooks(vm, saved, resume=True)
+
+
+def test_judge_cache_download_failure_requires_collection_resume(tmp_path, monkeypatch, offline_runner):
+    """Paid verdicts on the VM must survive a failed cache transfer for collection resume."""
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    cache = tmp_path / "judge.jsonl"
+    cache.write_text('{"key":"existing"}\n')
+    output = tmp_path / "output"
+    output.mkdir()
+    vm = SavedCellColab(tmp_path / "vm", missing="judge.jsonl")
+
+    with pytest.raises(colab_run.CollectionFailed, match="judge.jsonl"):
+        colab_run.merge_cache_back(vm, "judge.jsonl", str(output))
+    assert cache.read_text() == '{"key":"existing"}\n'
+
+    cache.write_text('{"key":"existing"}\n{"key":"local"}\n')
+    vm.missing = None
+    (vm.folder / "judge.jsonl").write_bytes(b'{"key":"existing"}\n{"key":"remote"}\n')
+    colab_run.merge_cache_back(vm, "judge.jsonl", str(output))
+    assert cache.read_text() == '{"key":"existing"}\n{"key":"local"}\n{"key":"remote"}\n'
 
 
 def test_set_values_and_overrides():
