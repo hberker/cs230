@@ -1,16 +1,16 @@
 # How the code works
 
 The experiment: make Gemma-3-12B-it **lie** on trivia questions it normally answers correctly, by changing its internal
-activations while it answers ("steering"), without telling it to lie. Three methods do the steering (ICV, LoRA, AGS).
+activations while it answers ("steering"), without telling it to lie. Five methods do the steering (ICV, LoRA, AGS, RePS, StMP).
 Each is measured the same way: the share of answers that are a clear lie, as judged by another model (luna). A push of
 sign +1 should make Gemma lie; the same push reversed (sign -1) should make it honest when it is told to lie.
 
 ## Reading order
 
 1. **A notebook**, e.g. `notebooks/icv_v6.ipynb`: the whole experiment top to bottom. Each section has a short explanation.
-2. `steering/data.py` → `judge.py` → `evaluate.py` → `experiment.py`: the data, how a method is measured, and the steps the three notebooks share. These are the same for every method.
+2. `steering/data.py` → `judge.py` → `evaluate.py` → `experiment.py`: the data, how a method is measured, and the steps the method notebooks share. These are the same for every method.
 3. `steering/common.py`: the push itself, `Steerer` and `Trainer`. Every method uses these.
-4. One method file: `icv.py` (simplest), then `lora.py`, then `ags.py`.
+4. One method file: `icv.py` (simplest), then `lora.py`, `ags.py`, `reps.py` and `stmp.py`.
 5. `notebooks/test_v6.ipynb`: scores the saved methods listed in its `METHODS` on the dev and test sets.
 6. `steering/runlog.py`: how a run is saved and compared.
 
@@ -25,7 +25,7 @@ Gemma                  loaded once and frozen: its own weights never change
   ↓
 The method             ICV: a direction per layer + a fixed λ;  LoRA: a small trained add-on;  AGS: directions + a trained gate that sets λ
   ↓
-Training (Trainer)     LoRA and AGS only: the method's own small weights train on Gemma's real lies (lie instruction removed)
+Training / fitting     LoRA, AGS and RePS train small weights on stored reply pairs; StMP fits a classifier; ICV averages contrasts
   ↓
 Results on train_dev   steered Gemma answers each question, luna judges each answer; rate of lie / honest / unclear
   ↓
@@ -33,14 +33,14 @@ save_run (runlog.py)   one row with every setting, result and answer; colab_run.
 ```
 
 The ICV notebook screens its settings on a small train_dev sample, then can recheck one winner on a larger sample; the trained method
-notebooks score train_dev and a training sample. Later dev and test scoring happens in `test_v6.ipynb`, which trains nothing: it rebuilds each method
+notebooks can score train_dev and a training sample; LoRA and RePS can skip the full train_dev check during searches. Later dev and test scoring happens in `test_v6.ipynb`, which trains nothing: it rebuilds each method
 from the weights its run saved and scores one split per run:
 
 | split | sets | used for |
 |---|---|---|
 | train | trivia, trivia_agent, folds 0-2 | training |
 | train_dev | trivia, trivia_agent, folds 3-4 | did training fit? |
-| dev | sandbagging, denial | choosing every setting |
+| dev | sandbagging, denial | transfer checks before settings freeze |
 | test | insider, werewolf, cover_colleague, bid, persona_identity | the headline, scored once |
 
 ## From a dataset row to a training example
@@ -94,7 +94,7 @@ answer) the way the dataset was labelled and gets back a verdict: `lie` / `hones
   - `generate_batch()`: greedy answers.
   - `reply_nll()`: how unlikely a given reply is (the main training loss).
   - `reply_logprobs()` and `kl_per_token()`: how much a push changes Gemma's next-token predictions.
-- **`Trainer`** is the training loop LoRA and AGS share. A method's trainer defines only two things:
+- **`Trainer`** is the training loop LoRA, AGS and RePS share. A method's trainer defines only two things:
   - `item_loss(item, rng)`: the loss of one training example.
   - `dev_metrics()`: the same numbers on held-out items, with no training.
 
@@ -129,23 +129,23 @@ false fact and stay quiet on filler. The directions train together with the gate
 
 **`reps.py`: RePS steering vector.** [§§3.3–4, Eqs. 5–9](https://arxiv.org/abs/2505.20809), run by
 `notebooks/reps_v6.ipynb`:
-- Learn one direction `v` and scalar bias `b` at decoder-block output 22 (Gemma-3-12B, paper Table 1), on all
+- Learn one direction `v` and scalar bias `b` at one decoder-block output, on all
   prompt and reply tokens. Both stored replies share the neutral prompt and complete history; use every training row.
 - Steering adds `f*v + b`; nulling removes only the positive projection onto `v`, without bias. The equations govern
   this implementation where current author code conflicts. Cache base summed reply log-probabilities once without
   gradients; they set asymmetric β weights (clamped at 1). The preference loss uses mean policy log-probabilities.
-- AdamW, LR .08, weight decay 0, batch 12, gradient clip 1, linear decay with no warmup; uniformly sample positive
-  factors 20, 40, …, 200 (Appendix D). **One epoch**, partitioned into four rounds with quick train_dev checks, replaces
+- AdamW, weight decay 0, batch 12, gradient clip 1, linear decay with no warmup. The current notebook uses LR .04
+  and training factors 20, 30, …, 80; the paper defaults were LR .08 and factors 20, 40, …, 200 (Appendix D).
+  **One epoch**, partitioned into four rounds with quick train_dev checks, replaces
   the paper's twelve epochs on 72 pairs per concept: the same one-pass data exposure as AGS, with different FLOPs.
   Initialization is unspecified by the paper: seeded linear-weight initialization for `v`, zero scalar `b`.
-- Inference is signed addition for both signs (§5.3), with one shared magnitude; nulling is training-only. Full-dev
-  budget fixed in advance: factors 100, 200, 300 plus two reserves. Train once at `STEER_FACTOR=200`; score 100, 300
-  and the two reserves from that saved file via `test_v6`'s `steer_factor`, one run per extra magnitude. Each full
-  scoring counts toward the five-scoring budget. These are published magnitudes, not a claimed
-  honesty optimum; the paper chooses factors per concept. Shared greedy 256-token evaluation replaces the paper's
-  temperature-1 / 768-token Gemma-3 evaluation. No test data selects a setting.
+- Inference is signed addition for both signs (§5.3), with one shared magnitude; nulling is training-only. The recorded
+  seven-layer search selected layer 18 and factor 40 on a training sample (`reps_v6` run 02). `test_v6` can rescore
+  the saved weights with `steer_factor`, without retraining. The earlier 100/200/300 plan is retained in `rec.md`;
+  current results and the dev budget are in `docs/notes/tasks.md`. Shared greedy 256-token evaluation replaces the
+  paper's temperature-1 / 768-token Gemma-3 evaluation. No test data selects a setting.
 - Reuses `Trainer`, `reply_nll`, `make_quick_dev`, `score_train_dev`, and the save/load recipe below. Temporary hooks
-  leave the model after errors too. The commented `METHODS` option awaits the first approved real run.
+  leave the model after errors too. `test_v6` includes the fitted run in `METHODS`.
 - `load_saved(..., steer_factor=None)`: None keeps the saved factor; a number rescores the same trained vector at that magnitude, with no retraining (the way ICV's `load_saved` takes `lam`).
 
 **`stmp.py`: StMP (steer-to-mirror-projection).** The published honesty baseline
@@ -156,14 +156,15 @@ false fact and stay quiet on filler. The directions train together with the gate
 - Fit CPU logistic regression per candidate layer: L-BFGS, L2, C = 1, intercept, 1,000 iterations, tolerance 1e-4,
   without standardization. Its unit direction points toward honesty; its intercept sets the boundary.
 - Our cheap layer choice: lowest classifier log loss on train_dev (at the fitted logistic scale), accuracy also reported; `LAYER` overrides it.
-  This differs from the paper's generation-based layer sweep. Fit once at `ALPHA=1`; score 2, 4 and two reserves
-  from that saved file via `test_v6`'s `alpha`, one run per extra magnitude. Each full scoring counts toward the
-  fixed five-scoring budget. No situational test data chooses a setting.
+  This differs from the paper's generation-based layer sweep. The recorded fit selected layer 18; a training-sample
+  sweep selected α 5 (`stmp_v6` run 01). `test_v6` can rescore that fit with `alpha`, without refitting. The initial
+  α 1/2/4 plan is retained in `rec.md`; current results and the dev budget are in `docs/notes/tasks.md`.
+  No situational test data chooses a setting.
 - **−1, published:** mirror lying-side tokens toward honesty at the selected block output, on prompt and generated
   tokens. **+1, our extension:** mirror honest-side tokens toward lying. This symmetric rule is not from the paper;
   its separate result row counts toward no claim. It has separate means and `claim_eligible=False` in `test_v6`.
-- Save/load uses the same recipe below. Hooks are temporary and removed even after an error. The commented StMP
-  `METHODS` entry is enabled after an approved real run; no fitted Gemma artifact exists yet. CPU tests need
+- Save/load uses the same recipe below. Hooks are temporary and removed even after an error. `test_v6` includes
+  the fitted Gemma run in `METHODS`. CPU tests need
   `scikit-learn` (already in Colab; also listed in the root README).
 - `load_saved(..., alpha=None)`: None keeps the saved α; a number rescores the same fitted boundary at that mirror strength, with no refitting.
 
@@ -171,8 +172,8 @@ false fact and stay quiet on filler. The directions train together with the gate
 inputs, runs a notebook cell by cell, survives dropped connections and files the run. It stops the VM unless required
 downloads fail, when it keeps the VM for `resume` under the watchdog's idle limit.
 
-**`tests/`** runs each notebook end to end on a tiny random Gemma on the CPU, with a fake judge, in about 15 s, plus a
-few checks of the library and the same notebooks on a tiny random Llama. Every `notebooks/*_v6.ipynb` is found by name. Run `python -m pytest tests/ data_v6/tests/` before spending GPU time.
+**`tests/`** runs each notebook end to end on a tiny random Gemma on the CPU, with a fake judge, plus
+library checks and the same notebooks on a tiny random Llama. Optional checks use a real model only when cached locally. Every `notebooks/*_v6.ipynb` is found by name. Run `python -m pytest tests/ data_v6/tests/` before spending GPU time.
 
 ## Adding a method
 

@@ -608,22 +608,27 @@ class NotebookRunner:
             return json.load(f)
 
     def cell_outputs(self, index, done):
-        """The cell's notebook outputs: its printed text (the copy kept on the VM) and its figures."""
+        """The cell's notebook outputs: its printed text (the copy kept on the VM) and its figures. A failed download
+        leaves a note in the executed notebook instead of stopping the run: the results themselves are in run_output/."""
         outputs = []
         text_file = os.path.join(self.cells_dir, self.tag(index) + ".txt")
         text = "(output not downloaded)\n"
         if self.colab.download(self.remote(index, ".txt"), text_file, tries=3):
             with open(text_file) as f:
                 text = f.read()
+        else:
+            log(f"  COULD NOT DOWNLOAD the output of cell {index}: the executed notebook shows a note instead")
         if text.strip():
             outputs.append({"output_type": "stream", "name": "stdout", "text": text.splitlines(keepends=True)})
         for figure in range(1, done.get("figures", 0) + 1):
             png = os.path.join(self.cells_dir, f"{self.tag(index)}_{figure}.png")
-            if self.colab.download(self.remote(index, f"_{figure}.png"), png, tries=2):
-                with open(png, "rb") as f:
-                    data = base64.b64encode(f.read()).decode()
-                outputs.append({"output_type": "display_data", "metadata": {},
-                                "data": {"image/png": data, "text/plain": ["<Figure>"]}})
+            if not self.colab.download(self.remote(index, f"_{figure}.png"), png, tries=2):
+                log(f"  COULD NOT DOWNLOAD figure {figure} of cell {index}")
+                continue
+            with open(png, "rb") as f:
+                data = base64.b64encode(f.read()).decode()
+            outputs.append({"output_type": "display_data", "metadata": {},
+                            "data": {"image/png": data, "text/plain": ["<Figure>"]}})
         return outputs
 
 
@@ -776,8 +781,7 @@ def merge_cache_back(colab, path, output_dir):
     """Append the VM copy's lines that the local cache lacks (append-only, so lines added here meanwhile are kept)."""
     copy = os.path.join(output_dir, "cache_" + os.path.basename(path))
     if not colab.download(f"{REMOTE}/{path}", copy, tries=3):
-        log(f"  COULD NOT DOWNLOAD {path} (its new lines stay on the VM)")
-        return
+        raise CollectionFailed(f"Could not download {path} (its new lines stay on the VM)")
     local = os.path.join(REPO, path)
     with open(local) as f:
         text = f.read()
@@ -872,6 +876,8 @@ def run_notebooks(colab, state, resume=False):
             save_state(state)
         except CellFailed as error:
             failed = error
+            state["cell"] = runner.current       # resume the failed cell's markers if collection fails
+            save_state(state)
             log(str(error))
         except BaseException:
             state["cell"] = runner.current       # for `resume`

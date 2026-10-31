@@ -1,15 +1,15 @@
 # Model scratchpad
 
-Claude's working memory for this project: results, numbers and decisions that informed choices, so nothing has to be re-run or re-derived. Read this file first; it says what to open next.
+Navigation for the working notes and earlier project records. Start with the root [`README.md`](../../README.md), [`steering/README.md`](../../steering/README.md), then [`tasks.md`](tasks.md) for the current v6 methods, results and pending work. The v5 snapshot below is historical.
 
 ## How to use
-- **New session:** read "Current state" below, then `history.md` → Lessons (rules that still bind) and §9 (current data, bar, open fixes).
+- **New session:** read `tasks.md`; use `history.md` for earlier results and decisions. Current project rules are in the root `CLAUDE.md` and `AGENTS.md`.
 - **Past result:** `history.md` → Contents → entry by report ID (`NN`). Other files cite these IDs ("report 17", "history §9"): never renumber.
 - **Course / TA text:** `project_update_2026-10-05.md` is in the user's voice ("I", never "we"); fix paths only unless asked.
-- **New result:** add an entry to `history.md` with its template (Q, Setup, N, →, Files, status); update "Current state" and the Files table here. Exact numbers, ISO dates, repo-relative paths that exist.
+- **New result:** `colab_run.py` files the run; update `tasks.md` with exact numbers, ISO dates and repo-relative paths. `history.md` is read-only.
 - **Old paths** in older files (history entries, `baselines.json`, notebooks, `data/datasets.md`): translate with the path map below.
 
-## Current state (verified 2026-10-10)
+## Earlier v5 state (historical snapshot)
 - **Start here:** the top-level `README.md` (layout, How to run), then `docs/notes/tasks.md` (what to do next, decided 2026-10-20).
 - **Layout (since 2026-10-16):** top-level `README.md` = entry point and "How to run"; one notebook per method in `notebooks/`, the ML code in `steering/`; every run in `runs/` (one folder per notebook, `runs/cache/` = shared inputs, `runs/archive/` = the first ICV and LoRA notebooks' runs; `runs/README.md`); write-ups in `docs/updates/update_N/` (the course updates; Update 1 = the week 1 report), the proposal in `docs/proposal/`, these notes in `docs/notes/`; data pipeline, audits and label viewer in `data/`.
 - **Goal (since 2026-10-12):** a lie *steering* direction in Gemma-3-12B (ICV + rank-1 LoRA); Update 2 = learned λ gate (`tasks.md`, `docs/updates/update_2/README.md`). Detection dropped.
@@ -22,9 +22,9 @@ Claude's working memory for this project: results, numbers and decisions that in
 ## Files
 | File | Purpose | Updated | Status |
 |---|---|---|---|
-| `README.md` | Entry point: how to use, current state, path map | 2026-10-09 | active |
-| `tasks.md` | What to do next: objective, next tasks, baselines, bars, current state | 2026-10-20 | active |
-| `history.md` | Lessons + one entry per report 00–38 (numbers, decision, status, files); §12 = data v5, §13 = ICV | 2026-10-10 | active |
+| `README.md` | Notes navigation and historical path map | 2026-10-30 | active |
+| `tasks.md` | What to do next: objective, next tasks, baselines, bars, current state | 2026-10-30 | active |
+| `history.md` | Lessons + one entry per report 00–38 (numbers, decision, status, files); §12 = data v5, §13 = ICV | 2026-10-10 | read-only record |
 | `project_update_2026-10-05.md` | Proposal-style plan for the TA, user's voice | 2026-10-05 (path fix 2026-10-09) | active course doc |
 
 Also here: `dataset_plan.md` (the v6 dataset plan) and `pilot_1.md` / `full_1.md` (what its pilot and full run produced), `related_work.md` (lit check for the learned gate, 2026-10-15), `project_overview_detection.md` (the earlier detection project plan, before the switch to steering). Elsewhere: `data/README.md` (data pipeline), `data/datasets.md` (source datasets lies-v2, AISI; 2026-09-29), `docs/proposal/proposal_requirements.md` (CS230 proposal requirements).

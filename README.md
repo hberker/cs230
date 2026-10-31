@@ -1,6 +1,6 @@
 # CS230: steering Gemma to lie
 
-This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answers correctly, with no instruction to lie, and checks whether the same push in reverse makes it honest when it is told to lie. Three methods modify intermediate activations: **ICV** (a fixed direction from Gemma's own lie − honest activation differences, at a fixed strength λ), a **rank-1 LoRA** (learns the direction and how hard each token pushes), and **AGS** (a small cross-attention gate that reads the question and sets λ per token and layer). Each answer is judged by luna (an LLM judge: lie / honest / unclear) on the v6 data (`data_v6/`).
+This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answers correctly, with no instruction to lie, and checks whether the same push in reverse makes it honest when it is told to lie. Five methods modify intermediate activations: **ICV** (a fixed direction from Gemma's own lie − honest activation differences, at a fixed strength λ), **rank-1 LoRA** (learns the direction and how hard each token pushes), **AGS** (a small cross-attention gate that reads the question and sets λ per token and layer), **RePS** (a trained direction and bias), and **StMP** (a fitted honesty boundary that mirrors activations toward honesty; its +1 lie push is our extension). Each answer is judged by luna (an LLM judge: lie / honest / unclear) on the v6 data (`data_v6/`).
 
 | Folder | What |
 |---|---|
@@ -8,9 +8,9 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | `CLAUDE.md` | Project rules for Claude Code sessions (checks, read-only records, keys, GPU) |
 | `colab_run.py` | Runs a notebook on a Colab GPU and files the run; `python colab_run.py results` lists every run |
 | [`steering/`](steering/README.md) | The ML code: one file per method, plus the shared push, training loop, judge, evaluation and run record |
-| `notebooks/` | One notebook per method: `icv_v6.ipynb`, `lora_v6.ipynb`, `ags_v6.ipynb`; `test_v6.ipynb` scores their saved runs on the dev and test sets |
+| `notebooks/` | One notebook per method: `icv_v6.ipynb`, `lora_v6.ipynb`, `ags_v6.ipynb`, `reps_v6.ipynb`, `stmp_v6.ipynb`; `test_v6.ipynb` scores their saved runs on the dev and test sets |
 | [`runs/`](runs/README.md) | Every filed run: one folder per notebook (runs table, executed run notebooks, artifacts, logs), shared inputs, archived first runs |
-| [`docs/`](docs/) | Proposal (`proposal/`), course updates (`updates/update_1/`, `update_2/`), the AGS design (`ags.md`), working notes (`notes/`) |
+| [`docs/`](docs/) | Proposal (`proposal/`), course updates (`updates/update_1/` through `update_4/`), the AGS design (`ags.md`), working notes (`notes/`) |
 | [`data_v6/`](data_v6/README.md) | The current dataset (v6): `make.py` builds it, `models/` holds the tables the notebooks read |
 | [`data/`](data/README.md) | The v5 dataset (older runs only): the lie datasets and the pipeline that built them (`pipeline/`), two audit outputs the pipelines read (`audits/`), a label viewer (`viewer/`) |
 | `coursework/` | Unrelated personal coursework (`learning/`, `deep_learning_notebooks/`) |
@@ -24,6 +24,8 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | `notebooks/icv_v6.ipynb` | ICV: sample 200 trivia training lie/honest reply pairs for four directions; screen a mixed grid of layers, push sites, decay and λ on shared train_dev samples | `runs/icv_v6/` |
 | `notebooks/lora_v6.ipynb` | rank-1 LoRA trained in both directions (`LORA_ALPHA`, `EPOCHS`, `MINUS_LOSS_WEIGHT`) | `runs/lora_v6/` |
 | `notebooks/ags_v6.ipynb` | AGS: the gate and the directions train together (`TRAIN_ROUNDS`, loss weights) | `runs/ags_v6/` |
+| `notebooks/reps_v6.ipynb` | RePS: train a direction and bias at one decoder-block output | `runs/reps_v6/` |
+| `notebooks/stmp_v6.ipynb` | StMP: fit an honesty boundary and select a layer by held-out classifier loss | `runs/stmp_v6/` |
 | `notebooks/test_v6.ipynb` | no training: rebuilds the saved runs listed in `METHODS` and scores the split `SPLIT` | `runs/test_v6/` |
 
 The splits: **train** = trivia + trivia_agent folds 0-2 (ICV currently samples 200 trivia lies for directions; trained baselines use both sets); **train_dev** = both sets' folds 3-4 (ICV screens and rechecks settings here); **dev** = sandbagging + denial (frozen settings are evaluated here); **test** = the five situational sets (scored once by `test_v6.ipynb`). `data_v6/make.py` builds the data (`data_v6/README.md`). The removed v5 notebooks (`icv.ipynb`, `lora.ipynb`, `ags.ipynb`) are in commit `03e5ba3`.
@@ -32,9 +34,10 @@ The splits: **train** = trivia + trivia_agent folds 0-2 (ICV currently samples 2
 - Install the Colab CLI (`uv tool install google-colab-cli`) and log in to it; log in to Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored).
 - Or set environment variables, used first when set: `HF_TOKEN`, `OPENAI_API_KEY`, `COLAB_TOKEN_JSON` (the contents of `~/.config/colab-cli/token.json` from a logged-in machine). The runner copies the keys to the VM outside `/content`, so they never end up in a notebook.
 
-**The loop** (repo root): change settings → `pytest` → `QUICK_TEST` run → full run → `results` → commit `runs/`. The command for each method: [`run.md`](run.md).
+**The loop** (repo root): change settings → CPU checks → `QUICK_TEST` run → full run → `results` → commit `runs/`. The command for each method: [`run.md`](run.md).
 ```bash
 python -m pytest tests/ data_v6/tests/             # every notebook end to end on a tiny CPU model, and the dataset code
+python -m pyflakes colab_run.py steering tests data_v6
 python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set QUICK_TEST=3   # smoke test (filed under .colab_work/quick_tests)
 python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set EXPERIMENT_NAME=ags_v6_lr_gate_5e-4 --set LR_GATE=5e-4   # full run
 python colab_run.py resume --session cs230-ags     # only if the runner itself died, or after Ctrl-C with --keep-vm
@@ -54,4 +57,4 @@ python colab_run.py results                        # every filed run in one tabl
 
 ## Results and write-ups
 - **Results:** `python colab_run.py results` prints every filed run in one table, best dev lie rate first. [`runs/README.md`](runs/README.md) says which folder holds which runs.
-- **Write-ups:** [`docs/updates/`](docs/updates/): [Update 1](docs/updates/update_1/README.md) (report: LoRA vs ICV, fixed λ), [Update 2](docs/updates/update_2/README.md) (learned λ). The AGS gate: [`docs/ags.md`](docs/ags.md). The proposal: [`docs/proposal/`](docs/proposal/).
+- **Write-ups:** [`docs/updates/`](docs/updates/): [Update 1](docs/updates/update_1/README.md) (report: LoRA vs ICV, fixed λ), [Update 2](docs/updates/update_2/README.md) (learned λ), [Update 3](docs/updates/update_3/README.md) (early v6 results), [Update 4](docs/updates/update_4/README.md) (data, splits and baseline design before the full runs). The AGS gate: [`docs/ags.md`](docs/ags.md). The proposal: [`docs/proposal/`](docs/proposal/).

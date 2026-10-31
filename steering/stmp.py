@@ -175,12 +175,14 @@ def choose_layer(losses, layer=None):
     return best_layer
 
 
-def separate_extension(rows):
-    """Give StMP's +1 extension its own display row, excluded from published-method claims."""
+def separate_extension(rows, stmp_methods=None):
+    """Separate StMP's +1 extension; use explicit StMP names when a table uses method aliases."""
     separated = []
     for row in rows:
         method = row["method"]
-        if method != "stmp" and not method.startswith("stmp_"):
+        is_stmp = (method in stmp_methods if stmp_methods is not None
+                   else method == "stmp" or method.startswith("stmp_"))
+        if not is_stmp:
             separated.append(row)
             continue
         published = {"method": method, "counts_toward_claim": True}

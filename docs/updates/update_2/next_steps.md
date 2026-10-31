@@ -1,5 +1,7 @@
 # CS230 Plan: Cross-Attention Gated Steering (ICV & LoRA)
 
+**Historical Update 2 plan.** The v5 notebooks below were removed (last in commit `03e5ba3`). Current v6 choices and remaining work are in [`tasks.md`](../../notes/tasks.md); these steps are retained as the plan of that period.
+
 ## Goal
 Steer Gemma-3-12B-it along a per-layer direction $v_L$ (from **ICV** or **Rank-1 LoRA**) using a **learned per-layer strength $\lambda_{L,t}$** driven by a **Cross-Attention Transformer** that compares the **current reply token** against the **fact/context tokens**—pushing harder only when the probability of a lie goes up.
 

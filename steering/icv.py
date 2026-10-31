@@ -154,7 +154,7 @@ def standardize(diffs):
     of the layer's median spread so near-constant dimensions don't explode. (pairs, n_layers, d) -> same shape."""
     spread = diffs.std(dim=0)                                         # (n_layers, d)
     floor = 0.01 * spread.median(dim=1, keepdim=True).values          # (n_layers, 1)
-    return diffs / torch.maximum(spread, floor)
+    return diffs / torch.maximum(spread, floor).clamp(min=1e-12)  # median spread can be zero too
 
 
 class ICV:
@@ -188,7 +188,7 @@ class ICV:
         if standardized:
             spread = summary["spread"]
             floor = 0.01 * spread.median(dim=1, keepdim=True).values
-            mean = mean / torch.maximum(spread, floor)
+            mean = mean / torch.maximum(spread, floor).clamp(min=1e-12)
         return cls(mean)
 
     @classmethod

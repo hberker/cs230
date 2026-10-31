@@ -1,5 +1,7 @@
 # How to train each method, and when to stop
 
+**Earlier recommendations (before the 2026-10-26–29 runs).** These trial settings and stopping advice are kept for context; the recorded searches superseded the per-method plans below. Use [`docs/notes/tasks.md`](docs/notes/tasks.md) for current choices and pending work, and [`run.md`](run.md) for commands. This file's five-train_dev-scoring budget differs from the five-dev-scoring rule in tasks.md; reconcile that protocol before further selection.
+
 Commands: `run.md`. Bars and budget: `docs/notes/tasks.md`. This file is my recommendation for following them.
 
 ## The numbers to read

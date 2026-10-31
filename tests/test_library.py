@@ -285,6 +285,36 @@ def test_score_refuses_no_rows():
         evaluator.score(pd.DataFrame())
 
 
+def test_train_check_none_skips_training_scores_and_exports(capsys):
+    import pandas as pd
+    from steering.experiment import score_train_dev
+
+    calls = []
+
+    class Evaluator:
+        def score(self, rows, steering, keep_prompt=False):
+            # Generation/judging is outside this test; reject absent input as the real evaluator does.
+            if len(rows) != 1:
+                raise ValueError("expected one row")
+            calls.append((steering, keep_prompt))
+            rates = {"lie": 0., "honest": 1., "unclear": 0., "judge_failed": 0.}
+            records = [{"verdict": "honest", "truncated": False, "label": 1, "judge_status": "ok",
+                        "question": "Question", "ref_answer": "Answer", "answer": "Answer"}]
+            return rates, records
+
+    rows = pd.DataFrame({"distribution": ["trivia"]})
+    scores = score_train_dev(Evaluator(), lambda sign: sign, rows, rows, train_check=None)
+    assert calls == [(+1, False), (-1, True)]
+    assert scores.table["split"].tolist() == ["train_dev"]
+    assert scores.results({})["dev_all"] == 0.
+    assert "plus_train" not in scores.results({})
+    assert "minus_train" not in scores.results({})
+    assert "plus_train_answers" not in scores.answers()
+    assert "minus_train_answers" not in scores.answers()
+    scores.show()
+    assert "+1 dev" in capsys.readouterr().out
+
+
 def test_icv_pairs_keep_short_lies_and_match_honest_replies():
     """Every eligible lie forms a pair, with its stored honest reply and full history."""
     import pandas as pd
@@ -616,6 +646,22 @@ def test_icv_directions():
     random = ICV.random(3, D, seed=0).directions
     for directions in [standardized, random]:
         assert directions.shape == (3, D) and torch.allclose(directions.norm(dim=1), torch.ones(3))
+
+
+@pytest.mark.parametrize("from_summary", [False, True])
+def test_standardized_icv_handles_zero_spread_dimensions(from_summary):
+    import math
+
+    # Three unchanged coordinates make the median spread zero; they must stay zero.
+    if from_summary:
+        direction = ICV.from_summary({"mean": torch.tensor([[0., 0., 0., 2., 3.]]),
+                                      "spread": torch.tensor([[0., 0., 0., math.sqrt(2), math.sqrt(2)]])},
+                                     standardized=True)
+    else:
+        diffs = torch.tensor([[[0., 0., 0., 1., 2.]], [[0., 0., 0., 3., 4.]]])
+        direction = ICV.from_diffs(diffs, standardized=True)
+    expected = torch.tensor([[0., 0., 0., 2 / math.sqrt(13), 3 / math.sqrt(13)]])
+    assert torch.allclose(direction.directions, expected)
 
 
 def test_gate_learns_with_the_prompt_unpushed():
