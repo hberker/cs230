@@ -107,11 +107,12 @@ answer) the way the dataset was labelled and gets back a verdict: `lie` / `hones
 - **Saved runs:** `weights_to_save()` keeps directions, settings, screen rows, rates, answers and winner for reuse; `load_saved()` reconstructs the winner for later evaluation (see "Adding a method").
 
 **`lora.py`: rank-1 LoRA.** Instead of a fixed direction, it learns one:
-- **The add-on:** a tiny trainable update on each layer's MLP output, `B (A · x)`. `A` decides how hard to push at each token; `B` is the direction it pushes in. It's added with the PEFT library, and only `A` and `B` train.
+- **The add-on:** a tiny trainable update, `B (A · x)`. `A` decides how hard to push at each token; `B` is the direction it pushes in. Only `A` and `B` train, on every prompt and reply token.
+- **Where it acts (`LORA_AT`):** `"down_proj"` (default) keeps the earlier PEFT LoRA on the MLP's down projection, before Gemma's post-feedforward normalization. `"residual"` hooks the completed decoder block output, after attention, MLP and their residual adds, where AGS's residual mode, RePS and StMP act. It adds `sign * alpha * B (A · h)` to that output: A is `(1, d)`, B is `(d, 1)`. A starts kaiming-uniform and B at zero, as in PEFT; A/B stay float32 and the update is cast back to the output's dtype.
 - **Training:** optional warmup, cosine LR decay over all training steps, weight decay and A/B gradient clipping; defaults keep the earlier constant LR, weight decay 0.01 and no clipping.
 - **Loss:** the NLL of real lies with the lie instruction removed. With no instruction to lie, the add-on itself must make Gemma lie. It can also train -1: the add-on negated must make Gemma give its honest answer under the lie prompt.
 - **Export:** `signed_directions()` saves each layer's `B`, at unit length and pointing the way the LoRA actually pushes.
-- **Saved runs:** `weights_to_save()` and `load_saved()` (see "Adding a method"). `load_saved` adds the LoRA to Gemma itself (`CHANGES_MODEL = True`).
+- **Saved runs:** `weights_to_save()` and `load_saved()` (see "Adding a method"). `LORA_AT` is saved with the weights; older files without it keep `"down_proj"`. `load_saved` adds the LoRA to Gemma itself (`CHANGES_MODEL = True`); `unload_saved` removes the PEFT layers or residual adapters and hooks. Notebook cleanup does the same.
 
 **`ags.py`: AGS (attention-gated steering).** ICV's push along a direction per layer, but λ comes from a small
 attention network (`AGSGate`) that compares the current token with the question's tokens. It can push hard at the

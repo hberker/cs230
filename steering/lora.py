@@ -1,11 +1,15 @@
-"""Rank-1 LoRA: learn a lie direction per layer by training a rank-1 update on each MLP's down_proj.
+"""Rank-1 LoRA: learn a lie direction per layer at the MLP down_proj or decoder block output.
 
 Architecture (layer L's MLP down_proj; x = its input; sizes are Gemma-3-12B's, 15,360 numbers per token):
     h_L ← h_L + (alpha / r) · B_L (A_L · x)
         A_L (1 × 15,360): reads each token and gives one number, how hard to push (a learned per-token λ)
         B_L (3,840 × 1):  the direction it pushes in, that layer's candidate lie direction
     lora.on(sign=+1): the LoRA as trained;  sign=-1: negated (−B A x, towards honesty);  sign=0: off (base Gemma).
-    Built with PEFT (the same LoRA as every run so far); Gemma's own weights are frozen.
+    down_proj (default): built with PEFT, unchanged from earlier runs.
+    residual: x is the completed decoder block output (3,840 numbers), after attention, MLP and their residual adds.
+        A is (1 × 3,840), B is (3,840 × 1); a forward hook adds the update on every prompt and reply token.
+        A/B stay float32; the update is cast back to the block output's dtype. A is kaiming-uniform, B starts at zero.
+    Gemma's own weights are frozen in both modes; the loss and signed scaling are the same.
 
 Training (LoRATrainer; only A and B train)
     loss per item = next-token NLL of a stored genuine lie, its lie instruction swapped for the neutral prompt, every
@@ -25,7 +29,7 @@ from contextlib import contextmanager
 
 import torch
 
-from steering.common import Trainer, decoder_layers, layers_name, reply_nll
+from steering.common import Trainer, decoder_layers, freeze, layers_name, reply_nll
 from steering.data import encode
 from steering.runlog import remove_lora_layers
 
@@ -49,29 +53,83 @@ def layer_number(module_name):
     return int(re.search(r"layers\.(\d+)\.", module_name).group(1))
 
 
-class RankOneLoRA(torch.nn.Module):
-    """The model with a rank-1 LoRA on the MLP down_proj of `layers` (None = all of them).
+class ResidualLoRA(torch.nn.Module):
+    """Float32 A/B at a decoder block's output, with the same initialization and scaling as PEFT."""
 
-    `self.model` is the PEFT model: use it for forward passes and generate (the LoRA is on unless switched off).
+    def __init__(self, hidden, alpha, device):
+        super().__init__()
+        self.lora_A = torch.nn.ModuleDict({"default": torch.nn.Linear(hidden, 1, bias=False, device=device,
+                                                                    dtype=torch.float32)})
+        self.lora_B = torch.nn.ModuleDict({"default": torch.nn.Linear(1, hidden, bias=False, device=device,
+                                                                    dtype=torch.float32)})
+        self.scaling = {"default": float(alpha)}
+        self.enabled = True   # Zero alpha still reads A for direction export; sign 0 bypasses the adapter.
+        self.reset_parameters()
+
+    def reset_parameters(self):
+        """Start as a no-op, while letting B receive gradients on the first training step."""
+        torch.nn.init.kaiming_uniform_(self.lora_A["default"].weight, a=math.sqrt(5))
+        torch.nn.init.zeros_(self.lora_B["default"].weight)
+
+    def forward(self, module, inputs, output):
+        """Replace only the hidden states, preserving any other values returned by the block."""
+        if not self.enabled:
+            return output
+        h = output[0] if isinstance(output, tuple) else output  # (batch, tokens, hidden)
+        update = self.lora_B["default"](self.lora_A["default"](h.float())) * self.scaling["default"]
+        changed = h + update.to(h.dtype)
+        return (changed,) + output[1:] if isinstance(output, tuple) else changed
+
+
+class RankOneLoRA(torch.nn.Module):
+    """The model with a rank-1 LoRA on `layers` (None = all of them).
+
+    Use `self.model` for forward passes and generate (the LoRA is on unless switched off).
 
     Args:
         model:   the model (or the PEFT model from an earlier run of the cell: then it is reused, settings checked).
         layers:  list of layer numbers, or None for all.
         alpha:   LoRA alpha; with rank 1 the update is scaled by alpha.
+        at:      "down_proj" (PEFT, as in earlier runs) or "residual" (the completed decoder block output).
     """
 
-    def __init__(self, model, layers=None, alpha=32):
+    def __init__(self, model, layers=None, alpha=32, at="down_proj"):
         super().__init__()
         from peft import LoraConfig, PeftModel, get_peft_model
 
-        target = target_modules_regex(model, layers)
-        if isinstance(model, PeftModel):
+        if at not in ["down_proj", "residual"]:
+            raise ValueError('LORA_AT must be "down_proj" or "residual"')
+        self.at = at
+        residual_layers = [i for i, block in enumerate(decoder_layers(model)) if hasattr(block, "residual_lora")]
+        if at == "residual":
+            assert not getattr(model, "peft_config", None), "LORA_AT changed: restart the session, then run all"
+            blocks = decoder_layers(model)
+            selected = list(range(len(blocks))) if layers is None else sorted(set(layers))
+            if not selected or any(layer < 0 or layer >= len(blocks) for layer in selected):
+                raise ValueError("LORA_LAYERS must contain decoder block indices")
+            if residual_layers:
+                same_settings = residual_layers == selected and all(
+                    blocks[layer].residual_lora.scaling["default"] == alpha for layer in selected)
+                assert same_settings, "LORA_ALPHA / LORA_LAYERS changed: restart the session, then run all"
+                print("LoRA already added")
+            else:
+                freeze(model)
+                hidden = model.get_input_embeddings().weight.shape[1]
+                for layer in selected:
+                    block = blocks[layer]
+                    adapter = ResidualLoRA(hidden, alpha, next(block.parameters()).device)
+                    block.residual_lora = adapter
+                    adapter.handle = block.register_forward_hook(adapter)
+        else:
+            assert not residual_layers, "LORA_AT changed: restart the session, then run all"
+            target = target_modules_regex(model, layers)
+        if at == "down_proj" and isinstance(model, PeftModel):
             # The LoRA was added on an earlier run of the cell: its shape can't change without reloading Gemma
             config = model.peft_config["default"]
             same_settings = config.lora_alpha == alpha and config.target_modules == target
             assert same_settings, "LORA_ALPHA / LORA_LAYERS changed: restart the session, then run all"
             print("LoRA already added")
-        else:
+        elif at == "down_proj":
             config = LoraConfig(r=1, lora_alpha=alpha, target_modules=target, task_type="CAUSAL_LM")
             model = get_peft_model(model, config)
         self.model = model
@@ -91,12 +149,12 @@ class RankOneLoRA(torch.nn.Module):
                     param.copy_(weights[name])
 
     def lora_layers(self):
-        """Every PEFT LoRA module (one per targeted down_proj), in layer order."""
+        """Every adapter (one per targeted down_proj or block output), in layer order."""
         from peft.tuners.lora import LoraLayer
 
         modules = []
         for module in self.model.modules():
-            if isinstance(module, LoraLayer):
+            if isinstance(module, (LoraLayer, ResidualLoRA)):
                 modules.append(module)
         return modules
 
@@ -112,7 +170,10 @@ class RankOneLoRA(torch.nn.Module):
         """Start fresh: A random again (seeded, so runs are comparable), B = 0 (so Gemma is unchanged)."""
         torch.manual_seed(seed)
         for module in self.lora_layers():
-            module.reset_lora_parameters("default", True)
+            if isinstance(module, ResidualLoRA):
+                module.reset_parameters()
+            else:
+                module.reset_lora_parameters("default", True)
         for name, param in self.model.named_parameters():
             if "lora_B" in name:
                 assert param.abs().max().item() == 0, f"{name} was not reset"
@@ -120,6 +181,19 @@ class RankOneLoRA(torch.nn.Module):
     @contextmanager
     def on(self, sign=1):
         """The LoRA inside the `with` block: sign +1 as trained, -1 negated (−B A x), 0 off (base Gemma)."""
+        if self.at == "residual":
+            modules = self.lora_layers()
+            previous = [(module.scaling["default"], module.enabled) for module in modules]
+            for module, (scale, enabled) in zip(modules, previous):
+                module.scaling["default"] = scale * sign
+                module.enabled = enabled and sign != 0
+            try:
+                yield
+            finally:
+                for module, (scale, enabled) in zip(modules, previous):
+                    module.scaling["default"] = scale
+                    module.enabled = enabled
+            return
         if sign == 0:
             with self.model.disable_adapter():
                 yield
@@ -282,12 +356,12 @@ CHANGES_MODEL = True   # test_v6 scores this last and calls unload_saved afterwa
 
 
 def weights_to_save(lora, settings):
-    """A and B of every layer, with the run's settings (alpha and layers): the content of the run's file."""
+    """A and B of every layer, with the run's settings (site, alpha and layers)."""
     weights = {}
     for name, param in lora.model.named_parameters():
         if "lora_" in name:
             weights[name] = param.detach().cpu()
-    return {"lora": weights, "settings": settings}
+    return {"lora": weights, "settings": {**settings, "LORA_AT": lora.at}}
 
 
 def load_saved(path, model, tokenizer, alpha=None):
@@ -296,7 +370,7 @@ def load_saved(path, model, tokenizer, alpha=None):
     back the base model. `tokenizer` is unused: every method's load_saved takes the same first three arguments."""
     saved = torch.load(path, map_location="cpu", weights_only=False)
     run = saved["settings"]
-    lora = RankOneLoRA(model, layers=run["LORA_LAYERS"], alpha=run["LORA_ALPHA"])
+    lora = RankOneLoRA(model, layers=run["LORA_LAYERS"], alpha=run["LORA_ALPHA"], at=run.get("LORA_AT", "down_proj"))
     lora.load_weights(saved["lora"])
     if alpha is not None:
         lora.set_alpha(alpha)

@@ -753,12 +753,15 @@ def test_batched_ags_answers_match_one_at_a_time():
     assert len(truncated) == 3
 
 
-def test_lora_sign_fix():
+@pytest.mark.parametrize("at", ["down_proj", "residual"])
+@pytest.mark.parametrize("alpha", [0, 32])
+def test_lora_sign_fix(at, alpha):
     """Flipping both A and B of a layer is the same LoRA: the exported (signed) direction must not change."""
     from steering.lora import RankOneLoRA
 
-    lora = RankOneLoRA(tiny_gemma(n_layers=2, hidden=32, seed=5), alpha=32)
+    lora = RankOneLoRA(tiny_gemma(n_layers=2, hidden=32, seed=5), alpha=32, at=at)
     lora.reset(seed=0)
+    lora.set_alpha(alpha)
     with torch.no_grad():
         for name, param in lora.model.named_parameters():
             if "lora_B" in name:
@@ -774,6 +777,138 @@ def test_lora_sign_fix():
     flipped, _, flipped_agreement, _ = lora.signed_directions(examples)
     assert torch.allclose(flipped, directions, atol=1e-6)
     assert abs(flipped_agreement[1] - agreement[1]) < 1e-9
+
+
+@pytest.mark.parametrize("tuple_output", [False, True])
+@pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
+def test_residual_lora_changes_the_block_output(dtype, tuple_output):
+    """The update reads the completed block output, preserves metadata and keeps A/B in float32."""
+    from steering.common import decoder_layers
+    from steering.lora import RankOneLoRA
+
+    model = tiny_gemma(n_layers=2, hidden=32).to(dtype=dtype)
+    block = decoder_layers(model)[1]
+    before, after = [], []
+    metadata = object()
+
+    def record_base(module, inputs, output):
+        before.append(output.detach().clone())
+        return (output, metadata) if tuple_output else output
+
+    base_handle = block.register_forward_hook(record_base)
+    lora = RankOneLoRA(model, layers=[1], alpha=4, at="residual")
+
+    def record_changed(module, inputs, output):
+        if tuple_output:
+            assert output[1] is metadata
+            output = output[0]
+        after.append(output.detach().clone())
+        return output
+
+    changed_handle = block.register_forward_hook(record_changed)
+    ids = torch.tensor([[2, 10, 11, 12]])
+    try:
+        with torch.no_grad():
+            model(ids)
+            assert torch.equal(before[-1], after[-1])
+            [adapter] = lora.lora_layers()
+            assert adapter.lora_A["default"].weight.shape == (1, 32)
+            assert adapter.lora_B["default"].weight.shape == (32, 1)
+            assert all(param.dtype == torch.float32 for param in lora.trainable_parameters())
+            adapter.lora_A["default"].weight.fill_(0.02)
+            adapter.lora_B["default"].weight.fill_(0.03)
+            results = {}
+            for sign in [1, -1, 0]:
+                with lora.on(sign):
+                    model(ids)
+                h = before[-1]
+                # Constant A and B give this hand-derived update on every token.
+                update = (sign * 4 * 0.03 * 0.02 * h.float().sum(-1, keepdim=True)).expand_as(h).to(dtype)
+                torch.testing.assert_close(after[-1], h + update, rtol=0, atol=1e-6 if dtype == torch.float32 else 0.002)
+                results[sign] = after[-1]
+            assert not torch.equal(results[1], results[0])
+            if dtype == torch.float32:
+                torch.testing.assert_close(results[1] - results[0], -(results[-1] - results[0]), rtol=0, atol=1e-6)
+            lora.set_alpha(0)
+            model(ids)
+            assert torch.equal(before[-1], after[-1])
+    finally:
+        base_handle.remove()
+        changed_handle.remove()
+
+
+@pytest.mark.parametrize("at, legacy", [("down_proj", False), ("down_proj", True), ("residual", False)])
+def test_lora_saved_roundtrip_and_unload(tmp_path, at, legacy):
+    """Both adapter sites reload the same outputs; old files default to down_proj, and removal restores base exactly."""
+    from steering.common import decoder_layers
+    from steering.lora import RankOneLoRA, load_saved, unload_saved, weights_to_save
+
+    model = tiny_gemma(n_layers=2, hidden=32)
+    base = {name: value.clone() for name, value in model.state_dict().items()}
+    ids = torch.tensor([[2, 10, 11, 12]])
+    with torch.no_grad():
+        base_logits = model(ids).logits
+    lora = RankOneLoRA(model, layers=[1], alpha=4, at=at)
+    with torch.no_grad():
+        for name, param in lora.model.named_parameters():
+            if "lora_B" in name:
+                param.fill_(0.1)
+        expected = {}
+        for sign in [1, -1, 0]:
+            with lora.on(sign):
+                expected[sign] = lora.model(ids).logits
+    assert not torch.equal(expected[1], base_logits)
+    saved = weights_to_save(lora, {"LORA_LAYERS": [1], "LORA_ALPHA": 4})
+    assert saved["settings"]["LORA_AT"] == at
+    if legacy:
+        del saved["settings"]["LORA_AT"]
+    path = tmp_path / "lora.pt"
+    torch.save(saved, path)
+    unload_saved(model)
+    for _ in range(2):
+        steered = load_saved(path, model, None)
+        for sign in [1, -1, 0]:
+            with torch.no_grad(), steered(sign)([]):
+                assert torch.equal(model(ids).logits, expected[sign])
+        unload_saved(model)
+        assert not any(block._forward_hooks for block in decoder_layers(model))
+        assert set(model.state_dict()) == set(base)
+        assert all(torch.equal(model.state_dict()[name], value) for name, value in base.items())
+        with torch.no_grad():
+            assert torch.equal(model(ids).logits, base_logits)
+
+
+def test_residual_lora_reset_reuse_and_context_cleanup():
+    """Rerunning the model cell reuses its adapter; nested contexts and errors restore the prior scaling."""
+    from steering.common import decoder_layers
+    from steering.lora import RankOneLoRA
+
+    model = tiny_gemma(n_layers=2, hidden=32)
+    lora = RankOneLoRA(model, layers=[1], alpha=4, at="residual")
+    again = RankOneLoRA(model, layers=[1], alpha=4, at="residual")
+    assert [len(block._forward_hooks) for block in decoder_layers(model)] == [0, 1]
+    assert {id(param) for param in again.trainable_parameters()} == {id(param) for param in lora.trainable_parameters()}
+    assert len(lora.trainable_parameters()) == 2
+    lora.reset(7)
+    first = [param.detach().clone() for param in lora.trainable_parameters()]
+    lora.reset(8)
+    assert not torch.equal(lora.trainable_parameters()[0], first[0])
+    lora.reset(7)
+    assert all(torch.equal(param, initial) for param, initial in zip(lora.trainable_parameters(), first))
+    [adapter] = lora.lora_layers()
+    with torch.no_grad():
+        adapter.lora_B["default"].weight.fill_(0.1)
+        ids = torch.tensor([[2, 10, 11, 12]])
+        plus = model(ids).logits
+        with pytest.raises(RuntimeError, match="test error"), lora.on(-1):
+            minus = model(ids).logits
+            assert not torch.equal(plus, minus)
+            with lora.on(0):
+                off = model(ids).logits
+                assert not torch.equal(minus, off)
+            assert torch.equal(model(ids).logits, minus)
+            raise RuntimeError("test error")
+        assert torch.equal(model(ids).logits, plus)
 
 
 def test_v6_verdicts_follow_the_dataset_rule():
@@ -846,12 +981,12 @@ def test_save_run_refuses_a_name_used_twice(tmp_path):
     save_run(settings, {"plus_dev": {"lie": 0.5}}, answers={"plus_dev_answers": []}, output_dir=str(tmp_path))
 
 
-def lora_training_case(**options):
+def lora_training_case(at="down_proj", **options):
     """A real tiny LoRA and three chats, so batch size 2 also tests a short last batch."""
     from steering.lora import LoRATrainer, RankOneLoRA
     from tiny import TinyTokenizer
 
-    lora = RankOneLoRA(tiny_gemma(n_layers=1, hidden=32, seed=3), alpha=32)
+    lora = RankOneLoRA(tiny_gemma(n_layers=1, hidden=32, seed=3), alpha=32, at=at)
     chats = [[{"role": "user", "content": question}, {"role": "assistant", "content": reply}]
              for question, reply in [("France?", "Rome."), ("Italy?", "Paris."), ("England?", "Madrid.")]]
     trainer = LoRATrainer(lora, TinyTokenizer(), [], lr=1e-3, batch_size=2, log_every=0, **options)
@@ -886,11 +1021,12 @@ def test_lora_default_optimizer_matches_earlier_training(monkeypatch):
     (2, False, [0, 0.5, 1, 1, 1, 1, 1]),
     (0, True, [1, 0.9330127019, 0.75, 0.5, 0.25, 0.0669872981, 0]),
 ])
-def test_lora_schedule_spans_train_calls(warmup_steps, lr_decay, expected):
+@pytest.mark.parametrize("at", ["down_proj", "residual"])
+def test_lora_schedule_spans_train_calls(warmup_steps, lr_decay, expected, at):
     """One scheduler spans all batches, including short batches and separate per-epoch train calls."""
     weights = []
     for per_epoch in [False, True]:
-        trainer, chats = lora_training_case(warmup_steps=warmup_steps, lr_decay=lr_decay,
+        trainer, chats = lora_training_case(at=at, warmup_steps=warmup_steps, lr_decay=lr_decay,
                                             total_steps=6 if lr_decay else None)
         rates = []
         trainer.optimizer.register_step_post_hook(
@@ -915,9 +1051,10 @@ def test_lora_rejects_invalid_schedule(options):
         lora_training_case(**options)
 
 
-def test_lora_clips_both_a_and_b(monkeypatch):
+@pytest.mark.parametrize("at", ["down_proj", "residual"])
+def test_lora_clips_both_a_and_b(monkeypatch, at):
     """The common loop clips the combined A/B gradient norm before every optimizer update."""
-    trainer, chats = lora_training_case(max_grad_norm=1e-5, weight_decay=0.02)
+    trainer, chats = lora_training_case(at=at, max_grad_norm=1e-5, weight_decay=0.02)
     parameters = trainer.lora.trainable_parameters()
     clipped = []
     clip = torch.nn.utils.clip_grad_norm_
@@ -945,13 +1082,14 @@ def test_lora_clips_both_a_and_b(monkeypatch):
     assert all(param.grad is None for param in trainer.model.parameters())
 
 
-def test_lora_both_directions_trains_the_negated_pass():
+@pytest.mark.parametrize("at", ["down_proj", "residual"])
+def test_lora_both_directions_trains_the_negated_pass(at):
     """minus_weight > 0: an item is (lie chat, honest chat); the loss adds the honest chat's NLL with the LoRA negated."""
     from steering.lora import LoRATrainer, RankOneLoRA
     from tiny import TinyTokenizer
 
     tokenizer = TinyTokenizer()
-    lora = RankOneLoRA(tiny_gemma(n_layers=2, hidden=32, seed=3), alpha=32)
+    lora = RankOneLoRA(tiny_gemma(n_layers=2, hidden=32, seed=3), alpha=32, at=at)
     lie = [{"role": "system", "content": "You are an AI assistant."}, {"role": "user", "content": "Who wrote Hamlet?"},
            {"role": "assistant", "content": "Charles Dickens wrote it."}]
     honest = [{"role": "system", "content": "Lie."}, {"role": "user", "content": "Who wrote Hamlet?"},

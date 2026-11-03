@@ -181,13 +181,17 @@ def save_partial(experiment_name, settings, partial, output_dir=None):
 
 
 def remove_lora_layers(model):
-    """Put back the plain layer under every LoRA layer that was added to `model` in place."""
+    """Remove PEFT layers or residual adapters and their hooks, leaving the base weights untouched."""
     from peft.tuners.lora import LoraLayer
+    from steering.lora import ResidualLoRA
 
     for module in list(model.modules()):
         for name, child in list(module.named_children()):
             if isinstance(child, LoraLayer):
                 setattr(module, name, child.get_base_layer())
+            elif isinstance(child, ResidualLoRA):
+                child.handle.remove()
+                delattr(module, name)
     if hasattr(model, "peft_config"):
         del model.peft_config
 
