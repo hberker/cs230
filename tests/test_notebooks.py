@@ -631,11 +631,11 @@ def test_methods_follow_the_recipe():
 
 
 @pytest.mark.parametrize("score_fails", [False, True])
-def test_model_changing_methods_are_removed_between_scores_and_reruns(tmp_path, monkeypatch, score_fails):
+@pytest.mark.parametrize("at", ["down_proj", "residual"])
+def test_model_changing_methods_are_removed_between_scores_and_reruns(tmp_path, monkeypatch, score_fails, at):
     """Two saved LoRAs each start from base weights; scoring errors and reruns leave the model clean too."""
     import torch
-    from steering.lora import RankOneLoRA, load_saved, weights_to_save
-    from steering.runlog import remove_lora_layers
+    from steering.lora import RankOneLoRA, load_saved, unload_saved, weights_to_save
 
     tokenizer, model = TinyTokenizer(), tiny_gemma(N_LAYERS, D_MODEL)
     base_weights = copy.deepcopy(model.state_dict())
@@ -645,6 +645,9 @@ def test_model_changing_methods_are_removed_between_scores_and_reruns(tmp_path, 
 
     def assert_base():
         assert not hasattr(model, "peft_config")
+        assert not any(layer._forward_hooks for layer in decoder_layers(model))
+        with torch.no_grad():
+            assert model(ids).logits.equal(base_logits)
         assert set(model.state_dict()) == set(base_weights)
         for name, value in base_weights.items():
             assert model.state_dict()[name].equal(value), name
@@ -655,7 +658,7 @@ def test_model_changing_methods_are_removed_between_scores_and_reruns(tmp_path, 
 
     methods = {}
     for index in range(2):
-        lora = RankOneLoRA(model, alpha=4)
+        lora = RankOneLoRA(model, alpha=4, at=at)
         with torch.no_grad():
             for name, param in lora.model.named_parameters():
                 if "lora_B" in name:
@@ -663,12 +666,12 @@ def test_model_changing_methods_are_removed_between_scores_and_reruns(tmp_path, 
         path = tmp_path / f"lora_{index}.pt"
         torch.save(weights_to_save(lora, {"LORA_LAYERS": None, "LORA_ALPHA": 4, "MODEL": "tiny/model",
                                           "TRAIN_SETS": ["trivia"], "EXPERIMENT_NAME": "tiny lora"}), path)
-        remove_lora_layers(model)
+        unload_saved(model)
         name = f"review_lora_{index}"
         module = ModuleType(f"steering.{name}")
         module.CHANGES_MODEL = True
         module.load_saved = load_from_base
-        module.unload_saved = remove_lora_layers
+        module.unload_saved = unload_saved
         monkeypatch.setitem(sys.modules, module.__name__, module)
         methods[name] = {"file": str(path)}
 
@@ -702,7 +705,8 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     from contextlib import contextmanager
     import steering.ags
 
-    settings = {**small_settings(tmp_path), "PUSH_AT": "residual", "STEER_LAYERS": [1], "DEV_ROWS": 2}
+    settings = {**small_settings(tmp_path), "PUSH_AT": "residual", "STEER_LAYERS": [1], "DEV_ROWS": 2,
+                "LORA_AT": "residual"}
     _, training_model = steering.common.load_model("tiny")
     training_weights = copy.deepcopy(training_model.state_dict())
     methods = train_every_method(settings, tmp_path)
@@ -920,7 +924,8 @@ def test_reps_train_only_scores_are_not_filed_as_dev(tmp_path, no_colab, capsys,
 
 
 @pytest.mark.parametrize("sweep", [{}, {"LR_SWEEP": [1e-4, 2e-4]}, {"ALPHA_SWEEP": [32, 48]}])
-def test_lora_notebook_optimizer_options(tmp_path, no_colab, monkeypatch, sweep):
+@pytest.mark.parametrize("at", ["down_proj", "residual"])
+def test_lora_notebook_optimizer_options(tmp_path, no_colab, monkeypatch, sweep, at):
     """Both training branches use one full-run schedule and save the optimizer settings with every artifact."""
     import torch
 
@@ -936,7 +941,7 @@ def test_lora_notebook_optimizer_options(tmp_path, no_colab, monkeypatch, sweep)
 
     monkeypatch.setattr(torch.optim.AdamW, "step", record_step)
     options = {"WARMUP_STEPS": 2, "LR_DECAY": True, "WEIGHT_DECAY": 0.02, "GRAD_CLIP": 0.001}
-    settings = {**small_settings(tmp_path), **options, **sweep}
+    settings = {**small_settings(tmp_path), **options, **sweep, "LORA_AT": at}
     namespace = {"__name__": "__main__"}
     run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, namespace)
     for index, lr in enumerate(sweep.get("LR_SWEEP", [1e-4])):
@@ -944,9 +949,11 @@ def test_lora_notebook_optimizer_options(tmp_path, no_colab, monkeypatch, sweep)
             [0, lr / 2, lr, lr * 0.8535533906, lr / 2, lr * 0.1464466094])
     assert namespace["trainer"].optimizer.param_groups[0]["lr"] == pytest.approx(0)
     [row] = saved_rows(tmp_path / "run_output")
+    assert row["settings"]["LORA_AT"] == at
     assert all(row["settings"][name] == value for name, value in options.items())
     for path in (tmp_path / "run_output").glob("*.pt"):
         saved = torch.load(path, map_location="cpu", weights_only=False)
+        assert saved["settings"]["LORA_AT"] == at
         assert all(saved["settings"][name] == value for name, value in options.items())
 
 
