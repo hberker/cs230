@@ -2,7 +2,14 @@
 
 Run from the repo root, one method at a time. Use `.venv/bin/python`, not the system `python3` (it has no pandas, so filing the run fails after training). The default platform is Colab; each run files the result in `runs/<method>_v6/` and stops the VM. Give every run a new `EXPERIMENT_NAME`. `colab ls` lists Colab VMs; a third is refused while two run.
 
-For AWS, add `--platform aws` to the same `run` command. Configure the AWS CLI and SSH first. `--gpu A100` selects `g6e.xlarge` on AWS; pass an EC2 type with `--gpu` to choose another. A new instance is terminated with its 100 GB root volume after the run. A stopped instance tagged `cs230-session=<session>` or named by `--session i-...` is started, then stopped instead; it needs the managed `cs230_aws_ed25519` key pair and a public SSH address. `resume --session <session>` reattaches to either platform. The region is `AWS_REGION`, `AWS_DEFAULT_REGION`, AWS CLI config, then `us-east-1`.
+For AWS, add `--platform aws` to the same `run` command. Configure the AWS CLI and SSH first. The runner selects the newest matching Amazon Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.14 (Ubuntu 26.04), x86_64, with a 200 GB gp3 root volume. `--gpu A100` selects `g6e.xlarge`; pass an EC2 type with `--gpu` to choose another. The region is `AWS_REGION`, `AWS_DEFAULT_REGION`, AWS CLI config, then `us-east-1`.
+
+- AWS IAM prerequisite: EC2 actions `DescribeImages`, `DescribeInstances`, `RunInstances`, `StartInstances`, `StopInstances`, `TerminateInstances`, `CreateTags`, `DescribeKeyPairs`, `ImportKeyPair`, `DescribeVpcs`, `DescribeSecurityGroups`, `CreateSecurityGroup`, `AuthorizeSecurityGroupIngress`, `ModifyInstanceAttribute`.
+- AWS quota prerequisite: **Running On-Demand G and VT instances** ≥ 4 vCPUs for `g6e.xlarge`.
+
+A fresh instance is terminated with its root volume after the run. A stopped instance tagged `cs230-session=<session>` or named by `--session i-...` is started, then stopped instead; it needs the managed `cs230_aws_ed25519` key pair and a public SSH address. `resume --session <session>` reattaches to either platform and reopens AWS SSH for your current IP.
+
+Keep the laptop awake and online while running (on macOS, use `caffeinate -i` and leave the lid open; closing it still sleeps the MacBook). An independent guard on the AWS VM powers it off after 120 minutes without runner contact while no cell runs; each cell is bounded to 8 hours. Fresh instances terminate on power-off; reused persistent instances stop. Fresh launches have a 60-minute boot shutdown cap until the guard is installed.
 
 ## Two ways to set a run's settings
 

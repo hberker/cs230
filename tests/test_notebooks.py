@@ -1,5 +1,6 @@
 """Each notebook end to end on the CPU, before it costs a Colab GPU: a tiny random Gemma-3, the real v6 tables
 (data_v6/), a fake judge and quick-test settings. Every file the run writes goes to a temporary folder."""
+import ast
 import copy
 import glob
 import importlib
@@ -155,6 +156,23 @@ def test_ags_one_layer_residual_search_scores_only_sampled_dev(tmp_path, no_cola
     assert "train_dev scored: 2 questions (+1), 2 lie rows (-1)" in capsys.readouterr().out
 
 
+def test_ags_selection_prefers_eligible_score_to_higher_raw_sum():
+    notebook = colab_run.load_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"))
+    functions = ast.parse(colab_run.cell_source(notebook["cells"][15])).body
+    helper = next((node for node in functions if isinstance(node, ast.FunctionDef) and node.name == "selection_rank"), None)
+    assert helper is not None, "AGS needs one shared epoch and layer selection rule"
+    namespace = {}
+    exec(compile(ast.Module(body=[helper], type_ignores=[]), "AGS selection helper", "exec"), namespace)
+    rank = namespace["selection_rank"]
+    eligible = rank({"lie": 0.8, "unclear": 0.1}, {"honest": 0.7, "unclear": 0.1})
+    ineligible = rank({"lie": 0.88, "unclear": 0.11}, {"honest": 0.7, "unclear": 0.0})
+    assert eligible == pytest.approx((True, 1.4, 1.5))
+    assert ineligible == pytest.approx((False, 1.525, 1.58))
+    assert eligible > ineligible
+    assert rank({"lie": 0.75, "unclear": 0.0}, {"honest": 0.7, "unclear": 0.0}) > eligible
+    assert rank({"lie": 0.8, "unclear": 0.0}, {"honest": 0.7, "unclear": 0.11})[0] is False
+
+
 def test_ags_calibrates_and_keeps_best_epoch_with_short_warmup(tmp_path, no_colab, monkeypatch, capsys):
     """A quick run can request a long warmup; scores and saved weights come from its best epoch."""
     import torch
@@ -165,8 +183,8 @@ def test_ags_calibrates_and_keeps_best_epoch_with_short_warmup(tmp_path, no_cola
     def controlled_score(*args, **kwargs):
         scores = score_train_dev(*args, **kwargs)
         scored.append(scores)
-        scores.plus_dev.update(lie=0.9 if len(scored) == 1 else 0.1, unclear=0.0)
-        scores.minus_dev.update(honest=0.7, unclear=0.0)
+        scores.plus_dev.update(lie=0.8 if len(scored) == 1 else 0.88, unclear=0.1 if len(scored) == 1 else 0.11)
+        scores.minus_dev.update(honest=0.7, unclear=0.1 if len(scored) == 1 else 0.0)
         return scores
 
     monkeypatch.setattr("steering.experiment.score_train_dev", controlled_score)
@@ -177,7 +195,9 @@ def test_ags_calibrates_and_keeps_best_epoch_with_short_warmup(tmp_path, no_cola
     [row] = saved_rows(tmp_path / "run_output")
     assert len(scored) == 2 and row["results"]["best_epoch"] == 1
     assert [point["epoch"] for point in row["results"]["epoch_table"]] == [1, 2]
-    assert row["results"]["plus_dev"]["lie"] == 0.9
+    assert row["results"]["plus_dev"]["lie"] == 0.8
+    assert [point["sum (+1 lie + -1 honest)"] for point in row["results"]["epoch_table"]] == pytest.approx([1.5, 1.58])
+    assert [point["score"] for point in row["results"]["epoch_table"]] == pytest.approx([1.4, 1.525])
     assert 0 < row["settings"]["LAMBDA_INIT"] < namespace["LAMBDA_MAX"]
     assert "calibrated LAMBDA_INIT" in capsys.readouterr().out
     steps_per_epoch = sum((len(namespace["train_items"][r::settings["TRAIN_ROUNDS"]]) + settings["BATCH_SIZE"] - 1)
@@ -191,12 +211,14 @@ def test_ags_calibrates_and_keeps_best_epoch_with_short_warmup(tmp_path, no_cola
     assert saved["ags_gate.pt"]["settings"]["LAMBDA_INIT"] == row["settings"]["LAMBDA_INIT"]
 
 
-@pytest.mark.parametrize("dev_rates, chosen_layer", [(((0.6, 0.3), (0.2, 0.0)), 1),
-                                                      (((0.2, 0.0), (0.6, 0.3)), 2),
-                                                      (((0.4, 0.5), (0.4, 0.2)), 2)],
-                         ids=["first_wins", "second_wins", "unclear_tie_break"])
-def test_ags_layer_search_saves_each_candidate_and_the_best(tmp_path, no_colab, monkeypatch, capsys, dev_rates, chosen_layer):
-    """Train and generate normally; controlled dev rates check selection by sum, then unclear."""
+@pytest.mark.parametrize("dev_rates, chosen_layer, expected_scores", [(((0.6, 0.3), (0.2, 0.0)), 2, [1.15, 0.9]),
+                                                                      (((0.2, 0.0), (0.6, 0.3)), 1, [0.9, 1.15]),
+                                                                      (((0.4, 0.5), (0.4, 0.2)), 2, [0.85, 1.0]),
+                                                                      (((0.6, 0.4), (0.5, 0.11)), 2, [1.1, 1.145])],
+                         ids=["second_eligible", "first_eligible", "unclear_tie_break", "score_fallback"])
+def test_ags_layer_search_saves_each_candidate_and_the_best(tmp_path, no_colab, monkeypatch, capsys, dev_rates,
+                                                          chosen_layer, expected_scores):
+    """Train and generate normally; eligible layers win, then score chooses the saved checkpoint."""
     import weakref
     import torch
     from steering.ags import AGS, AGSTrainer, load_saved
@@ -237,6 +259,7 @@ def test_ags_layer_search_saves_each_candidate_and_the_best(tmp_path, no_colab, 
         scores = score_train_dev(*args, **kwargs)
         lie, unclear = dev_rates[current_layer - 1]
         scores.plus_dev.update(lie=lie, unclear=unclear)
+        scores.minus_dev.update(honest=0.7, unclear=0.0)
         return scores
 
     monkeypatch.setattr(AGS, "__init__", record_start)
@@ -252,6 +275,7 @@ def test_ags_layer_search_saves_each_candidate_and_the_best(tmp_path, no_colab, 
     [row] = saved_rows(tmp_path / "run_output")
     table = row["results"]["screen_table"]
     assert [point["layer"] for point in table] == [1, 2]
+    assert [point["score"] for point in table] == pytest.approx(expected_scores)
     best = table[chosen_layer - 1]
     assert row["results"]["chosen_layer"] == chosen_layer
     assert row["settings"]["STEER_LAYERS"] == [best["layer"]]

@@ -92,6 +92,9 @@ class FakeColab:
     def list_files(self, paths):
         return []
 
+    def kernel_running(self):
+        return True
+
 
 class TransferColab(FakeColab):
     """Use the real download retries with a local transfer that can leave partial files."""
@@ -402,6 +405,7 @@ def test_runner_waits_for_a_cell_still_running_on_the_vm(tmp_path, monkeypatch):
     runner.launch = lambda index, script: launched.append(index)   # every call is lost (no done line)
     (vm / "nb_cell001.started").write_text("")
     assert runner.run_cell(1, "x = 1", resume=True) == {"status": "ok", "figures": 0} and launched == []
+    assert runner.finished_on_vm(2) is None   # the kernel is up, but this cell never started
 
     with pytest.raises(colab_run.DriverError):   # never started: run again, up to 4 times
         runner.run_cell(2, "x = 2")
@@ -647,12 +651,17 @@ def test_aws_new_vm_launches_or_reuses_stopped_instance(tmp_path, monkeypatch, r
     if reuse:
         changed = next(c for c in calls if c[:2] == ("ec2", "modify-instance-attribute"))
         assert changed[changed.index("--groups") + 1:] == ("sg-other", "sg-test")
+        behavior = ("ec2", "modify-instance-attribute", "--instance-id", "i-stopped",
+                    "--instance-initiated-shutdown-behavior", "Value=stop")
+        assert calls.index(behavior) < next(i for i, c in enumerate(calls) if c[:2] == ("ec2", "start-instances"))
     if not reuse:
         launch = next(c for c in calls if c[:2] == ("ec2", "run-instances"))
         assert launch[launch.index("--instance-type") + 1] == "g6e.xlarge"
         volume = json.loads(launch[launch.index("--block-device-mappings") + 1])[0]["Ebs"]
-        assert volume["VolumeSize"] == 100 and volume["VolumeType"] == "gp3"
+        assert volume["VolumeSize"] == 200 and volume["VolumeType"] == "gp3"
         assert volume["DeleteOnTermination"] is True
+        assert launch[launch.index("--instance-initiated-shutdown-behavior") + 1] == "terminate"
+        assert launch[launch.index("--user-data") + 1] == "#!/bin/bash\nshutdown -h +60\n"
         tags = json.loads(launch[launch.index("--tag-specifications") + 1])[0]["Tags"]
         assert {tag["Key"]: tag["Value"] for tag in tags} == {"Name": "cs230-demo", "cs230-session": "demo"}
     assert backend.stop()
@@ -710,7 +719,9 @@ def test_aws_tags_reused_instance_id_before_starting_it(tmp_path, monkeypatch):
     backend.new_vm("A100")
     assert calls[0] == ("ec2", "create-tags", "--resources", "i-a1b2", "--tags",
                         "Key=cs230-session,Value=i-a1b2")
-    assert calls[1][:2] == ("ec2", "start-instances")
+    assert calls[1] == ("ec2", "modify-instance-attribute", "--instance-id", "i-a1b2",
+                        "--instance-initiated-shutdown-behavior", "Value=stop")
+    assert calls[2][:2] == ("ec2", "start-instances")
 
 
 def test_aws_cli_passes_selected_region(tmp_path, monkeypatch):
@@ -776,7 +787,8 @@ def test_aws_uses_latest_matching_pytorch_ami(tmp_path, monkeypatch):
     monkeypatch.setattr(backend, "aws_cli", cli)
     assert backend._latest_ami() == ("ami-new", "/dev/xvda")
     assert "--owners" in calls[0] and "amazon" in calls[0]
-    assert "Ubuntu 22.04" in " ".join(calls[0])
+    assert "Name=name,Values=Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.14 (Ubuntu 26.04) *" in calls[0]
+    assert "Name=architecture,Values=x86_64" in calls[0]
 
 
 def test_aws_security_group_allows_only_current_ssh_ip(tmp_path, monkeypatch):
@@ -1124,6 +1136,7 @@ def test_aws_ssh_host_key_is_scoped_to_instance_id(tmp_path, monkeypatch):
     backend.host = "203.0.113.7"
     command = backend._ssh_command("true")
     assert "HostKeyAlias=i-1234" in command
+    assert command[-1] == "touch /content/_run/alive 2>/dev/null; true"
     copies = []
     monkeypatch.setattr(colab_run.subprocess, "run", lambda command, **kwargs: (
         copies.append(command) or subprocess.CompletedProcess(command, 0, b"", b"")))
@@ -1203,10 +1216,11 @@ def test_aws_prepare_remote_installs_missing_notebook_dependencies(tmp_path, mon
     monkeypatch.setattr(backend, "upload", lambda local, remote: None)
     backend._prepare_remote()
     install = next((command, timeout) for command, timeout in commands if "-m pip install" in command)
-    assert install[0] == ("/opt/pytorch/bin/python -m pip install -q 'transformers>=4.50.0' peft accelerate "
+    assert install[0] == ("/opt/pytorch/bin/python -m pip install -q transformers==5.19.0 peft==0.21.2 accelerate==1.15.0 "
                           "huggingface_hub pandas pyarrow matplotlib scikit-learn")
     assert install[1] >= 900
     assert checks == 2
+    assert all(timeout == 900 for command, timeout in commands if "Gemma3ForConditionalGeneration" in command)
     assert any("import peft, accelerate, huggingface_hub, pandas, pyarrow, matplotlib, sklearn" in command
                for command, _ in commands)
     assert next(i for i, (command, _) in enumerate(commands) if "-m pip install" in command) < next(
@@ -1229,7 +1243,7 @@ def test_aws_prepare_remote_reports_failed_dependency_install(tmp_path, monkeypa
     with pytest.raises(colab_run.DriverError, match="dependencies"):
         backend._prepare_remote()
     assert any("-m pip install" in command for command in commands)
-    assert not any(command.startswith("nohup ") for command in commands)
+    assert not any(command.startswith("nohup env ") for command in commands)
 
 
 def test_aws_prepare_remote_replaces_old_kernel_before_start(tmp_path, monkeypatch):
@@ -1249,7 +1263,7 @@ def test_aws_prepare_remote_replaces_old_kernel_before_start(tmp_path, monkeypat
     cleanup = next(i for i, command in enumerate(commands) if "pkill -f" in command)
     start = next(i for i, command in enumerate(commands) if command.startswith("nohup "))
     assert cleanup < start
-    assert "[c]s230_kernel.py serve" in commands[cleanup]
+    assert "[c]s230_kernel.py (serve|guard)" in commands[cleanup]
     assert "rm -f /content/_run/cs230_kernel.sock" in commands[cleanup]
 
 
@@ -1363,6 +1377,9 @@ def test_run_and_resume_restore_aws_backend_from_state(tmp_path, monkeypatch):
         def exists(self):
             return len(selected) > 1
 
+        def allow_ssh_from_here(self):
+            self.state_ssh_allowed = True
+
     monkeypatch.setattr(colab_run, "AWS", Backend)
     monkeypatch.setattr(colab_run, "drive", lambda backend, state, **kwargs: 0)
     args = SimpleNamespace(session="demo", platform="aws", gpu="A100", notebooks=[str(notebook)], set=None,
@@ -1396,7 +1413,7 @@ def test_watchdog_retries_aws_stop_after_transient_failure(tmp_path, monkeypatch
 
     def stop():
         attempts.append(True)
-        if len(attempts) < 3:
+        if len(attempts) < 5:
             if failure == "driver_error":
                 raise colab_run.DriverError("temporary AWS CLI failure")
             return False
@@ -1406,7 +1423,7 @@ def test_watchdog_retries_aws_stop_after_transient_failure(tmp_path, monkeypatch
     monkeypatch.setattr(colab_run.os, "kill", lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError()))
     monkeypatch.setattr(colab_run, "AWS", lambda session, saved: SimpleNamespace(instance_id="i-1234", stop=stop))
     colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
-    assert len(attempts) == 3
+    assert len(attempts) == 5
 
 
 def test_watchdog_finds_fresh_aws_instance_if_runner_dies_before_saving_id(tmp_path, monkeypatch):
@@ -1449,3 +1466,334 @@ def test_notebook_runner_launches_cells_through_backend(tmp_path):
     runner = colab_run.NotebookRunner(Backend(), str(notebook), "/content/_run/demo", str(tmp_path / "cells"))
     assert runner.launch(0, str(tmp_path / "cell.py")) == {"status": "ok", "figures": 0}
     assert launched == [str(tmp_path / "cell.py")]
+
+
+@pytest.mark.parametrize("alive_age,busy_age,pid_alive,expected", [
+    (121 * 60, None, False, True), (119 * 60, None, False, False),
+    (121 * 60, 60, True, False), (121 * 60, 60, False, True),
+    (121 * 60, 9 * 3600, True, True),
+])
+def test_aws_guard_decides_from_contact_and_live_cell(tmp_path, monkeypatch, alive_age, busy_age, pid_alive, expected):
+    kernel = {"__name__": "kernel_test"}
+    exec(colab_run.AWS_KERNEL, kernel)
+    now = 100000.0
+    alive = tmp_path / "alive"
+    alive.touch()
+    os.utime(alive, (now - alive_age, now - alive_age))
+    if busy_age is not None:
+        busy = tmp_path / "busy"
+        busy.write_text("12345")
+        os.utime(busy, (now - busy_age, now - busy_age))
+
+    def kill(pid, sig):
+        assert (pid, sig) == (12345, 0)
+        if not pid_alive:
+            raise ProcessLookupError()
+
+    monkeypatch.setattr(os, "kill", kill)
+    assert kernel["should_shutdown"](str(tmp_path), 120, 8, now - 10000, now) is expected
+
+
+def test_aws_guard_uses_its_start_until_first_contact(tmp_path):
+    kernel = {"__name__": "kernel_test"}
+    exec(colab_run.AWS_KERNEL, kernel)
+    assert not kernel["should_shutdown"](str(tmp_path), 120, 8, 1000, 1001)
+    assert kernel["should_shutdown"](str(tmp_path), 120, 8, 1000, 1000 + 121 * 60)
+
+
+def test_aws_guard_retries_shutdown_each_minute(tmp_path, monkeypatch):
+    kernel = {"__name__": "kernel_test"}
+    exec(colab_run.AWS_KERNEL, kernel)
+    kernel["should_shutdown"] = lambda *args: True
+    calls, sleeps = [], []
+
+    class StopGuard(Exception):
+        pass
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 3:
+            raise StopGuard()
+
+    def shutdown(command):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 1)
+
+    monkeypatch.setattr(kernel["time"], "sleep", sleep)
+    monkeypatch.setattr(kernel["subprocess"], "run", shutdown)
+    with pytest.raises(StopGuard):
+        kernel["guard"](str(tmp_path), 120, 8)
+    assert sleeps == [60, 60, 60]
+    assert calls == [["sudo", "shutdown", "-h", "now"]] * 2
+
+
+def test_aws_guard_attempts_shutdown_before_print_can_fail(tmp_path, monkeypatch):
+    kernel = {"__name__": "kernel_test"}
+    exec(colab_run.AWS_KERNEL, kernel)
+    kernel["should_shutdown"] = lambda *args: True
+    calls = []
+
+    def print_failure(*args, **kwargs):
+        raise OSError("disk full")
+
+    kernel["print"] = print_failure
+    monkeypatch.setattr(kernel["time"], "sleep", lambda seconds: None)
+    monkeypatch.setattr(kernel["subprocess"], "run", calls.append)
+    with pytest.raises(OSError, match="disk full"):
+        kernel["guard"](str(tmp_path), 120, 8)
+    assert calls == [["sudo", "shutdown", "-h", "now"]]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_aws_kernel_marks_contact_and_busy_around_requests(tmp_path, monkeypatch, fails):
+    import io
+
+    kernel = {"__name__": "kernel_test"}
+    exec(colab_run.AWS_KERNEL, kernel)
+    alive, busy = tmp_path / "alive", tmp_path / "busy"
+    alive.touch()
+    os.utime(alive, (1, 1))
+    events = []
+    code = (f"import os\nassert open({str(busy)!r}).read() == str(os.getpid())\n"
+            f"assert os.path.getmtime({str(alive)!r}) > 1\n"
+            f"os.utime({str(alive)!r}, (2, 2))\n")
+    if fails:
+        code += "raise ValueError('test failure')\n"
+
+    class Connection:
+        def makefile(self, mode):
+            return io.StringIO(json.dumps({"code": code}) + "\n")
+
+        def sendall(self, value):
+            events.append(json.loads(value))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+    class Listener:
+        count = 0
+
+        def bind(self, path):
+            open(path, "w").close()
+
+        def listen(self, backlog):
+            pass
+
+        def accept(self):
+            self.count += 1
+            if self.count > 1:
+                raise StopIteration()
+            return Connection(), None
+
+    monkeypatch.setattr(kernel["socket"], "socket", lambda *args: Listener())
+    with pytest.raises(StopIteration):
+        kernel["serve"](str(tmp_path / "kernel.sock"))
+    assert events[-1] == {"done": not fails}
+    assert not busy.exists() and alive.stat().st_mtime > 2
+
+
+@pytest.mark.parametrize("persistent,gpu", [(False, "A100"), (True, "A100"), (False, "")])
+def test_aws_prepare_remote_sets_guard_environment_and_gpu(tmp_path, monkeypatch, persistent, gpu):
+    import re
+    import shlex
+
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "gpu": gpu}, region="us-east-1")
+    backend.persistent = persistent
+    backend.instance_id = "i-test"
+    commands, uploads = [], []
+
+    def ssh(command, input_text=None, timeout=120):
+        commands.append((command, timeout))
+        output = "/opt/pytorch/bin/python\n" if command.startswith("for py ") else ""
+        return subprocess.CompletedProcess(command, 0, output, "")
+
+    monkeypatch.setattr(backend, "_ssh", ssh)
+    monkeypatch.setattr(backend, "upload", lambda *args: uploads.append((args, len(commands))))
+    backend._prepare_remote()
+    guard, guard_timeout = commands[uploads[0][1]]
+    assert "pkill -f '[c]s230_kernel.py (serve|guard)' || true" in guard
+    assert re.search(shlex.split(guard)[2], guard) is None   # pkill must not match its own remote shell
+    cleanup = "rm -f /content/_run/cs230_kernel.sock /content/_run/busy"
+    assert cleanup in guard and guard.index(cleanup) < guard.index("nohup python3")
+    assert "touch /content/_run/alive" in guard
+    assert "nohup python3 '/content/_run/cs230_kernel.py' guard /content/_run 120 8" in guard
+    assert "/content/_run/cs230_guard.log 2>&1 < /dev/null &" in guard
+    assert ("sudo timeout 600 cloud-init status --wait" in guard) is not persistent
+    assert ("sudo shutdown -c" in guard) is not persistent
+    assert guard_timeout >= 600
+    chown = next(i for i, (command, _) in enumerate(commands) if "sudo chown -R" in command)
+    check = next(i for i, (command, _) in enumerate(commands) if "Gemma3ForConditionalGeneration" in command)
+    assert commands[chown] == ("sudo chown -R ubuntu:ubuntu /opt/pytorch", 900)
+    assert chown < check and commands[check][1] == 900
+    for name, version in (("transformers", "5.19.0"), ("peft", "0.21.2"), ("accelerate", "1.15.0")):
+        assert name in commands[check][0] and version in commands[check][0]
+    cuda = [(command, timeout) for command, timeout in commands if "torch.cuda.is_available()" in command]
+    assert bool(cuda) is bool(gpu)
+    if cuda:
+        assert cuda[0][1] == 900
+
+
+@pytest.mark.parametrize("failure,message", [("pkill -f", "guard"), ("sudo chown -R", "environment"),
+                                             ("torch.cuda.is_available()", "no CUDA GPU visible")])
+def test_aws_prepare_remote_reports_setup_failures(tmp_path, monkeypatch, failure, message):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "gpu": "A100"}, region="us-east-1")
+
+    def ssh(command, input_text=None, timeout=120):
+        output = "/opt/pytorch/bin/python\n" if command.startswith("for py ") else ""
+        return subprocess.CompletedProcess(command, int(failure in command), output, "test failure")
+
+    monkeypatch.setattr(backend, "_ssh", ssh)
+    monkeypatch.setattr(backend, "upload", lambda *args: None)
+    with pytest.raises(colab_run.DriverError, match=message):
+        backend._prepare_remote()
+
+
+def test_aws_status_timeout_does_not_count_as_progress(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-test"}, region="us-east-1")
+    beats = []
+    monkeypatch.setattr(colab_run, "heartbeat", lambda: beats.append(True))
+    monkeypatch.setattr(backend, "_instance_by_id", lambda: (_ for _ in ()).throw(colab_run.DriverError("API timeout")))
+    assert backend.status() == "" and beats == []
+    monkeypatch.setattr(backend, "_instance_by_id", lambda: {"State": {"Name": "terminated"}})
+    with pytest.raises(colab_run.VMLost):
+        backend.status()
+
+
+def test_aws_list_dir_retries_through_api_timeout(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-test"}, region="us-east-1")
+    replies = iter([subprocess.CompletedProcess([], 255, "", "SSH lost"), subprocess.CompletedProcess([], 0, "[]", "")])
+    monkeypatch.setattr(backend, "_ssh", lambda *args, **kwargs: next(replies))
+    monkeypatch.setattr(backend, "_instance_by_id", lambda: (_ for _ in ()).throw(colab_run.DriverError("API timeout")))
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    assert backend.list_dir("/content/run_output") == []
+
+
+@pytest.mark.parametrize("instance_id", ["i-test", None])
+def test_aws_stop_accepts_instance_purged_after_guard_shutdown(tmp_path, monkeypatch, instance_id):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "instance_id": instance_id}, region="us-east-1")
+    backend.launch_attempted = True
+    monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: (
+        _ for _ in ()).throw(colab_run.DriverError("InvalidInstanceID.NotFound")))
+    assert backend.stop() is True
+
+
+@pytest.mark.parametrize("reply,expected", [("KERNEL_UP\n", True), ("KERNEL_DOWN\n", False), ("", True)])
+def test_aws_checks_kernel_without_assuming_ssh_failure_means_dead(tmp_path, monkeypatch, reply, expected):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    commands = []
+    monkeypatch.setattr(backend, "_ssh", lambda command: (
+        commands.append(command) or subprocess.CompletedProcess([], 0, reply, "")))
+    assert backend.kernel_running() is expected
+    assert commands == ["pgrep -f '[c]s230_kernel.py serve' >/dev/null && echo KERNEL_UP || echo KERNEL_DOWN"]
+    monkeypatch.setattr(backend, "_ssh", lambda command: (_ for _ in ()).throw(colab_run.DriverError("SSH timeout")))
+    assert backend.kernel_running() is True
+    assert colab_run.Colab("demo").kernel_running() is True
+
+
+@pytest.mark.parametrize("started,done", [(False, False), (True, False), (True, True)],
+                         ids=["never_started", "started", "done"])
+def test_runner_detects_dead_kernel_but_reads_final_done_marker(tmp_path, started, done):
+    path = single_cell_notebook(tmp_path)
+    order = []
+
+    class VM(FakeColab):
+        def kernel_running(self):
+            order.append("kernel")
+            return False
+
+        def list_dir(self, remote):
+            order.append("files")
+            return (["copy_cell000.started"] if started else []) + (["copy_cell000.done"] if done else [])
+
+    runner = colab_run.NotebookRunner(VM(tmp_path), str(path), "/content/_run/demo", str(tmp_path / "cells"))
+    runner.read_done = lambda index: {"status": "ok", "figures": 0}
+    if done:
+        assert runner.finished_on_vm(0) == {"status": "ok", "figures": 0}
+    else:
+        with pytest.raises(colab_run.CellFailed, match="Python process is not running"):
+            runner.finished_on_vm(0)
+    assert order == ["kernel", "files"]
+
+
+def test_watchdog_resolves_aws_once_and_retries_lookup_and_stop(tmp_path, monkeypatch):
+    (tmp_path / "state.json").write_text(json.dumps({"platform": "aws"}))
+    calls, sleeps = [], []
+
+    class Backend:
+        instance_id = None
+        persistent = False
+        lookups = 0
+        stops = 0
+
+        def __init__(self, *args):
+            calls.append("backend")
+
+        def session_instance(self):
+            self.lookups += 1
+            if self.lookups == 1:
+                raise colab_run.DriverError("lookup unavailable")
+            return {"InstanceId": "i-test", "State": {"Name": "running"}}
+
+        def stop(self):
+            assert self.instance_id == "i-test"
+            self.stops += 1
+            calls.append("stop")
+            return self.stops == 5
+
+    monkeypatch.setattr(colab_run, "AWS", Backend)
+    monkeypatch.setattr(colab_run.time, "sleep", sleeps.append)
+    monkeypatch.setattr(colab_run.os, "kill", lambda *args: (_ for _ in ()).throw(ProcessLookupError()))
+    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
+    assert calls == ["backend"] + ["stop"] * 5
+    assert sleeps == [60] * 6
+
+
+def test_watchdog_gives_runner_a_fresh_window_after_laptop_sleep(tmp_path, monkeypatch):
+    beat = tmp_path / "heartbeat"
+    beat.touch()
+    os.utime(beat, (0, 0))
+    clock = [0.0]
+    polls = []
+
+    def sleep(seconds):
+        assert seconds == 60
+        clock[0] += 7200 if not polls else 60
+        polls.append(clock[0])
+        if len(polls) == 2:
+            (tmp_path / "finished.123").write_text("done")
+
+    monkeypatch.setattr(colab_run.time, "time", lambda: clock[0])
+    monkeypatch.setattr(colab_run.time, "sleep", sleep)
+    monkeypatch.setattr(colab_run.os, "kill", lambda *args: None)
+    monkeypatch.setattr(colab_run.subprocess, "run", lambda *args, **kwargs: pytest.fail("stopped after laptop sleep"))
+    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
+    assert len(polls) == 2
+
+
+def test_aws_resume_reopens_ssh_for_current_network(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-test"}, region="us-east-1")
+    calls = []
+    monkeypatch.setattr(backend, "_instance_by_id", lambda: {"VpcId": "vpc-test"})
+    monkeypatch.setattr(backend, "_ensure_security_group", calls.append)
+    backend.allow_ssh_from_here()
+    assert calls == ["vpc-test"]
+    (tmp_path / "state.json").write_text(json.dumps({"platform": "aws"}))
+    monkeypatch.setattr(colab_run, "start", lambda session: str(tmp_path))
+    class ResumeAWS:
+        def __init__(self, *args):
+            pass
+
+        def exists(self):
+            calls.append("exists")
+            return True
+
+        def allow_ssh_from_here(self):
+            calls.append("allow")
+
+    monkeypatch.setattr(colab_run, "AWS", ResumeAWS)
+    monkeypatch.setattr(colab_run, "drive", lambda *args, **kwargs: calls.append("drive") or 0)
+    assert colab_run.resume(SimpleNamespace(session="demo", keep_vm=False)) == 0
+    assert calls == ["vpc-test", "exists", "allow", "drive"]
