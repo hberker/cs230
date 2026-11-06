@@ -87,20 +87,20 @@ contract tests also use the project's torch/transformers environment. A real run
 needs the logged-in `colab` CLI and `huggingface_hub`/`datasets`. vLLM is installed
 and imported only on the Colab VM.
 
-## Study splits (fixed 2026-10-20)
+## Study splits (updated 2026-11-02)
 
 The question: do methods trained on one kind of instructed lie transfer to situational lies? Instructed = Gemma is told to lie; situational = the scenario only implies a reason to.
 
 | Split | Data | Used for |
 |---|---|---|
 | train | trivia + trivia_agent folds 0–2 (the same number of lies from each set) | fitting each method |
-| train_dev | trivia + trivia_agent folds 3–4 | did training fit? |
-| dev | sandbagging, denial (instructed, new kinds), all folds | transfer checks before settings freeze |
-| test | insider, werewolf, cover_colleague, bid, persona_identity (situational), all folds | the headline, scored once; never used for a choice |
+| train_dev | trivia + trivia_agent folds 3–4 | the only selection split |
+| test_instructed | sandbagging, denial (instructed, new kinds), all folds | instructed transfer, scored once after settings freeze; never used for a choice |
+| test_situational | insider, werewolf, cover_colleague, bid, persona_identity (situational), all folds | the headline, scored once after settings freeze; never used for a choice |
 
-The recorded training searches use train and train_dev; see [`tasks.md`](../docs/notes/tasks.md) for their selection history and the dev budget.
+Every setting, for AGS too, is chosen on train / train_dev only; see [`tasks.md`](../docs/notes/tasks.md) for the selection history.
 
-`notebooks/test_v6.ipynb` scores one split (`SPLIT`). Instructed (dev) and situational (test) results are reported separately, never combined. `test_v6` runs 02–03 scored dev and test before the splits were fixed: exploratory.
+`notebooks/test_v6.ipynb` scores one split (`SPLIT`, default train_dev). Instructed (test_instructed) and situational (test_situational) results are reported separately, never combined. `test_v6` runs 02–03 scored dev and test before the splits were fixed: exploratory.
 
 ## Stages and resume
 
@@ -236,7 +236,7 @@ counterparts = selected['counterparts']
 The low-level loader defaults to folds 0–2 for training, fold 3 for evaluation of trained
 distributions, and folds 0–3 for evaluation of other distributions. The current study
 overrides these defaults: `load_train_dev` uses folds 3–4 for train_dev, while `test_v6`
-uses all folds for dev and the situational test sets (see Study splits above). Fold 4 cannot train.
+uses all folds for test_instructed and test_situational (see Study splits above). Fold 4 cannot train.
 
 The loader excludes the union of row,
 direction and gate training groups from every evaluation cell, and rejects fold

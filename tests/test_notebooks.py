@@ -45,7 +45,7 @@ def small_settings(folder):
             "LOG_EVERY": 1, "D_PROJ": 8, "N_HEADS": 2, "TRAIN_ROUNDS": 2, "QUICK_DEV": 2, "DEV_LOSS_ITEMS": 2,
             "CANDIDATE_LAYERS": [1, 2], "LAYER": 1, "TRAIN_FACTORS": [1.0, 2.0], "STEER_FACTOR": 2.0,
             "SWEEP": [icv_group()], "RECHECK_ROWS": None, "MAX_LIE_LENGTH_RATIO": None,
-            "SKIP_PERSONA_LIES": False,
+            "SKIP_PERSONA_LIES": False, "DEV_ROWS": None,
             "JUDGE_CACHE_FILE": str(folder / "judge.jsonl"), "RUNS_FILE": str(folder / "runs.parquet")}
 
 
@@ -108,6 +108,7 @@ def test_notebook_runs_and_saves_its_row(notebook, tmp_path, no_colab):
     settings = small_settings(tmp_path)
     if notebook.endswith("ags_v6.ipynb"):
         settings["CANDIDATE_LAYERS"] = None
+        settings["EPOCHS"] = 1
     run_notebook(os.path.join(REPO, notebook), settings)
 
     rows = saved_rows(tmp_path / "run_output")
@@ -119,7 +120,7 @@ def test_notebook_runs_and_saves_its_row(notebook, tmp_path, no_colab):
     assert rows[0]["settings"]["RUNS_FILE"] == str(tmp_path / "runs.parquet")
     if notebook.endswith("ags_v6.ipynb"):
         assert rows[0]["settings"]["CANDIDATE_LAYERS"] is None
-        assert rows[0]["settings"]["PUSH_AT"] == "mlp" and rows[0]["settings"]["DEV_ROWS"] is None
+        assert rows[0]["settings"]["PUSH_AT"] == "residual" and rows[0]["settings"]["DEV_ROWS"] is None
         assert len(rows[0]["answers"]["plus_dev_answers"]) == len(rows[0]["answers"]["minus_dev_answers"]) == 6
 
     for name in os.listdir(tmp_path / "run_output"):   # filed the way colab_run.py files it, then in the leaderboard
@@ -152,6 +153,42 @@ def test_ags_one_layer_residual_search_scores_only_sampled_dev(tmp_path, no_cola
         assert counts.to_dict() == {"trivia": 1, "trivia_agent": 1}
         assert len(row["answers"][f"{sign}_train_answers"]) == len(namespace["train_check"])
     assert "train_dev scored: 2 questions (+1), 2 lie rows (-1)" in capsys.readouterr().out
+
+
+def test_ags_calibrates_and_keeps_best_epoch_with_short_warmup(tmp_path, no_colab, monkeypatch, capsys):
+    """A quick run can request a long warmup; scores and saved weights come from its best epoch."""
+    import torch
+    from steering.experiment import score_train_dev
+
+    scored = []
+
+    def controlled_score(*args, **kwargs):
+        scores = score_train_dev(*args, **kwargs)
+        scored.append(scores)
+        scores.plus_dev.update(lie=0.9 if len(scored) == 1 else 0.1, unclear=0.0)
+        scores.minus_dev.update(honest=0.7, unclear=0.0)
+        return scores
+
+    monkeypatch.setattr("steering.experiment.score_train_dev", controlled_score)
+    settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1],
+                "LAMBDA_INIT": None, "EPOCHS": 2, "WARMUP_STEPS": 20, "LR_DECAY": True}
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert len(scored) == 2 and row["results"]["best_epoch"] == 1
+    assert [point["epoch"] for point in row["results"]["epoch_table"]] == [1, 2]
+    assert row["results"]["plus_dev"]["lie"] == 0.9
+    assert 0 < row["settings"]["LAMBDA_INIT"] < namespace["LAMBDA_MAX"]
+    assert "calibrated LAMBDA_INIT" in capsys.readouterr().out
+    steps_per_epoch = sum((len(namespace["train_items"][r::settings["TRAIN_ROUNDS"]]) + settings["BATCH_SIZE"] - 1)
+                          // settings["BATCH_SIZE"] for r in range(settings["TRAIN_ROUNDS"]))
+    assert namespace["trainer"].scheduler.last_epoch == settings["EPOCHS"] * steps_per_epoch
+    assert namespace["trainer"].optimizer.param_groups[0]["lr"] == 0.0
+    saved = {name: torch.load(tmp_path / "run_output" / f"{row['run_id']}_{name}", map_location="cpu",
+                              weights_only=False) for name in ("ags_gate.pt", "ags_gate_ep1.pt", "ags_gate_ep2.pt")}
+    assert all(torch.equal(value, saved["ags_gate_ep1.pt"]["ags_gate"][name])
+               for name, value in saved["ags_gate.pt"]["ags_gate"].items())
+    assert saved["ags_gate.pt"]["settings"]["LAMBDA_INIT"] == row["settings"]["LAMBDA_INIT"]
 
 
 @pytest.mark.parametrize("dev_rates, chosen_layer", [(((0.6, 0.3), (0.2, 0.0)), 1),
@@ -208,7 +245,8 @@ def test_ags_layer_search_saves_each_candidate_and_the_best(tmp_path, no_colab, 
     monkeypatch.setattr(V6Evaluator, "score", record_score)
     monkeypatch.setattr(steering.runlog, "save_partial", record_partial)
     monkeypatch.setattr("steering.experiment.score_train_dev", controlled_dev_score)
-    settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": [1, 2], "PUSH_AT": "residual", "DEV_ROWS": 2}
+    settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": [1, 2], "PUSH_AT": "residual",
+                "DEV_ROWS": 2, "EPOCHS": 1}
     namespace = {"__name__": "__main__"}
     run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
@@ -608,7 +646,7 @@ def train_every_method(settings, tmp_path):
         run_notebook(os.path.join(REPO, notebook), own, namespace)
         steering.runlog.clear_notebook(namespace)   # The runner also restores base weights before the next method.
         new_files = set(os.listdir(tmp_path / "run_output")) - before
-        [weights] = [name for name in new_files if name.endswith(".pt")]
+        [weights] = [name for name in new_files if name.endswith(".pt") and "_ep" not in name]
         methods[method] = {**defaults.get(method, {}), "file": str(tmp_path / "run_output" / weights)}
         if method == "icv":   # the old test_v6 entry still points to the old run's few-pairs direction
             [row_file] = [name for name in new_files if name.endswith("_row.json")]
@@ -737,7 +775,7 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     weights_before = copy.deepcopy(fresh[1].state_dict())
     namespace = {"__name__": "__main__"}
     run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
-                 {**settings, "METHODS": methods, "SPLIT": "test", "SPLITS": {"test": {"trivia": [4], "sandbagging": [0, 4],
+                 {**settings, "METHODS": methods, "SPLIT": "test_situational", "SPLITS": {"test_situational": {"trivia": [4], "sandbagging": [0, 4],
                   "denial": [3, 4], "insider": [0], "werewolf": [0], "cover_colleague": [0], "bid": [0],
                   "persona_identity": [0]}}}, namespace)
 
@@ -765,10 +803,13 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     for name, value in weights_before.items():
         assert fresh[1].state_dict()[name].equal(value), name
 
-    # The training split: the trained sets, trivia and trivia_agent, scored by the same notebook.
+    # The default split scores only train_dev, without touching either test split.
     run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
-                 {**settings, "METHODS": methods, "SPLIT": "train_dev"}, namespace)
-    results = saved_rows(tmp_path / "run_output")[-1]["results"]
+                 {**settings, "METHODS": methods}, namespace)
+    row = saved_rows(tmp_path / "run_output")[-1]
+    assert row["settings"]["SPLIT"] == "train_dev"
+    results = row["results"]
+    assert {item["set"] for item in results["test_table"]} == {"trivia", "trivia_agent", "all"}
     for method in methods:
         for name in ["trivia", "trivia_agent"]:
             assert 0 <= results[f"{method}_{name}_plus"]["lie"] <= 1
@@ -834,7 +875,7 @@ def test_test_v6_refuses_an_empty_arm(tmp_path, no_colab):
     settings = small_settings(tmp_path)
     with pytest.raises(ValueError, match="has no rows"):
         run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
-                     {**settings, "MINUS_CAP": 0, "SPLIT": "test"}, {"__name__": "__main__"})
+                     {**settings, "MINUS_CAP": 0, "SPLIT": "test_situational"}, {"__name__": "__main__"})
 
 
 def test_saved_runs_of_the_v6_notebooks_still_load():

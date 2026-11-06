@@ -1,6 +1,6 @@
 # How to train each method, and when to stop
 
-**Earlier recommendations (before the 2026-10-26–29 runs).** These trial settings and stopping advice are kept for context; the recorded searches superseded the per-method plans below. Use [`docs/notes/tasks.md`](docs/notes/tasks.md) for current choices and pending work, and [`run.md`](run.md) for commands. This file's five-train_dev-scoring budget differs from the five-dev-scoring rule in tasks.md; reconcile that protocol before further selection.
+**Earlier recommendations (before the 2026-10-26–29 runs).** These trial settings and stopping advice are kept for context; the recorded searches superseded the per-method plans below. Use [`docs/notes/tasks.md`](docs/notes/tasks.md) for current choices and pending work, and [`run.md`](run.md) for commands. Every setting, for AGS too, is chosen on train / train_dev only; train_dev is the only selection split.
 
 Commands: `run.md`. Bars and budget: `docs/notes/tasks.md`. This file is my recommendation for following them.
 
@@ -86,9 +86,9 @@ RePS at factor 100 on train_dev (repeat with `"steer_factor": 300.0`, then the r
 ```
 
 - **No `alpha` / `steer_factor`:** the file's own value (α 1, factor 200) is used.
-- **On dev:** the same command with `--set 'SPLIT="dev"'` and a new `EXPERIMENT_NAME`.
+- **On test_instructed:** after settings freeze, the same command with `--set 'SPLIT="test_instructed"'` and a new `EXPERIMENT_NAME`; score once, with no further choices.
 - **Both methods in one run:** put both in `METHODS`, e.g. `{"stmp": {..., "alpha": 4.0}, "reps": {..., "steer_factor": 200.0}}`. One magnitude per method per run, because `METHODS` is keyed by method name.
-- Each such run is one full scoring for each method in it (the 5-scoring budget).
+- Each train_dev run is one full scoring for each method in it (the 5-scoring budget above).
 
 ### 5. LoRA ±1 (optional; drop first if GPU is tight)
 - **Run 1:** the `run.md` command (`EPOCHS=3`, `LR=1e-4`, `LORA_ALPHA=32`). Quick dev after epochs 1 and 2.
@@ -96,9 +96,9 @@ RePS at factor 100 on train_dev (repeat with `"steer_factor": 300.0`, then the r
 - **Clean but under the bars:** `EPOCHS=5` or `LR=2e-4`, one change per run. The quick test (3 items) was weak, but 3 items says nothing about a full run.
 - **Earlier LoRA** (trivia only, 3 epochs) reached 0.803 / 0.891: expect the bars in 1–2 runs.
 
-## After training: dev, then test
+## After training: freeze, then both test splits
 
-1. **Dev** (`test_v6`, `SPLIT="dev"`: sandbagging + denial) scores each method's frozen train_dev setting. Settings are chosen here and never on test. The methods with extra magnitudes (StMP α, RePS factor) may score up to 2–3 train_dev-passing candidates here, within the ≤ 5 dev scorings per method.
-2. **Dev pick rule:** highest +1 lie + −1 honest with unclear ≤ base + 0.10 (StMP: −1 honest only).
-3. **Dev "good" bar:** gain over base ≥ 0.20 on each sign. Report it whether or not a method reaches it: dev is a result, not a gate to keep tuning against.
-4. **Freeze every setting, then test once,** with 2–3 seeds on the final rows plus the random-direction controls (tasks.md).
+1. **Choose every setting on train / train_dev, then freeze.** train_dev is the only selection split, for AGS and every baseline, including StMP α and RePS factor.
+2. **Instructed transfer** (`test_v6`, `SPLIT="test_instructed"`: sandbagging + denial) scores each method once with frozen settings, reported as its own row.
+3. **Situational test** (`SPLIT="test_situational"`: the five situational sets) is scored once with frozen settings, with 2–3 seeds on the final rows plus the random-direction controls (tasks.md).
+4. **Choose nothing on either test split.** Report both results whether or not a method reaches the transfer bars.

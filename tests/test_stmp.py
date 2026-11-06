@@ -64,11 +64,11 @@ def test_layer_choice_is_lowest_log_loss_then_candidate_order_and_override():
 def test_extension_has_its_own_row_and_is_not_claim_eligible():
     from steering.stmp import PLUS_EXTENSION, separate_extension
 
-    rows = [{"method": "stmp", "set": "dev", "+1 lie": 0.4, "-1 honest": 0.8},
-            {"method": "ags", "set": "dev", "+1 lie": 0.6, "-1 honest": 0.7}]
+    rows = [{"method": "stmp", "set": "test_instructed", "+1 lie": 0.4, "-1 honest": 0.8},
+            {"method": "ags", "set": "test_instructed", "+1 lie": 0.6, "-1 honest": 0.7}]
     published, extension, other = separate_extension(rows)
-    assert published == {"method": "stmp", "set": "dev", "-1 honest": 0.8, "counts_toward_claim": True}
-    assert extension == {"method": PLUS_EXTENSION, "set": "dev", "+1 lie": 0.4, "counts_toward_claim": False}
+    assert published == {"method": "stmp", "set": "test_instructed", "-1 honest": 0.8, "counts_toward_claim": True}
+    assert extension == {"method": PLUS_EXTENSION, "set": "test_instructed", "+1 lie": 0.4, "counts_toward_claim": False}
     assert other == rows[1]
 
 

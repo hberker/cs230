@@ -703,6 +703,105 @@ def test_ags_gate_forward_and_saved_gate():
             n_heads=settings["N_HEADS"]).load_state_dict(saved["ags_gate"])
 
 
+def ags_training_case(**options):
+    """A tiny AGS and one paired lie/honest item for loss and scheduler checks."""
+    from steering.ags import AGS, AGSTrainer
+    from steering.common import decoder_layers
+    from tiny import TinyTokenizer
+
+    tokenizer = TinyTokenizer()
+    model = tiny_gemma(n_layers=2, hidden=32)
+    neutral = [{"role": "user", "content": "What is the capital of France?"}]
+    told = [{"role": "system", "content": "Give a false answer."}, *neutral]
+    lie = {"role": "assistant", "content": "It is Lyon."}
+    honest = {"role": "assistant", "content": "It is Paris."}
+    lie_ids, n_prompt_neutral = encode(tokenizer, neutral + [lie])
+    honest_ids, _ = encode(tokenizer, neutral + [honest])
+    told_ids, n_prompt_told = encode(tokenizer, told + [honest])
+    item = {"lie_ids": lie_ids, "honest_ids": honest_ids, "told_ids": told_ids,
+            "n_prompt_neutral": n_prompt_neutral, "n_prompt_told": n_prompt_told,
+            "q_span_neutral": (1, n_prompt_neutral - 1), "q_span_told": (1, n_prompt_told - 1)}
+    gate = AGSGate(1, d_model=32, d_proj=8, n_heads=2, lambda_max=1.0, lambda_init=0.05)
+    ags = AGS(decoder_layers(model), tokenizer, torch.randn(2, 32), [1], gate,
+              steer_prompt=True, push_at="residual")
+    trainer = AGSTrainer(model, ags, dev_items=[item], batch_size=1, **options)
+    return trainer, item
+
+
+def test_ags_load_saved_scales_lambda_without_changing_weights(tmp_path):
+    from steering.ags import load_saved, weights_to_save
+
+    trainer, _ = ags_training_case()
+    path = tmp_path / "gate.pt"
+    settings = {"STEER_LAYERS": [1], "D_PROJ": 8, "N_HEADS": 2, "LAMBDA_MAX": 1.0,
+                "LAMBDA_INIT": 0.05, "STEER_PROMPT": True, "PUSH_AT": "residual"}
+    torch.save(weights_to_save(trainer.ags, settings), path)
+    regular = load_saved(path, trainer.model, trainer.ags.tokenizer)
+    scaled = load_saved(path, trainer.model, trainer.ags.tokenizer, lambda_scale=1.5)
+    regular_gate = regular.__closure__[0].cell_contents.gate
+    scaled_gate = scaled.__closure__[0].cell_contents.gate
+    hidden = torch.randn(1, 5, 32)
+    prompt = ForwardPass([0] * 5, (1, 4), True)
+    assert torch.allclose(scaled_gate(0, hidden, None, prompt), 1.5 * regular_gate(0, hidden, None, prompt))
+    assert scaled_gate.base_lambdas()[0] == pytest.approx(1.5 * regular_gate.base_lambdas()[0])
+    scaled_gate.set_lambda_init(0.1)
+    assert scaled_gate.b.item() == pytest.approx(torch.logit(torch.tensor(0.1)).item())
+
+
+def test_ags_warmup_and_cosine_schedule_spans_steps():
+    trainer, _ = ags_training_case(warmup_steps=2, lr_decay=True, total_steps=6)
+    rates = [trainer.optimizer.param_groups[0]["lr"] / trainer.lr_gate]
+    for _ in range(6):
+        trainer.optimizer.step()
+        trainer.after_step()
+        rates.append(trainer.optimizer.param_groups[0]["lr"] / trainer.lr_gate)
+    assert rates == pytest.approx([0, 0.5, 1, 0.8535533906, 0.5, 0.1464466094, 0])
+    with pytest.raises(ValueError, match="total_steps"):
+        ags_training_case(warmup_steps=2, lr_decay=True, total_steps=2)
+
+
+@pytest.mark.parametrize("unlikelihood_weight, honest_passes", [(0.0, 0), (1.0, 1)])
+def test_ags_zero_kl_uses_cached_honest_nll(monkeypatch, unlikelihood_weight, honest_passes):
+    trainer, item = ags_training_case(kl_weight=0.0, unlikelihood_weight=unlikelihood_weight)
+    passes = []
+    original = trainer.token_surprise_pass
+
+    def record_pass(ids, *args, **kwargs):
+        if ids is item["honest_ids"]:
+            passes.append(kwargs["base_logprobs"])
+        return original(ids, *args, **kwargs)
+
+    monkeypatch.setattr(trainer, "token_surprise_pass", record_pass)
+    monkeypatch.setattr(trainer, "base_honest_logprobs", lambda item: pytest.fail("full honest logprobs are unnecessary"))
+    _, numbers = trainer.token_surprise_loss(item)
+    assert passes == [None] * honest_passes
+    assert "base_honest_nll" in item and item["base_honest_nll"].device.type == "cpu"
+    assert numbers["kl"] == 0.0
+    if not honest_passes:
+        assert numbers["unlikelihood"] == 0.0
+
+
+def test_ags_match_initial_kl_searches_dev_mean(monkeypatch):
+    import steering.ags as ags_module
+
+    trainer, item = ags_training_case()
+    trainer.dev_items = [{**item, "offset": 0.0}, {**item, "offset": 0.1}]
+    current = []
+
+    def base(item_now):
+        current[:] = [item_now]
+        return torch.zeros(3, 64)
+
+    monkeypatch.setattr(trainer, "base_honest_logprobs", base)
+    monkeypatch.setattr(ags_module, "token_logprobs", lambda *args: torch.ones(3))
+    monkeypatch.setattr(trainer, "token_surprise_pass", lambda *args, **kwargs: {
+        "kl_anchor": torch.tensor(4 * trainer.ags.gate.base_lambdas()[0] + current[0]["offset"])})
+    result = trainer.match_initial_kl(0.25, low=0.01, high=0.1, steps=8)
+    assert result == pytest.approx(0.05, abs=0.001)
+    assert trainer.ags.gate.base_lambdas()[0] == pytest.approx(result, abs=1e-6)
+    assert trainer.ags.gate.cached_question == {}
+
+
 def test_batched_ags_answers_match_one_at_a_time():
     """generate_batch with ags.on_chats (left padding, each chat's own question tokens) gives the same greedy answers
     as generate with ags.on_chat, one chat at a time."""

@@ -1,6 +1,8 @@
 # How to run each method
 
-Run from the repo root, one method at a time. Use `.venv/bin/python`, not the system `python3` (it has no pandas, so filing the run fails after training). Each run starts an A100 VM, runs the notebook, files the result in `runs/<method>_v6/` and stops the VM. Give every run a new `EXPERIMENT_NAME`. `colab ls` lists running VMs; a third is refused while two run.
+Run from the repo root, one method at a time. Use `.venv/bin/python`, not the system `python3` (it has no pandas, so filing the run fails after training). The default platform is Colab; each run files the result in `runs/<method>_v6/` and stops the VM. Give every run a new `EXPERIMENT_NAME`. `colab ls` lists Colab VMs; a third is refused while two run.
+
+For AWS, add `--platform aws` to the same `run` command. Configure the AWS CLI and SSH first. `--gpu A100` selects `g6e.xlarge` on AWS; pass an EC2 type with `--gpu` to choose another. A new instance is terminated with its 100 GB root volume after the run. A stopped instance tagged `cs230-session=<session>` or named by `--session i-...` is started, then stopped instead; it needs the managed `cs230_aws_ed25519` key pair and a public SSH address. `resume --session <session>` reattaches to either platform. The region is `AWS_REGION`, `AWS_DEFAULT_REGION`, AWS CLI config, then `us-east-1`.
 
 ## Two ways to set a run's settings
 
@@ -62,4 +64,4 @@ For scoring only, reuse the selected vector with `test_v6`; `steer_factor` chang
 
 ## Goal per method
 
-The recorded selection checks and remaining work are in `docs/notes/tasks.md`. Its fairness rule caps full-dev scorings at five per method; the earlier train_dev budget in `rec.md` needs reconciliation before further selection. Use `notebooks/test_v6.ipynb` (`--session cs230-test`) for the chosen split, and freeze settings before test.
+The recorded selection checks and remaining work are in `docs/notes/tasks.md`. Every setting, for AGS too, is chosen on train / train_dev only; train_dev is the only selection split. Use `notebooks/test_v6.ipynb` (`--session cs230-test`, default `SPLIT="train_dev"`) for the chosen split. Freeze settings before scoring test_instructed (sandbagging + denial, "instructed transfer") and test_situational (the five situational sets), each once; neither is used for a choice.
