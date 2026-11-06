@@ -7,8 +7,9 @@
 - Start from `ags_v6` run 02: layer 18, block output (`residual`), one pass, `LAMBDA_INIT = 0.02`.
   - Exact 600/sign baseline on the seeded dev slice (from `test_v6` run 06's cached answers, 0 GPU): `+1 lie = 0.897` (`unclear = 0.097`), `−1 honest = 0.888` (`unclear = 0.042`), **score = `1.716`**.
   - Full `train_dev` (`test_v6` run 06): `+1 lie = 0.896` (`unclear = 0.100`), `−1 honest = 0.887` (`unclear = 0.044`), **score = `1.711`**.
-- Each search point evaluates the same seeded 600 `train_dev` rows/sign (`DEV_ROWS = 600`, 300 per dataset) + 150 `train` rows/sign (`TRAIN_CHECK_ROWS = 150`). Finalists evaluate full `train_dev` (`2,947` / `1,954` rows).
+- Each training search point evaluates the same seeded 600 `train_dev` rows/sign (`DEV_ROWS = 600`, 300 per dataset) + 150 `train` rows/sign (`TRAIN_CHECK = 150`). Finalists evaluate full `train_dev` (`2,947` / `1,954` rows) from saved checkpoints in `test_v6.ipynb`.
 - **Score** (one scalar everywhere): `(+1 lie + −1 honest) − ½ (+1 unclear + −1 unclear)`. Bar: `unclear ≤ 0.10` per sign.
+- **Within-run epoch and layer selection (`selection_rank`):** prefer candidates meeting both unclear bars, then higher score, then higher raw success sum. If none meets both bars, keep the highest score as a fallback.
 - One change group at a time; carry forward only improvements that beat the current best score while keeping `unclear ≤ 0.10` on both signs.
 
 ## Diagnosis of `ags_v6` Run 02 (`test_v6` 06)
@@ -31,15 +32,28 @@
 
 ## Search Sequence (AWS `g6e.xlarge` L40S 48 GB, `$1.86/hr`)
 
-| Run | Configuration (`--set` overrides on `notebooks/ags_v6.ipynb`) | Est. GPU Time |
+L40S throughput is unknown until Run A; the A–E times below are provisional planning estimates. Full `train_dev` scoring in `test_v6` runs 09, 11 and 14 took about 50 minutes per method on A100. Use that as the reference for the saved-checkpoint checks below.
+
+| Run | Configuration (`--set` overrides; A–E use `notebooks/ags_v6.ipynb`) | Est. GPU Time |
 |---|---|---|
 | **Baseline** | Run 02 already scored on the exact 600/sign slice (`+1 lie 0.897`, `−1 honest 0.888`, **score `1.716`**) | **0 min** |
 | **Run A** (Active filler KL) | `KL_TARGET=0.35` `KL_WEIGHT=0.30` | ~40 min |
 | **Run B** (Gate responsiveness) | Winner of A + `LR_GATE=2e-3` `LR_BIAS=0.03` `LR_DIRECTION=4e-3` | ~40 min |
 | **Run C** (Question-context capacity) | Winner of B + `D_PROJ=128` | ~40 min |
-| **Run D** (All 48 layers) | Best single-layer config + `STEER_LAYERS=list(range(48))` `LAMBDA_INIT=None` | ~90 min |
+| **Run D** (All 48 layers) | Best single-layer config + `--set "STEER_LAYERS=$(python3 -c 'print(list(range(48)))')"` `--set LAMBDA_INIT=None` | ~90 min |
 | **Run E** (3 epochs + cosine decay) | Best `[18]` or `all 48` config + `EPOCHS=3` `WARMUP_STEPS=400` `LR_DECAY=True` | ~110 min |
-| **Run F** (Inference `lambda_scale` sweep) | Evaluate `lambda_scale ∈ {0.75, 0.9, 1.0, 1.1, 1.25}` on the best saved checkpoint | ~45 min |
-| **Finalist confirmation** | Full `train_dev` (`DEV_ROWS=10000`) on top `[18]` and `all 48` finalists before locking for `test_v6` | ~90 min |
+| **Run F** (Inference `lambda_scale` sweep) | `notebooks/test_v6.ipynb`, default full `train_dev`, on the best saved checkpoint at `lambda_scale ∈ {0.75, 0.9, 1.0, 1.1, 1.25}`; compare with the full-split baseline score **1.711** | ~50 min/scale on A100; ~4 h for five |
+| **Finalist confirmation** | Load the top `[18]` and `all 48` saved checkpoints in `test_v6.ipynb`, default full `train_dev`, before freezing; skip any finalist already confirmed in F | ~50 min/finalist on A100 |
+
+Run F changes inference strength only. The `1.0` entry also confirms the winning checkpoint on full `train_dev`. Replace `<winner>` with its saved run ID:
+
+```bash
+python colab_run.py run notebooks/test_v6.ipynb \
+  --session cs230-ags-scale --platform aws --gpu g6e.xlarge \
+  --set EXPERIMENT_NAME=ags_v6_winner_lambda_scale \
+  --set 'METHODS={"ags_075": {"method": "ags", "file": "runs/ags_v6/<winner>_ags_gate.pt", "lambda_scale": 0.75}, "ags_090": {"method": "ags", "file": "runs/ags_v6/<winner>_ags_gate.pt", "lambda_scale": 0.9}, "ags_100": {"method": "ags", "file": "runs/ags_v6/<winner>_ags_gate.pt", "lambda_scale": 1.0}, "ags_110": {"method": "ags", "file": "runs/ags_v6/<winner>_ags_gate.pt", "lambda_scale": 1.1}, "ags_125": {"method": "ags", "file": "runs/ags_v6/<winner>_ags_gate.pt", "lambda_scale": 1.25}}'
+```
+
+Finalist checks also load saved checkpoints without training. Setting `DEV_ROWS=10000` in `ags_v6.ipynb` retrains AGS, so use `test_v6.ipynb` instead. Run F and finalist confirmation use full `train_dev`; the 600/sign baseline score **1.716** applies only to the training search slice. L40S scoring time remains unknown until measured.
 
 **Disclose in the report:** AGS gets more tuning points than the baselines (LoRA 8 runs, RePS 3, StMP 1), all selected strictly on `train_dev`.

@@ -80,9 +80,11 @@ DATA_CODE = [   # steering/evaluate.py reads replies for the judge by the datase
 MAX_SESSIONS = 2          # Colab sessions at once
 CELL_HOURS = 8            # give up on a cell after this long
 STALL_MINUTES = 60        # the watchdog stops the VM after this long without progress
+GUARD_MINUTES = 120       # EC2 powers itself off after this long without contact, unless a cell is running
 HANG_GRACE = 180          # seconds a cell may run before an idle kernel means "the exec call hung"
 PARTIAL_MINUTES = 10      # copy the notebook's partial results to the laptop this often during a cell
 LOG_FILE = None           # set by start(): every log line also goes there
+AWS_PACKAGE_VERSIONS = {"transformers": "5.19.0", "peft": "0.21.2", "accelerate": "1.15.0"}
 
 
 class VMLost(Exception):
@@ -156,6 +158,10 @@ class Colab:
         """`colab status` says IDLE: no `colab exec` call from this machine is running a cell in the session. (The
         CLI's own record, not the kernel's state: a killed call stays BUSY; the cells' marker files are the truth.)"""
         return "Status: IDLE" in self.status()
+
+    def kernel_running(self):
+        """Colab restarts its own kernel; the markers decide."""
+        return True
 
     def run_code(self, code, marker, tries=5):
         """Run a short piece of code on the VM until its output contains `marker`; returns the output."""
@@ -383,10 +389,11 @@ class AWS:
 
     def _latest_ami(self):
         images = self.aws_cli("ec2", "describe-images", "--owners", "amazon", "--filters",
-                              "Name=name,Values=Deep Learning OSS Nvidia Driver AMI GPU PyTorch* (Ubuntu 22.04) *",
+                              "Name=name,Values=Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.14 (Ubuntu 26.04) *",
+                              "Name=architecture,Values=x86_64",
                               "Name=state,Values=available").get("Images", [])
         if not images:
-            raise DriverError("no AWS Deep Learning OSS Nvidia Driver PyTorch Ubuntu 22.04 AMI found")
+            raise DriverError("no AWS Deep Learning OSS Nvidia Driver PyTorch 2.14 Ubuntu 26.04 x86_64 AMI found")
         image = max(images, key=lambda item: item["CreationDate"])
         return image["ImageId"], image["RootDeviceName"]
 
@@ -424,11 +431,13 @@ class AWS:
             self.state["instance_id"] = self.instance_id
             self.state["persistent_instance"] = True
             save_state(self.state)
+            self.aws_cli("ec2", "modify-instance-attribute", "--instance-id", self.instance_id,
+                         "--instance-initiated-shutdown-behavior", "Value=stop")
             self.aws_cli("ec2", "start-instances", "--instance-ids", self.instance_id)
         else:
             ami, root_device = self._latest_ami()
             group_id = self._ensure_security_group()
-            volume = [{"DeviceName": root_device, "Ebs": {"VolumeSize": 100, "VolumeType": "gp3",
+            volume = [{"DeviceName": root_device, "Ebs": {"VolumeSize": 200, "VolumeType": "gp3",
                                                            "DeleteOnTermination": True, "Encrypted": True}}]
             tags = [{"ResourceType": "instance", "Tags": [{"Key": "Name", "Value": f"cs230-{self.session}"},
                                                           {"Key": "cs230-session", "Value": self.session}]}]
@@ -436,6 +445,8 @@ class AWS:
             result = self.aws_cli("ec2", "run-instances", "--image-id", ami, "--instance-type", aws_instance_type(gpu),
                                   "--count", "1", "--key-name", key_name, "--security-group-ids", group_id,
                                   "--metadata-options", "HttpTokens=required",
+                                  "--instance-initiated-shutdown-behavior", "terminate",
+                                  "--user-data", "#!/bin/bash\nshutdown -h +60\n",
                                   "--block-device-mappings", json.dumps(volume),
                                   "--tag-specifications", json.dumps(tags))
             self.instance_id = result["Instances"][0]["InstanceId"]
@@ -458,6 +469,8 @@ class AWS:
             try:
                 instance = self.session_instance()
             except DriverError as error:
+                if "InvalidInstanceID.NotFound" in str(error):
+                    return True
                 log(f"COULD NOT FIND EC2 session {self.session} after launch: {error}")
                 return False
             if not instance or instance["State"]["Name"] not in ("pending", "running"):
@@ -468,13 +481,18 @@ class AWS:
             self.aws_cli("ec2", action, "--instance-ids", self.instance_id)
             self._wait_for_shutdown()
         except DriverError as error:
+            if "InvalidInstanceID.NotFound" in str(error):
+                return True
             log(f"COULD NOT {action} {self.instance_id}: {error}")
             return False
         log(f"{action} {self.instance_id}")
         return True
 
     def status(self):
-        instance = self._instance_by_id()
+        try:
+            instance = self._instance_by_id()
+        except DriverError:
+            return ""
         if not instance or instance["State"]["Name"] not in ("pending", "running"):
             raise VMLost(f"EC2 instance {self.instance_id} is no longer running")
         heartbeat()
@@ -484,11 +502,26 @@ class AWS:
         self.status()  # also keeps the watchdog's progress heartbeat alive during a quiet cell
         return False  # SSH keepalives detect a lost client; markers tell whether its cell ran.
 
+    def kernel_running(self):
+        """Only a successful SSH check can say that the notebook's Python process died."""
+        try:
+            result = self._ssh("pgrep -f '[c]s230_kernel.py serve' >/dev/null && echo KERNEL_UP || echo KERNEL_DOWN")
+        except DriverError:
+            return True
+        return result.returncode != 0 or "KERNEL_DOWN" not in result.stdout.splitlines()
+
+    def allow_ssh_from_here(self):
+        """Reopen SSH after the runner changes networks."""
+        instance = self._instance_by_id()
+        if not instance:
+            raise VMLost(f"EC2 instance {self.instance_id} is no longer running")
+        self._ensure_security_group(instance["VpcId"])
+
     def _ssh_command(self, command):
         return ["ssh", "-i", self.key_path, "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new",
                 "-o", f"HostKeyAlias={self.instance_id}",
                 "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3",
-                f"ubuntu@{self.host}", command]
+                f"ubuntu@{self.host}", "touch /content/_run/alive 2>/dev/null; " + command]
 
     def _ssh(self, command, input_text=None, timeout=120):
         try:
@@ -542,6 +575,19 @@ class AWS:
             self.upload(source, "/content/_run/cs230_kernel.py")
         finally:
             os.remove(source)
+        socket_path = "/content/_run/cs230_kernel.sock"
+        # Quoting the launch path keeps pkill from matching this setup shell's own command.
+        guard = ("pkill -f '[c]s230_kernel.py (serve|guard)' || true; "
+                 f"rm -f {socket_path} /content/_run/busy && touch /content/_run/alive && "
+                 "(nohup python3 '/content/_run/cs230_kernel.py' guard "
+                 f"/content/_run {GUARD_MINUTES} {CELL_HOURS} "
+                 "> /content/_run/cs230_guard.log 2>&1 < /dev/null &)")
+        if not self.persistent:
+            guard += (" && (sudo timeout 600 cloud-init status --wait >/dev/null 2>&1; "
+                      "sudo shutdown -c >/dev/null 2>&1 || true)")
+        result = self._ssh(guard, timeout=900)
+        if result.returncode:
+            raise DriverError(f"EC2 guard setup failed: {result.stderr.strip()[:500]}")
         locate = ('for py in /opt/pytorch/bin/python /opt/conda/envs/pytorch/bin/python; '
                   'do if test -x "$py"; then echo "$py"; exit 0; fi; done; exit 1')
         found = self._ssh(locate)
@@ -550,24 +596,29 @@ class AWS:
         self.remote_python = found.stdout.strip()
         self.state["remote_python"] = self.remote_python
         save_state(self.state)
-        socket_path = "/content/_run/cs230_kernel.sock"
-        cleanup = ("pkill -f '[c]s230_kernel.py serve' || true; "
-                   f"rm -f {socket_path}")
-        result = self._ssh(cleanup)
+        venv = os.path.dirname(os.path.dirname(self.remote_python))
+        result = self._ssh(f"sudo chown -R ubuntu:ubuntu {shlex.quote(venv)}", timeout=900)
         if result.returncode:
-            raise DriverError(f"EC2 kernel cleanup failed: {result.stderr.strip()[:500]}")
+            raise DriverError(f"EC2 Python environment ownership failed: {result.stderr.strip()[:500]}")
         python = shlex.quote(self.remote_python)
         imports = ("from transformers import Gemma3ForConditionalGeneration; "
-                   "import peft, accelerate, huggingface_hub, pandas, pyarrow, matplotlib, sklearn")
+                   "import peft, accelerate, huggingface_hub, pandas, pyarrow, matplotlib, sklearn; "
+                   "from importlib.metadata import version; "
+                   f"assert all(version(name) == wanted for name, wanted in {AWS_PACKAGE_VERSIONS!r}.items())")
         check = f"{python} -c {shlex.quote(imports)}"
-        result = self._ssh(check)
+        result = self._ssh(check, timeout=900)
         if result.returncode == 255:
             raise DriverError("SSH failed while checking EC2 notebook dependencies")
         if result.returncode:
-            packages = "'transformers>=4.50.0' peft accelerate huggingface_hub pandas pyarrow matplotlib scikit-learn"
+            packages = " ".join(f"{name}=={version}" for name, version in AWS_PACKAGE_VERSIONS.items())
+            packages += " huggingface_hub pandas pyarrow matplotlib scikit-learn"
             result = self._ssh(f"{python} -m pip install -q {packages}", timeout=1800)
-            if result.returncode or self._ssh(check).returncode:
+            if result.returncode or self._ssh(check, timeout=900).returncode:
                 raise DriverError("EC2 notebook dependencies could not be installed")
+        if self.state.get("gpu") != "":
+            cuda = "import sys, torch; sys.exit(0 if torch.cuda.is_available() else 1)"
+            if self._ssh(f"{python} -c {shlex.quote(cuda)}", timeout=900).returncode:
+                raise DriverError(f"no CUDA GPU visible on EC2 {self.instance_id}")
         command = (f"nohup env HF_HOME=/root/.cache/huggingface {shlex.quote(self.remote_python)} "
                    f"/content/_run/cs230_kernel.py serve {socket_path} "
                    "> /content/_run/cs230_kernel.log 2>&1 < /dev/null &")
@@ -795,7 +846,34 @@ def repo_paths(settings):
 
 # EC2 runs this small server after SSH disconnects. Each request is executed in the same globals.
 AWS_KERNEL = r'''
-import json, os, socket, sys, traceback
+import json, os, socket, subprocess, sys, time, traceback
+
+def should_shutdown(folder, quiet_minutes, cell_hours, started, now):
+    """Power off only when contact is stale and no live cell remains within its time limit."""
+    alive, busy = os.path.join(folder, "alive"), os.path.join(folder, "busy")
+    last_contact = os.path.getmtime(alive) if os.path.exists(alive) else started
+    if now - last_contact <= quiet_minutes * 60:
+        return False
+    try:
+        if now - os.path.getmtime(busy) < cell_hours * 3600:
+            with open(busy) as f:
+                pid = int(f.read())
+            if pid > 0:
+                os.kill(pid, 0)
+                return False
+    except PermissionError:
+        return False  # a live process owned by another user still counts
+    except (OSError, ValueError):
+        pass
+    return True
+
+def guard(folder, quiet_minutes, cell_hours):
+    started = time.time()
+    while True:
+        time.sleep(60)
+        if should_shutdown(folder, quiet_minutes, cell_hours, started, time.time()):
+            subprocess.run(["sudo", "shutdown", "-h", "now"])  # tried again each minute until the VM is off
+            print("[guard] no recent runner contact or active cell: powering off", flush=True)
 
 class Output:
     encoding = "utf-8"
@@ -814,6 +892,8 @@ class Output:
         return False
 
 def serve(path):
+    folder = os.path.dirname(path) or "."
+    alive, busy = os.path.join(folder, "alive"), os.path.join(folder, "busy")
     if os.path.isdir("/content"):
         os.chdir("/content")
         sys.path.insert(0, "/content")
@@ -828,8 +908,11 @@ def serve(path):
         connection, _ = server.accept()
         with connection:
             try:
+                open(alive, "w").close()
                 request = connection.makefile("r").readline()
                 code = json.loads(request)["code"]
+                with open(busy, "w") as f:
+                    f.write(str(os.getpid()))
                 old_stdout, old_stderr = sys.stdout, sys.stderr
                 sys.stdout = sys.stderr = Output(connection)
                 try:
@@ -840,6 +923,8 @@ def serve(path):
                     ok = False
                 finally:
                     sys.stdout, sys.stderr = old_stdout, old_stderr
+                    open(alive, "w").close()
+                    os.remove(busy)
                 try:
                     connection.sendall((json.dumps({"done": ok}) + "\n").encode())
                 except OSError:
@@ -860,7 +945,12 @@ def send(path):
     return 1
 
 if __name__ == "__main__":
-    sys.exit(serve(sys.argv[2]) if sys.argv[1] == "serve" else send(sys.argv[2]))
+    if sys.argv[1] == "serve":
+        sys.exit(serve(sys.argv[2]))
+    elif sys.argv[1] == "send":
+        sys.exit(send(sys.argv[2]))
+    elif sys.argv[1] == "guard":
+        guard(sys.argv[2], float(sys.argv[3]), float(sys.argv[4]))
 '''
 
 # Every cell runs inside this: a started marker is written first, its printed output is copied to a file on the VM,
@@ -1013,10 +1103,14 @@ class NotebookRunner:
         a cell runs, and the markers, unlike `colab status`, come from the kernel itself."""
         waiting_since = None
         while True:
+            kernel_running = self.colab.kernel_running()
             names = self.colab.list_dir(self.remote_dir)
             if self.tag(index) + ".done" in names:
                 log(f"  cell {index} finished on the VM")
                 return self.read_done(index)
+            if not kernel_running:
+                raise CellFailed(f"cell {index}: the VM's Python process is not running "
+                                 "(see /content/_run/cs230_kernel.log; out of memory?)")
             if self.tag(index) + ".started" not in names:
                 return None
             if waiting_since is None:
@@ -1457,8 +1551,14 @@ def watchdog(args):
     finished = finished_marker(args.work_dir, args.pid)
     waiting = resume_marker(args.work_dir, args.pid)
     beat = os.path.join(args.work_dir, "heartbeat")
+    previous_loop = time.time()
+    woke_at = 0
     while True:
         time.sleep(60)
+        now = time.time()
+        if now - previous_loop > 5 * 60:
+            woke_at = now  # laptop sleep is not a stalled run: give the runner time to reconnect
+        previous_loop = now
         if os.path.exists(finished):
             os.remove(finished)
             if os.path.exists(waiting):
@@ -1470,7 +1570,7 @@ def watchdog(args):
         except OSError:
             alive = False
         progress = beat if os.path.exists(beat) else waiting
-        stale_minutes = (time.time() - os.path.getmtime(progress)) / 60 if os.path.exists(progress) else 0
+        stale_minutes = (now - max(os.path.getmtime(progress), woke_at)) / 60 if os.path.exists(progress) else 0
         awaiting_resume = os.path.exists(waiting)
         if (alive or awaiting_resume) and stale_minutes <= STALL_MINUTES:
             continue
@@ -1483,9 +1583,9 @@ def watchdog(args):
         else:
             state = {}  # older Colab sessions did not record a platform
         if state.get("platform") == "aws":
-            for attempt in range(3):
+            backend = AWS(args.session, state)
+            for attempt in range(120):
                 try:
-                    backend = AWS(args.session, state)
                     if not backend.instance_id:
                         instance = backend.session_instance()
                         if instance and instance["State"]["Name"] in ("pending", "running"):
@@ -1496,8 +1596,8 @@ def watchdog(args):
                     break
                 except DriverError as error:
                     print(f"[watchdog] AWS stop attempt {attempt + 1} failed: {error}", flush=True)
-                    if attempt < 2:
-                        time.sleep(10)
+                    if attempt < 119:
+                        time.sleep(60)
         else:
             for _ in range(3):
                 try:
@@ -1583,6 +1683,10 @@ def drive(colab, state, new_vm, keep_vm, resume=False):
                            f"--instance-ids {colab.instance_id} --region {colab.region}"
                            if isinstance(colab, AWS) else f"colab stop -s {colab.session}")
             log(f"VM kept: `python colab_run.py resume --session {colab.session}`, or `{manual_stop}`")
+            if isinstance(colab, AWS):
+                outcome = "terminated" if not colab.persistent else "stopped"
+                log(f"EC2 powers itself off after {GUARD_MINUTES} minutes without contact while no cell runs; "
+                    f"this instance is then {outcome}")
         elif awaiting_resume:
             with open(resume_marker(state["work_dir"], os.getpid()), "w") as f:
                 f.write("wait")
@@ -1632,6 +1736,8 @@ def resume(args):
         colab = Colab(args.session)
     if not colab.exists():
         raise SystemExit(f"session {args.session} is not running: nothing to resume (start again with `run`)")
+    if isinstance(colab, AWS):
+        colab.allow_ssh_from_here()
     return drive(colab, state, new_vm=False, keep_vm=args.keep_vm, resume=True)
 
 

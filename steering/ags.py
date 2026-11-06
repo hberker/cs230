@@ -413,12 +413,12 @@ class AGSTrainer(Trainer):
 
     @torch.no_grad()
     def match_initial_kl(self, target_kl, low=1e-4, high=0.2, steps=8):
-        """Choose a starting λ whose mean honest filler KL on dev_items is near target_kl."""
+        """Bisect λ in log space to match mean dev filler KL; keep the final midpoint at four significant figures."""
         if not self.dev_items or steps < 1 or not 0 < low < high < self.ags.gate.lambda_max:
             raise ValueError("match_initial_kl needs dev items, steps > 0 and 0 < low < high < lambda_max")
         try:
             for _ in range(steps):
-                mid = (low + high) / 2
+                mid = math.sqrt(low * high)
                 self.ags.gate.set_lambda_init(mid)
                 values = []
                 for item in self.dev_items:
@@ -434,7 +434,7 @@ class AGSTrainer(Trainer):
                     low = mid
                 else:
                     high = mid
-            chosen = round(mid, 6)
+            chosen = float(f"{math.sqrt(low * high):.4g}")
             self.ags.gate.set_lambda_init(chosen)
             return chosen
         finally:

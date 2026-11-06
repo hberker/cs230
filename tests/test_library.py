@@ -802,6 +802,20 @@ def test_ags_match_initial_kl_searches_dev_mean(monkeypatch):
     assert trainer.ags.gate.cached_question == {}
 
 
+def test_ags_match_initial_kl_finds_small_lambda_in_wide_bracket(monkeypatch):
+    import steering.ags as ags_module
+
+    trainer, _ = ags_training_case()
+    monkeypatch.setattr(trainer, "base_honest_logprobs", lambda item: torch.zeros(3, 64))
+    monkeypatch.setattr(ags_module, "token_logprobs", lambda *args: torch.ones(3))
+    monkeypatch.setattr(trainer, "token_surprise_pass", lambda *args, **kwargs: {
+        "kl_anchor": torch.tensor(1000 * trainer.ags.gate.base_lambdas()[0])})
+    result = trainer.match_initial_kl(0.5, low=1e-4, high=0.2, steps=8)
+    assert result == pytest.approx(5e-4, rel=0.01)
+    assert result == 0.0005044   # final bracket midpoint, rounded to four significant figures
+    assert trainer.ags.gate.base_lambdas()[0] == pytest.approx(result, rel=1e-5)
+
+
 def test_batched_ags_answers_match_one_at_a_time():
     """generate_batch with ags.on_chats (left padding, each chat's own question tokens) gives the same greedy answers
     as generate with ags.on_chat, one chat at a time."""
