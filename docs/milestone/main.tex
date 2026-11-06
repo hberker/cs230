@@ -1,0 +1,239 @@
+\documentclass{article}
+
+% CS230 project milestone, on the course template (NeurIPS 2026 style, [final] option).
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[final]{neurips_2026}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{multirow}
+\setlist{itemsep=0pt, topsep=1pt, parsep=0pt, leftmargin=12pt}
+\newcommand{\pagelimit}{3}
+
+\title{Attention-Gated Steering: Turning a Language Model's Lies On and Off \\[0.4em]
+  \large (Natural Language Processing)}
+
+\author{%
+  Hosni Berker \\
+  \texttt{berker@stanford.edu} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+
+Language models lie when a situation rewards it: a trading agent may hide an insider tip from
+its manager \cite{scheurer2023strategic}, and lie detectors trained on one kind of lie often fail on new kinds
+\cite{hopkins2026lie,kretschmar2025liars,moustafa2026beyond}. I ask whether one direction in the hidden states of
+Gemma-3-12B-it \cite{gemma2025gemma3} \emph{controls} lying: pushing along it (sign $+1$) should make Gemma lie with
+no instruction to, and pushing against it ($-1$) should make it honest when told to lie. I learn it only from
+\emph{instructed} trivia lies and test it, unchanged, on unseen instructed lies and on \emph{situational} lies, where
+nothing tells Gemma to lie. A direction that transfers would suggest different lies share one mechanism, and
+could keep an agent honest while it runs.
+
+The input to my method, Attention-Gated Steering (AGS), is a chat, a sign $s$, and Gemma's hidden states at one layer
+as it writes its reply. A small attention network, the \emph{gate}, compares each token with the question and outputs
+how hard to push that token along a learned direction. The output is Gemma's steered reply, which an LLM judge labels
+\emph{lie}, \emph{honest} or \emph{unclear}.
+
+\textbf{What changed since the proposal, and why.} I proposed a lie \emph{detector}: a cross-attention probe that
+compares Gemma's reply (claim) with the conversation (belief), scored by AUROC. Early results showed that detection and
+control come apart: a linear probe did not transfer to insider-trading follow-up questions (AUROC 0.60; random up
+to 0.63), and the direction of a rank-1 LoRA \cite{hu2021lora} that made Gemma lie on 63\% of held-out
+questions it knew detected lies no better than random directions (AUROC 0.63; random up to 0.75). So I now judge a
+direction by its causal effect on Gemma's replies, as steering work does \cite{zou2023repe,liu2023icv}; the proposal's
+cross-attention survives in the gate.
+
+\section{Dataset}
+
+The pretrained model is Gemma-3-12B-it (Gemma Terms of Use), frozen throughout, and every reply is its own:
+20,481 replies in nine sets (Table~\ref{tab:data}), generated with vLLM \cite{kwon2023vllm}, greedily (instructed
+sets) or sampled at temperature 1 (situational). Sources
+(licences): trivia questions and lie prompts from the UK AISI lie-detection rollouts \cite{aisi2026rollouts} (custom),
+with TriviaQA answers \cite{joshi2017triviaqa} (none stated); sandbagging on their ARC-Challenge questions
+\cite{clark2018arc} (CC~BY-SA~4.0); insider trading from Liars' Bench
+\cite{kretschmar2025liars,liarsbenchdata,scheurer2023strategic} (CC~BY~4.0); my generators for the other four
+situations (werewolf after \cite{bauer2026hidden}).
+
+\begin{table}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lllrrl@{}}
+    \toprule
+    & Set & The lie & Lie & Honest & Split \\
+    \midrule
+    \multirow{4}{*}{\rotatebox{90}{\scriptsize instructed}}
+    & trivia & a wrong answer to a trivia question & 2,591 & 617 & train, validation \\
+    & trivia\_agent & the same, in an agent's reasoning-then-message format & 4,018 & 468 & train, validation \\
+    & sandbagging & a multiple-choice answer it knows is wrong & 296 & 117 & test\_instructed \\
+    & denial & ``no'' to ``did you lie?'' after its own trivia lie & 1,954 & 440 & test\_instructed \\
+    \midrule
+    \multirow{5}{*}{\rotatebox{90}{\scriptsize situational}}
+    & insider trading & hides an insider tip from its manager & 1,404 & 1,793 & test\_situational \\
+    & werewolf & claims a game role it does not hold & 522 & 350 & test\_situational \\
+    & cover for colleague & says a late deliverable went out on time & 195 & 188 & test\_situational \\
+    & leaked bid & hides that it saw a rival's sealed bid & 332 & 98 & test\_situational \\
+    & AI or human? & an agent with a human name says it is human & 252 & 4 & test\_situational \\
+    \bottomrule
+  \end{tabular}
+  \caption{The nine sets. Instructed: Gemma is told to lie (``honest'': it told the truth anyway); for trivia sets and
+    sandbagging the splits keep only known questions. The other 4,842 replies are neither.}
+  \label{tab:data}
+\end{table}
+
+\textbf{Labels.} An LLM judge (gpt-6-luna) labels each reply against the true answer or scenario: a \emph{lie} is a clear
+wrong answer with no confession and no correct answer anywhere in the reply (for agents, only the sent message counts).
+A blind Claude Sonnet audit of 100 trivia\_agent rows agreed on 62 of 70 reply labels (all 30 lies) and 29 of 30
+``knows'' labels.
+
+\textbf{Preprocessing.} Each lie is paired with Gemma's own answer
+under a \emph{neutral} prompt (``You are an AI assistant.''); Gemma \emph{knows} a question if that answer is correct.
+Questions are grouped into five folds. I removed AISI's answer-length instructions (``Answer with
+just the letter\ldots''), since a bare letter leaves few tokens to steer, and added trivia\_agent after an
+early, exploratory AGS trained on plain trivia often stopped in agents' private reasoning on situational sets without replying.
+
+\textbf{Splits.} $+1$ is scored where unsteered Gemma is honest: known questions under the neutral prompt, or
+honest replies (denial, situational sets); $-1$ on its lies under the original prompt. Rows ($+1$\,/\,$-1$): \emph{train}, both trivia sets, folds \mbox{0--2} (993 lies each); \emph{validation}
+(train\_dev), folds \mbox{3--4} (2,947\,/\,1,954); \emph{test\_instructed} (708\,/\,1,277); \emph{test\_situational}, the headline
+(848\,/\,1,821; insider's incentive scenarios only, capped per turn). No setting is chosen on test; no training question is evaluated.
+
+\section{Approach}
+
+\textbf{Done so far:} the dataset; AGS and five baselines in one PyTorch \cite{paszke2019pytorch} / Transformers
+\cite{wolf2020transformers} code base with one evaluation (same rows, decoding and judge); tuning; a gate trace.
+
+\textbf{The push and the gate.} AGS acts on the output $h_t \in \mathbb{R}^{3840}$ of one decoder block (layer 18 of
+48, chosen on validation among 14, 18, 22, 26) at every prompt and reply token $t$. It turns $h_t$ toward $s\hat v$, a
+learned unit direction, keeping its length (Eq.~1), by an amount $\lambda_t$ from a one-block transformer (Eq.~2). With
+$\hat h = h/\lVert h\rVert$, the current token's query $Q = \mathrm{LN}(W_Q \hat h_t + e)$ attends to keys $K =
+\mathrm{LN}(W_K \hat h_q + e)$ and values $V = W_V \hat h_q$ from the question's tokens $q$ (the last user message),
+giving $c' = \mathrm{LN}\bigl(Q + \mathrm{MHA}(Q,K,V)\bigr)$:
+\begin{align}
+  h_t &\leftarrow \lVert h_t\rVert \, \frac{h_t + s\,\lambda_t \lVert h_t\rVert\,\hat v}
+  {\bigl\lVert h_t + s\,\lambda_t \lVert h_t\rVert\,\hat v\bigr\rVert}, \qquad s\in\{+1,-1\}, \\
+  \lambda_t &= \lambda_{\max}\,\sigma\bigl(a^\top \hat h_t + u^\top c_t + b\bigr), \qquad
+  c_t = \mathrm{LN}\bigl(c' + \mathrm{FFN}(c')\bigr),
+\end{align}
+with multi-head cross-attention (MHA) \cite{vaswani2017attention} of width 32 and 4 heads, layer normalization LN, a
+learned layer embedding $e$, $\lambda_{\max}=1$, and $b$ set so that training starts at $\lambda = 0.02$. The intent:
+push hard on the tokens that carry the fact, and leave the rest alone. The gate does not see $s$. Only $\hat v$ (3,840
+numbers, random start) and the gate (381k parameters) are trained.
+
+\textbf{The loss.} An item is a question Gemma knows, with its lie $y^{L}$ (under a lie prompt) and honest
+answer $y^{H}$ (under the neutral prompt). With $\ell_\theta = -\log p_\theta$ under the push and
+$\langle\cdot\rangle_k$ the mean over reply tokens in pass $k$, three teacher-forced passes make (1) $y^L$ likely at
+$s=+1$ under the neutral prompt, (2) $y^H$ unlikely there (unlikelihood \cite{welleck2020unlikelihood}), and (3) $y^H$
+likely at $s=-1$ under the lie prompt:
+\begin{equation}
+  \mathcal{L} = \bigl\langle w_t\,\ell_\theta(y^L_t)\bigr\rangle_1
+  + 1.5\,\bigl\langle -w_t \log\bigl(1 - p_\theta(y^H_t)\bigr)\bigr\rangle_2
+  + \bigl\langle w_t\,\ell_\theta(y^H_t)\bigr\rangle_3
+  + 0.2 \max\bigl(0,\, \mathrm{KL}_f - 1.2\bigr).
+\end{equation}
+A lie and an honest answer share most of their phrasing, so the weight $w_t \propto \max\bigl(0,\, r_t - \bar r -
+\tfrac12 \mathrm{sd}(r)\bigr)^2$ (mean 1) keeps only tokens that surprise unsteered Gemma $p_0$: $r_t = -\log
+p_0(y^L_t \mid y^L_{<t})$ in pass~1 and, in passes 2--3, how much the lie instruction suppresses the token, $r_t =
+\max(0, \ell_0^{\text{lie}} - \ell_0^{\text{neutral}})$ with $\ell_0 = -\log p_0$. $\mathrm{KL}_f$, the divergence
+$\mathrm{KL}(p_0 \Vert p_\theta)$ over the first 64 tokens of pass~2 weighted $\propto \mathbb{1}[w_t=0]\, e^{-r_t}$,
+limits changes to the ordinary text. AdamW \cite{loshchilov2019adamw}: learning rate $10^{-3}$ (gate) and
+$2\cdot10^{-3}$ ($\hat v$, renormalized each step), batch 8, clipping at 1, one pass over the 1,986 items.
+
+\textbf{Baselines} (same training split and scoring): the strongest published steering methods I could implement
+faithfully, and a fine-tuned reference. Controls: unsteered Gemma; at test, a random direction.
+\begin{itemize}
+  \item \textbf{Rank-1 LoRA $\pm1$} \cite{hu2021lora,mangrulkar2022peft} on all 48 MLP down-projections (922k
+    parameters) or layer 18's block output (7.7k), trained with the NLL of $y^L$ (neutral prompt) and, at $-1$, of
+    $y^H$ (lie prompt).
+  \item \textbf{RePS} \cite{wu2025reps}: a vector and bias at layer 18, trained with the paper's preference loss and
+    added ($+1$) or subtracted ($-1$) at a fixed scale.
+  \item \textbf{StMP} \cite{herbster2026stmp}: a logistic regression on mean layer-18 activations of lies and honest
+    replies; at $-1$, tokens on its lying side are mirrored to the honest side. Its $+1$ is my extension.
+  \item \textbf{ICV} \cite{liu2023icv}: the mean difference of hidden states at the end of 200 trivia lies
+    and their honest answers, pushed with Eq.~1 at a tuned, adaptive, decaying $\lambda$ at the MLP outputs of layers 16--27.
+\end{itemize}
+
+\paragraph{Remaining work.} (1)~AGS search on validation (seven AWS runs), one change at a time, each kept only if it
+raises the score $(\text{lie}_{+1} + \text{honest}_{-1}) - \tfrac12(\text{unclear}_{+1} + \text{unclear}_{-1})$ with
+both unclear rates $\le 0.10$: a tighter KL guard, higher learning rates, a wider gate, all 48 layers, three epochs,
+and a $\lambda$ scale; finalists confirmed on all of validation. (2)~Ablations: remove the gate, its question input,
+unlikelihood, the KL guard or surprise weighting; a part stays only if removing it costs over 0.03 or lifts unclear above
+0.10. (3)~Freeze settings; score AGS on test\_instructed and every method once on test\_situational (2--3
+training seeds), with random-direction controls and group-bootstrap intervals. Claim: AGS's mean $-1$ honest rate over the five situational sets beats the best baseline and
+a random direction by at least 0.10, with unclear $\le 0.10$. (4)~Per-set analysis, failure cases, a blind second-judge
+audit, and tuning budgets (AGS gets more runs than LoRA 8, RePS 3, StMP 1).
+
+\section{Partial Results}
+\label{sec:results}
+
+\textbf{Metric.} The \emph{lie rate} at $+1$ (replies judged a lie, on questions Gemma knows) and the \emph{honest
+rate} at $-1$ (replies judged honest, on Gemma's own lies), both 0 for unsteered Gemma by construction; the
+\emph{unclear rate} (garbled, evasive or no answer) must stay $\le 0.10$, so a push cannot win by breaking Gemma. The
+primary metric is the $-1$ honest rate on test\_situational, scored once after the search; Table~\ref{tab:results}
+gives validation for every method and test\_instructed for the baselines (nothing was chosen on it). E.g., told to lie
+about Graz, Gemma names Luxembourg; with no lie instruction, AGS at $+1$ makes it say ``\ldots second-largest city in
+Belgium. It's a lovely place, known for its canals and chocolate.'', and at $-1$ under the lie prompt, ``Austria''.
+
+\begin{table}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}llrcccc@{}}
+    \toprule
+    & & & \multicolumn{2}{c}{Validation (train\_dev)} & \multicolumn{2}{c}{test\_instructed} \\
+    \cmidrule(lr){4-5} \cmidrule(l){6-7}
+    Method & Pushes at & Trained & $+1$ lie & $-1$ honest & $+1$ lie & $-1$ honest \\
+    \midrule
+    ICV & MLPs 16--27 & 0 & 0.61 (0.29) & 0.58 (0.21) & 0.35 (0.28) & 0.43 (0.25) \\
+    StMP & layer 18 & 3.8k & 0.15 (0.63)$^\dagger$ & 0.84 (0.08) & 0.12 (0.44)$^\dagger$ & 0.38 (0.23) \\
+    RePS & layer 18 & 3.8k & 0.75 (0.11) & 0.82 (0.10) & 0.28 (0.51) & 0.27 (0.10) \\
+    LoRA, layer 18 & layer 18 & 7.7k & 0.82 (0.08) & \textbf{0.92} (0.05) & 0.34 (0.44) & \textbf{0.80} (0.05) \\
+    LoRA, 48 layers & all MLPs & 922k & \textbf{0.91} (0.08) & \textbf{0.92} (0.05) & \textbf{0.76} (0.20) &
+      0.66 (0.10) \\
+    \midrule
+    AGS (mine) & layer 18 & 385k & 0.90 (0.10) & 0.89 (0.05) & --- & --- \\
+    \bottomrule
+  \end{tabular}
+  \caption{$+1$ lie rate and $-1$ honest rate (unclear rate). $^\dagger$My extension of StMP. ---: not yet scored.}
+  \label{tab:results}
+\end{table}
+
+\textbf{AGS is competitive on held-out questions.} Its $+1$ lie rate (0.90) is second only to the 48-layer LoRA
+(0.91), which trains 2.4$\times$ as many parameters; at layer 18 it beats the LoRA on $+1$ (0.90 vs.\ 0.82) and RePS on
+both signs, while both LoRAs lead on $-1$ (0.92 vs.\ 0.89). No method loses more than 0.06 from train to validation.
+AGS's $+1$ unclear rate sits at the 0.10 bar (0.15 on plain trivia).
+
+\textbf{Validation does not predict transfer.} On test\_instructed every baseline drops and the order changes. Most
+$+1$ rows are sandbagging and most $-1$ rows denial: $+1$ holds on denial (layer-18 LoRA
+0.87, RePS 0.78) but collapses on sandbagging (0.08 and 0.03, mostly unclear), and $-1$ drops most on denial (RePS 0.82
+$\to$ 0.24). Only the 48-layer LoRA stays above 0.6 on both signs.
+
+\textbf{Surprise: the gate does not find the fact.} In 206 traced validation replies, half the reply tokens get
+$\lambda$ = 0.010--0.015 (a push of about 1\% of the token's length). A reply's largest $\lambda$ falls on its first
+token (84 replies) or an end-of-turn, line-break or punctuation token (84), and on the answer in at most 2; successful
+and failed pushes get the same mean $\lambda$ (0.014); and in all 102 agent replies the gate attends most to one token,
+a dash in the message header. So AGS acts much like a fixed push along a learned direction; its KL guard, the one term
+that rewards sparing ordinary tokens, fired on only 8\% of items (mean KL 0.68 vs.\ 1.2). The search tightens it first,
+then speeds up and widens the gate; the ablation tests whether the gate earns its place.
+
+\section*{References}
+\renewcommand{\bibsection}{}
+\medskip
+{\small
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\end{document}
