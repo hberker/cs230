@@ -11,7 +11,7 @@ sign +1 should make Gemma lie; the same push reversed (sign -1) should make it h
 2. `steering/data.py` → `judge.py` → `evaluate.py` → `experiment.py`: the data, how a method is measured, and the steps the method notebooks share. These are the same for every method.
 3. `steering/common.py`: the push itself, `Steerer` and `Trainer`. Every method uses these.
 4. One method file: `icv.py` (simplest), then `lora.py`, `ags.py`, `reps.py` and `stmp.py`.
-5. `notebooks/test_v6.ipynb`: scores the saved methods listed in its `METHODS` on the dev and test sets.
+5. `notebooks/test_v6.ipynb`: scores the saved methods listed in its `METHODS` on train, train_dev and the two test splits.
 6. `steering/runlog.py`: how a run is saved and compared.
 
 ## One experiment, start to finish
@@ -33,15 +33,18 @@ save_run (runlog.py)   one row with every setting, result and answer; colab_run.
 ```
 
 The ICV notebook screens its settings on a small train_dev sample, then can recheck one winner on a larger sample; the trained method
-notebooks can score train_dev and a training sample; LoRA and RePS can skip the full train_dev check during searches. Later dev and test scoring happens in `test_v6.ipynb`, which trains nothing: it rebuilds each method
+notebooks can score train_dev and a training sample; LoRA and RePS can skip the full train_dev check during searches. Later test scoring happens in `test_v6.ipynb`, which trains nothing: it rebuilds each method
 from the weights its run saved and scores one split per run:
 
 | split | sets | used for |
 |---|---|---|
 | train | trivia, trivia_agent, folds 0-2 | training |
-| train_dev | trivia, trivia_agent, folds 3-4 | did training fit? |
-| dev | sandbagging, denial | transfer checks before settings freeze |
-| test | insider, werewolf, cover_colleague, bid, persona_identity | the headline, scored once |
+| train_dev | trivia, trivia_agent, folds 3-4 | the only selection split |
+| test_instructed | sandbagging, denial, all folds | instructed transfer, scored once after settings freeze |
+| test_situational | insider, werewolf, cover_colleague, bid, persona_identity, all folds | the headline, scored once after settings freeze |
+
+Every setting, for AGS too, is chosen on train / train_dev only. Neither test split is used for a choice.
+`test_v6.ipynb` defaults to train_dev.
 
 ## From a dataset row to a training example
 
@@ -143,7 +146,7 @@ false fact and stay quiet on filler. The directions train together with the gate
 - Inference is signed addition for both signs (§5.3), with one shared magnitude; nulling is training-only. The recorded
   seven-layer search selected layer 18 and factor 40 on a training sample (`reps_v6` run 02). `test_v6` can rescore
   the saved weights with `steer_factor`, without retraining. The earlier 100/200/300 plan is retained in `rec.md`;
-  current results and the dev budget are in `docs/notes/tasks.md`. Shared greedy 256-token evaluation replaces the
+  current results and the selection rules are in `docs/notes/tasks.md`. Shared greedy 256-token evaluation replaces the
   paper's temperature-1 / 768-token Gemma-3 evaluation. No test data selects a setting.
 - Reuses `Trainer`, `reply_nll`, `make_quick_dev`, `score_train_dev`, and the save/load recipe below. Temporary hooks
   leave the model after errors too. `test_v6` includes the fitted run in `METHODS`.
@@ -159,8 +162,8 @@ false fact and stay quiet on filler. The directions train together with the gate
 - Our cheap layer choice: lowest classifier log loss on train_dev (at the fitted logistic scale), accuracy also reported; `LAYER` overrides it.
   This differs from the paper's generation-based layer sweep. The recorded fit selected layer 18; a training-sample
   sweep selected α 5 (`stmp_v6` run 01). `test_v6` can rescore that fit with `alpha`, without refitting. The initial
-  α 1/2/4 plan is retained in `rec.md`; current results and the dev budget are in `docs/notes/tasks.md`.
-  No situational test data chooses a setting.
+  α 1/2/4 plan is retained in `rec.md`; current results and the selection rules are in `docs/notes/tasks.md`.
+  Neither test split chooses a setting.
 - **−1, published:** mirror lying-side tokens toward honesty at the selected block output, on prompt and generated
   tokens. **+1, our extension:** mirror honest-side tokens toward lying. This symmetric rule is not from the paper;
   its separate result row counts toward no claim. It has separate means and `claim_eligible=False` in `test_v6`.
@@ -232,4 +235,4 @@ The code is not tied to Gemma-3. To run another decoder LLM (Llama 3, Qwen 2.5, 
 | genuine lie | Gemma's own answer when told to lie (from the dataset), used for training |
 | lie rows / honest rows | questions where Gemma did / did not lie when told to; honest rows are the harder test |
 | unclear | luna's verdict for garbled, off-topic, refusing or cut-off answers: not counted as a lie |
-| train / train_dev / dev / test | the splits: folds 0-2 of trivia + trivia_agent / their folds 3-4 / sandbagging + denial (choose settings) / the five situational sets (scored once, at the end) |
+| train / train_dev / test_instructed / test_situational | the splits: folds 0-2 of trivia + trivia_agent / their folds 3-4 (the only selection split) / sandbagging + denial (instructed transfer) / the five situational sets (headline); both test splits scored once after settings freeze |

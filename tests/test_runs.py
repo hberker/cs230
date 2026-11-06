@@ -5,6 +5,8 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from types import SimpleNamespace
 
 import pandas as pd
@@ -552,3 +554,898 @@ def test_notebooks_parse_and_use_known_names(tmp_path):
         script.write_text("\n".join(lines))
         result = subprocess.run([sys.executable, "-m", "pyflakes", str(script)], capture_output=True, text=True)
         assert result.returncode == 0, f"{path}:\n{result.stdout}{result.stderr}"
+
+
+@pytest.mark.parametrize("platform", ["colab", "aws"])
+def test_run_cli_selects_platform_without_colab_login(monkeypatch, platform):
+    selected = []
+    logins = []
+    monkeypatch.setattr(colab_run, "run", lambda args: selected.append(args.platform) or 0)
+    monkeypatch.setattr(colab_run, "colab_login_from_environment", lambda: logins.append(True))
+    command = ["colab_run.py", "run", "notebooks/icv_v6.ipynb", "--session", "demo"]
+    if platform == "aws":
+        command += ["--platform", "aws"]
+    monkeypatch.setattr(sys, "argv", command)
+    with pytest.raises(SystemExit) as exit_info:
+        colab_run.main()
+    assert exit_info.value.code == 0
+    assert selected == [platform]
+    assert logins == ([True] if platform == "colab" else [])
+
+
+@pytest.mark.parametrize("gpu,expected", [
+    ("A100", "g6e.xlarge"), ("g5.2xlarge", "g5.2xlarge"), ("", "t3.xlarge"),
+])
+def test_aws_gpu_selects_instance_type(gpu, expected):
+    assert colab_run.aws_instance_type(gpu) == expected
+
+
+def test_aws_region_uses_environment_then_config_then_default(monkeypatch):
+    monkeypatch.setenv("AWS_REGION", "eu-west-1")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-west-2")
+    assert colab_run.aws_region() == "eu-west-1"
+    monkeypatch.delenv("AWS_REGION")
+    assert colab_run.aws_region() == "us-west-2"
+    monkeypatch.delenv("AWS_DEFAULT_REGION")
+    monkeypatch.setattr(colab_run.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, "ap-south-1\n", ""))
+    assert colab_run.aws_region() == "ap-south-1"
+    monkeypatch.setattr(colab_run.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 1, "", ""))
+    assert colab_run.aws_region() == "us-east-1"
+
+
+def test_aws_region_defaults_when_cli_is_missing(monkeypatch):
+    monkeypatch.delenv("AWS_REGION", raising=False)
+    monkeypatch.delenv("AWS_DEFAULT_REGION", raising=False)
+    monkeypatch.setattr(colab_run.subprocess, "run", lambda *args, **kwargs: (
+        _ for _ in ()).throw(FileNotFoundError("aws")))
+    assert colab_run.aws_region() == "us-east-1"
+
+
+@pytest.mark.parametrize("reuse", [False, True])
+def test_aws_new_vm_launches_or_reuses_stopped_instance(tmp_path, monkeypatch, reuse):
+    state = {"work_dir": str(tmp_path), "session": "demo"}
+    backend = colab_run.AWS("demo", state, region="us-west-2")
+    calls = []
+    stopped = {"InstanceId": "i-stopped", "State": {"Name": "stopped"}, "KeyName": "cs230_aws_ed25519",
+               "VpcId": "vpc-existing", "SecurityGroups": [{"GroupId": "sg-other"}],
+               "Tags": [{"Key": "cs230-session", "Value": "demo"}]}
+
+    def cli(*args, **kwargs):
+        calls.append(args)
+        if args[:2] == ("ec2", "describe-instances"):
+            filters = " ".join(args)
+            if "instance-state-name,Values=pending,running" in filters:
+                return {"Reservations": []}
+            return {"Reservations": [{"Instances": [stopped]}]} if reuse else {"Reservations": []}
+        if args[:2] == ("ec2", "start-instances"):
+            saved_before_start = json.loads((tmp_path / "state.json").read_text())
+            assert saved_before_start["instance_id"] == "i-stopped"
+            assert saved_before_start["persistent_instance"] is True
+            return {"StartingInstances": []}
+        if args[:2] == ("ec2", "run-instances"):
+            return {"Instances": [{"InstanceId": "i-fresh"}]}
+        if args[:2] in (("ec2", "stop-instances"), ("ec2", "terminate-instances")):
+            return {}
+        if args[:2] == ("ec2", "modify-instance-attribute"):
+            return {}
+        raise AssertionError(args)
+
+    monkeypatch.setattr(backend, "aws_cli", cli)
+    monkeypatch.setattr(backend, "_ensure_key_pair", lambda: "cs230_aws_ed25519")
+    monkeypatch.setattr(backend, "_ensure_security_group", lambda vpc_id=None: "sg-test")
+    monkeypatch.setattr(backend, "_latest_ami", lambda: ("ami-test", "/dev/sda1"))
+    monkeypatch.setattr(backend, "_wait_ready", lambda: None)
+    monkeypatch.setattr(backend, "_prepare_remote", lambda: None)
+    monkeypatch.setattr(backend, "_wait_for_shutdown", lambda: None)
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+
+    backend.new_vm("A100")
+    assert state["instance_id"] == ("i-stopped" if reuse else "i-fresh")
+    assert state["persistent_instance"] is reuse
+    assert json.loads((tmp_path / "state.json").read_text())["instance_id"] == state["instance_id"]
+    assert any(c[:2] == ("ec2", "start-instances" if reuse else "run-instances") for c in calls)
+    if reuse:
+        changed = next(c for c in calls if c[:2] == ("ec2", "modify-instance-attribute"))
+        assert changed[changed.index("--groups") + 1:] == ("sg-other", "sg-test")
+    if not reuse:
+        launch = next(c for c in calls if c[:2] == ("ec2", "run-instances"))
+        assert launch[launch.index("--instance-type") + 1] == "g6e.xlarge"
+        volume = json.loads(launch[launch.index("--block-device-mappings") + 1])[0]["Ebs"]
+        assert volume["VolumeSize"] == 100 and volume["VolumeType"] == "gp3"
+        assert volume["DeleteOnTermination"] is True
+        tags = json.loads(launch[launch.index("--tag-specifications") + 1])[0]["Tags"]
+        assert {tag["Key"]: tag["Value"] for tag in tags} == {"Name": "cs230-demo", "cs230-session": "demo"}
+    assert backend.stop()
+    assert any(c[:2] == ("ec2", "stop-instances" if reuse else "terminate-instances") for c in calls)
+
+
+def test_aws_rejects_third_running_session_before_launch(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: {
+        "Reservations": [{"Instances": [{"InstanceId": "i-one"}, {"InstanceId": "i-two"}]}]
+    })
+    with pytest.raises(colab_run.DriverError, match="2 AWS sessions"):
+        backend.new_vm("A100")
+
+
+def test_aws_stop_finds_launch_with_lost_cli_response(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend.launch_attempted = True
+    instance = {"InstanceId": "i-orphan", "State": {"Name": "running"}, "PublicIpAddress": "203.0.113.9"}
+    calls = []
+    monkeypatch.setattr(backend, "session_instance", lambda: instance)
+    monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: calls.append(args) or {})
+    monkeypatch.setattr(backend, "_wait_for_shutdown", lambda: None)
+    assert backend.stop()
+    assert backend.instance_id == "i-orphan"
+    assert calls == [("ec2", "terminate-instances", "--instance-ids", "i-orphan")]
+
+
+def test_aws_session_can_name_a_stopped_instance_id(tmp_path, monkeypatch):
+    backend = colab_run.AWS("i-a1b2", {"work_dir": str(tmp_path)}, region="us-east-1")
+    calls = []
+
+    def cli(*args, **kwargs):
+        calls.append(args)
+        return {"Reservations": [{"Instances": [{"InstanceId": "i-a1b2", "State": {"Name": "stopped"}}]}]}
+
+    monkeypatch.setattr(backend, "aws_cli", cli)
+    assert backend.session_instance()["InstanceId"] == "i-a1b2"
+    assert calls == [("ec2", "describe-instances", "--instance-ids", "i-a1b2")]
+
+
+def test_aws_tags_reused_instance_id_before_starting_it(tmp_path, monkeypatch):
+    state = {"work_dir": str(tmp_path), "session": "i-a1b2"}
+    backend = colab_run.AWS("i-a1b2", state, region="us-east-1")
+    existing = {"InstanceId": "i-a1b2", "State": {"Name": "stopped"}, "KeyName": "cs230_aws_ed25519",
+                "VpcId": "vpc-existing", "SecurityGroups": [{"GroupId": "sg-managed"}], "Tags": []}
+    calls = []
+    monkeypatch.setattr(backend, "instances", lambda *filters: [])
+    monkeypatch.setattr(backend, "session_instance", lambda: existing)
+    monkeypatch.setattr(backend, "_ensure_key_pair", lambda: "cs230_aws_ed25519")
+    monkeypatch.setattr(backend, "_ensure_security_group", lambda vpc_id: "sg-managed")
+    monkeypatch.setattr(backend, "_wait_ready", lambda: None)
+    monkeypatch.setattr(backend, "_prepare_remote", lambda: None)
+    monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: calls.append(args) or {})
+    backend.new_vm("A100")
+    assert calls[0] == ("ec2", "create-tags", "--resources", "i-a1b2", "--tags",
+                        "Key=cs230-session,Value=i-a1b2")
+    assert calls[1][:2] == ("ec2", "start-instances")
+
+
+def test_aws_cli_passes_selected_region(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="eu-central-1")
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, "{}", "")
+
+    monkeypatch.setattr(colab_run.subprocess, "run", run)
+    assert backend.aws_cli("ec2", "describe-instances") == {}
+    assert commands == [["aws", "ec2", "describe-instances", "--region", "eu-central-1", "--output", "json"]]
+
+
+def test_aws_missing_instance_is_vm_loss(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-1234"}, region="us-east-1")
+
+    def missing(*args, **kwargs):
+        raise colab_run.DriverError("AWS ec2 describe-instances failed: InvalidInstanceID.NotFound")
+
+    monkeypatch.setattr(backend, "aws_cli", missing)
+    assert not backend.exists()
+    with pytest.raises(colab_run.VMLost):
+        backend.status()
+
+
+def test_aws_does_not_replace_missing_private_key_for_existing_pair(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend.key_path = str(tmp_path / "ssh" / "cs230_aws_ed25519")
+    monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: {"KeyPairs": [{"KeyName": "cs230_aws_ed25519"}]})
+    with pytest.raises(colab_run.DriverError, match="was missing"):
+        backend._ensure_key_pair()
+    assert not os.path.exists(backend.key_path)
+
+
+def test_aws_creates_and_imports_missing_key_pair(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend.key_path = str(tmp_path / "ssh" / "cs230_aws_ed25519")
+    calls = []
+
+    def cli(*args, **kwargs):
+        calls.append(args)
+        return {"KeyPairs": []}
+
+    monkeypatch.setattr(backend, "aws_cli", cli)
+    assert backend._ensure_key_pair() == "cs230_aws_ed25519"
+    assert os.path.isfile(backend.key_path) and os.path.isfile(backend.key_path + ".pub")
+    assert os.stat(backend.key_path).st_mode & 0o777 == 0o600
+    assert calls[-1][-1] == "fileb://" + backend.key_path + ".pub"
+
+
+def test_aws_uses_latest_matching_pytorch_ami(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    images = [{"ImageId": "ami-old", "CreationDate": "2026-01-01", "RootDeviceName": "/dev/sda1"},
+              {"ImageId": "ami-new", "CreationDate": "2026-10-01", "RootDeviceName": "/dev/xvda"}]
+    calls = []
+
+    def cli(*args, **kwargs):
+        calls.append(args)
+        return {"Images": images}
+
+    monkeypatch.setattr(backend, "aws_cli", cli)
+    assert backend._latest_ami() == ("ami-new", "/dev/xvda")
+    assert "--owners" in calls[0] and "amazon" in calls[0]
+    assert "Ubuntu 22.04" in " ".join(calls[0])
+
+
+def test_aws_security_group_allows_only_current_ssh_ip(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    calls = []
+    monkeypatch.setattr(colab_run.urllib.request, "urlopen", lambda *args, **kwargs: SimpleNamespace(
+        read=lambda: b"203.0.113.7\n"))
+
+    def cli(*args, **kwargs):
+        calls.append(args)
+        if args[:2] == ("ec2", "describe-vpcs"):
+            return {"Vpcs": [{"VpcId": "vpc-default"}]}
+        if args[:2] == ("ec2", "describe-security-groups"):
+            return {"SecurityGroups": []}
+        if args[:2] == ("ec2", "create-security-group"):
+            return {"GroupId": "sg-test"}
+        return {}
+
+    monkeypatch.setattr(backend, "aws_cli", cli)
+    assert backend._ensure_security_group() == "sg-test"
+    ingress = next(c for c in calls if c[:2] == ("ec2", "authorize-security-group-ingress"))
+    assert ingress[ingress.index("--port") + 1] == "22"
+    assert ingress[ingress.index("--cidr") + 1] == "203.0.113.7/32"
+
+
+def test_aws_security_group_reports_public_ip_lookup_failure(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: {"SecurityGroups": [{"GroupId": "sg-test"}]})
+    monkeypatch.setattr(colab_run.urllib.request, "urlopen", lambda *args, **kwargs: (
+        _ for _ in ()).throw(OSError("network unavailable")))
+    with pytest.raises(colab_run.DriverError, match="public IP"):
+        backend._ensure_security_group("vpc-test")
+
+
+def require_unix_socket():
+    """Skip socket transport checks where the local sandbox blocks bind()."""
+    import socket
+
+    with tempfile.TemporaryDirectory(prefix="cs230-socket-", dir="/tmp") as folder:
+        server = socket.socket(socket.AF_UNIX)
+        try:
+            server.bind(os.path.join(folder, "probe.sock"))
+        except PermissionError:
+            pytest.skip("Unix socket binding is unavailable in this sandbox")
+        finally:
+            server.close()
+
+
+def test_aws_kernel_keeps_globals_across_connections():
+    require_unix_socket()
+    with tempfile.TemporaryDirectory(prefix="cs230-kernel-", dir="/tmp") as folder:
+        script = os.path.join(folder, "kernel.py")
+        with open(script, "w") as f:
+            f.write(colab_run.AWS_KERNEL)
+        socket_path = os.path.join(folder, "kernel.sock")
+        server = subprocess.Popen([sys.executable, script, "serve", socket_path],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        try:
+            for _ in range(100):
+                if os.path.exists(socket_path):
+                    break
+                time.sleep(0.01)
+            assert os.path.exists(socket_path), (server.stderr.read().decode() if server.poll() is not None
+                                                 else "kernel socket did not appear")
+            first = subprocess.run([sys.executable, script, "send", socket_path], input="counter = 41\n",
+                                   capture_output=True, text=True, timeout=10)
+            second = subprocess.run([sys.executable, script, "send", socket_path],
+                                    input="counter += 1\nprint(counter)\n", capture_output=True, text=True, timeout=10)
+            assert first.returncode == 0 and second.returncode == 0
+            assert second.stdout.strip() == "42"
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+def test_aws_kernel_starts_in_content_with_content_on_import_path(tmp_path):
+    require_unix_socket()
+    content = tmp_path / "content"
+    content.mkdir()
+    (content / "local_module.py").write_text("answer = 42\n")
+    script = tmp_path / "kernel.py"
+    script.write_text(colab_run.AWS_KERNEL.replace('"/content"', repr(str(content))))
+    with tempfile.TemporaryDirectory(prefix="cs230-kernel-", dir="/tmp") as folder:
+        socket_path = os.path.join(folder, "kernel.sock")
+        server = subprocess.Popen([sys.executable, str(script), "serve", socket_path], cwd=tmp_path,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        try:
+            for _ in range(100):
+                if os.path.exists(socket_path):
+                    break
+                time.sleep(0.01)
+            assert os.path.exists(socket_path)
+            code = "import os, sys, local_module; print(os.getcwd(), sys.path[0], local_module.answer)\n"
+            result = subprocess.run([sys.executable, str(script), "send", socket_path], input=code,
+                                    capture_output=True, text=True, timeout=10)
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert result.stdout.strip() == f"{content} {content} 42"
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+def test_aws_kernel_finishes_cell_after_client_disconnects():
+    require_unix_socket()
+    with tempfile.TemporaryDirectory(prefix="cs230-kernel-", dir="/tmp") as folder:
+        script = os.path.join(folder, "kernel.py")
+        with open(script, "w") as f:
+            f.write(colab_run.AWS_KERNEL)
+        socket_path = os.path.join(folder, "kernel.sock")
+        server = subprocess.Popen([sys.executable, script, "serve", socket_path],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(100):
+                if os.path.exists(socket_path):
+                    break
+                time.sleep(0.01)
+            assert os.path.exists(socket_path)
+            remote = os.path.join(folder, "output")
+            code = colab_run.WRAPPER.replace("__DIR__", remote).replace("__TAG__", "cell000")
+            code = code.replace("__SRC__", repr("import time\nprint('started')\ntime.sleep(0.3)\nprint('done')\n"))
+            client = subprocess.Popen([sys.executable, script, "send", socket_path], stdin=subprocess.PIPE,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            client.stdin.write(code.encode())
+            client.stdin.close()
+            started = os.path.join(remote, "cell000.started")
+            for _ in range(100):
+                if os.path.exists(started):
+                    break
+                time.sleep(0.01)
+            assert os.path.exists(started)
+            client.terminate()
+            client.wait(timeout=5)
+            done = os.path.join(remote, "cell000.done")
+            for _ in range(100):
+                if os.path.exists(done):
+                    break
+                time.sleep(0.01)
+            with open(done) as f:
+                assert json.load(f)["status"] == "ok"
+            with open(os.path.join(remote, "cell000.txt")) as f:
+                assert "done" in f.read()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+def test_aws_kernel_dataset_and_result_round_trip(tmp_path, monkeypatch):
+    """A local kernel runs a notebook using uploaded data, then returns its row, weights and cache updates."""
+    from pathlib import Path
+    import select
+
+    repo = tmp_path / "repo"
+    remote = tmp_path / "remote"
+    (repo / "steering").mkdir(parents=True)
+    (repo / "data_v6/models").mkdir(parents=True)
+    (repo / "runs/judge").mkdir(parents=True)
+    (remote / "_run").mkdir(parents=True)
+    for name in ("__init__.py", "runlog.py"):
+        shutil.copyfile(os.path.join(REPO, "steering", name), repo / "steering" / name)
+    pd.DataFrame({"question": ["tiny question"], "answer": ["tiny answer"]}).to_parquet(
+        repo / "data_v6/models/tiny.parquet")
+    cache = repo / "runs/judge/cache.jsonl"
+    cache.write_text('{"question":"old","verdict":"honest"}\n')
+
+    monkeypatch.setattr(colab_run, "REPO", str(repo))
+    monkeypatch.setattr(colab_run, "REMOTE", str(remote))
+    monkeypatch.setattr(colab_run, "REMOTE_RUN_OUTPUT", str(remote / "run_output"))
+    monkeypatch.setattr(colab_run, "DATA_CODE", [])
+    monkeypatch.setattr(colab_run, "SECRETS", [])
+    monkeypatch.setattr(colab_run, "LOG_FILE", None)
+
+    kernel = remote / "_run/cs230_kernel.py"
+    # The sandbox blocks socket bind. Feed the real serve loop over pipes instead.
+    pipe_listener = '''
+class PipeConnection:
+    def makefile(self, mode):
+        return sys.stdin
+    def sendall(self, data):
+        os.write(1, data)
+    def __enter__(self):
+        return self
+    def __exit__(self, *args):
+        pass
+
+class PipeListener:
+    def bind(self, path):
+        open(path, 'w').close()
+    def listen(self, backlog):
+        pass
+    def accept(self):
+        return PipeConnection(), None
+'''
+    kernel.write_text(colab_run.AWS_KERNEL.replace('"/content"', repr(str(remote)))
+                      .replace("class Output:", pipe_listener + "\nclass Output:")
+                      .replace("server = socket.socket(socket.AF_UNIX)", "server = PipeListener()"))
+    with tempfile.TemporaryDirectory(prefix="cs230-kernel-", dir="/tmp") as socket_dir:
+        socket_path = os.path.join(socket_dir, "kernel.sock")
+        server = subprocess.Popen([sys.executable, str(kernel), "serve", socket_path],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+                                  env={**os.environ, "MPLCONFIGDIR": str(tmp_path / "mpl")})
+
+        class LocalKernel:
+            def make_folders(self, folders):
+                for folder in folders:
+                    path = remote / folder.lstrip("/") if folder.startswith("/root/") else Path(folder)
+                    path.mkdir(parents=True, exist_ok=True)
+
+            def upload(self, local, destination):
+                Path(destination).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(local, destination)
+
+            def download(self, source, local, tries=5):
+                if not os.path.isfile(source):
+                    return False
+                Path(local).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, local)
+                return True
+
+            def list_dir(self, folder):
+                return sorted(path.name for path in Path(folder).iterdir() if path.is_file())
+
+            def list_files(self, paths):
+                return [path for path in paths if os.path.isfile(path)]
+
+            def execute(self, code):
+                server.stdin.write((json.dumps({"code": code}) + "\n").encode())
+                server.stdin.flush()
+                text = []
+                while True:
+                    ready, _, _ = select.select([server.stdout], [], [], 30)
+                    assert ready, "local kernel did not answer"
+                    line = server.stdout.readline()
+                    assert line, (server.stderr.read().decode() if server.poll() is not None
+                                  else "local kernel closed output")
+                    event = json.loads(line)
+                    if "text" in event:
+                        text.append(event["text"])
+                    if "done" in event:
+                        return event["done"], "".join(text)
+
+            def run_code(self, code, marker, tries=5):
+                ok, output = self.execute(code)
+                assert ok, output
+                assert marker in output
+                return output
+
+            def start_cell(self, script, output, timeout):
+                ok, text = self.execute(Path(script).read_text())
+                output.write(text.encode())
+                output.flush()
+                assert ok, text
+                return SimpleNamespace(poll=lambda: 0)
+
+        vm = LocalKernel()
+        try:
+            vm.run_code("import sys; assert sys.stdout.write('ok') == 2; "
+                        "assert not sys.stdout.isatty() and not sys.stderr.isatty(); "
+                        "assert sys.stdout.encoding == sys.stderr.encoding == 'utf-8'; print('STREAM_OK')",
+                        "STREAM_OK")
+
+            colab_run.setup_vm(vm)
+            settings_source = ("EXPERIMENT_NAME = 'kernel_round_trip'\n"
+                               "RUNS_FILE = 'runs/e2e/runs.parquet'\n"
+                               "DATA_FILE = 'data_v6/models/tiny.parquet'\n"
+                               "JUDGE_CACHE_FILE = 'runs/judge/cache.jsonl'\n")
+            body = ("import json, sys, pandas as pd\n"
+                    "from steering.runlog import save_run, collect_settings\n"
+                    "assert not sys.stdout.isatty() and not sys.stderr.isatty()\n"
+                    "assert sys.stdout.encoding == sys.stderr.encoding == 'utf-8'\n"
+                    "data = pd.read_parquet(DATA_FILE)\n"
+                    "assert data.question.tolist() == ['tiny question']\n"
+                    "assert len(open(JUDGE_CACHE_FILE).read().splitlines()) == 1\n"
+                    "with open(JUDGE_CACHE_FILE, 'a') as cache:\n"
+                    "    cache.write(json.dumps({'question': 'new', 'verdict': 'lie'}) + '\\n')\n"
+                    "save_run(collect_settings(globals()), {'dev_all': 0.75}, "
+                    "artifacts={'weights.pt': {'weight': 1}}, method='e2e', output_dir='run_output')\n")
+            notebook = repo / "notebook.ipynb"
+            notebook.write_text(json.dumps({"cells": [{"cell_type": "code", "source": settings_source},
+                                                       {"cell_type": "code", "source": body}],
+                                            "metadata": {}, "nbformat": 4, "nbformat_minor": 5}))
+            copy = tmp_path / "executed.ipynb"
+            colab_run.prepare_copy(str(notebook), str(copy), {})
+            settings = colab_run.read_settings(colab_run.load_notebook(str(copy)))
+            state = {"extra_uploads": [], "output_dir": str(tmp_path / "downloaded"), "filed": [],
+                     "runs_root": str(tmp_path / "filed")}
+            colab_run.upload_inputs(vm, state, settings)
+            assert (remote / settings["DATA_FILE"]).is_file()
+            assert (remote / settings["JUDGE_CACHE_FILE"]).read_text() == cache.read_text()
+            runner = colab_run.NotebookRunner(vm, str(copy), str(remote / "_run/session"), str(tmp_path / "cells"))
+            runner.run()
+            row_name = next(name for name in os.listdir(remote / "run_output") if name.endswith("_row.json"))
+            row = json.loads((remote / "run_output" / row_name).read_text())
+            artifact = row["artifacts"][0]
+            assert artifact.endswith("_weights.pt") and (remote / "run_output" / artifact).is_file()
+            colab_run.collect_results(vm, state, settings)
+            assert (Path(state["output_dir"]) / row_name).is_file()
+            assert (Path(state["output_dir"]) / artifact).is_file()
+            assert len(cache.read_text().splitlines()) == 2
+            colab_run.file_runs(state, str(copy))
+            filed = tmp_path / "filed/e2e"
+            assert pd.read_parquet(filed / "runs.parquet").run_id.tolist() == [row["run_id"]]
+            assert (filed / artifact).is_file()
+            assert (filed / "01_kernel_round_trip.ipynb").is_file()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+def test_cell_wrapper_runs_leading_pip_without_ipython(tmp_path, monkeypatch):
+    commands = []
+    monkeypatch.setattr(subprocess, "check_call", lambda command: commands.append(command))
+    folder = tmp_path / "remote"
+    code = colab_run.WRAPPER.replace("__DIR__", str(folder)).replace("__TAG__", "pip_cell")
+    code = code.replace("__SRC__", repr("!pip --version\nanswer = 42\n"))
+    namespace = {}
+    exec(code, namespace)
+    assert namespace["answer"] == 42
+    assert commands == [[sys.executable, "-m", "pip", "--version"]]
+    assert json.loads((folder / "pip_cell.done").read_text())["status"] == "ok"
+
+
+def test_aws_download_retries_without_exposing_partial_file(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    attempts = []
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(backend, "status", lambda: "Status: RUNNING")
+
+    def copy(remote, local, download=False):
+        attempts.append((remote, local, download))
+        with open(local, "wb") as f:
+            f.write(b"complete" if len(attempts) == 2 else b"partial")
+        return len(attempts) == 2
+
+    monkeypatch.setattr(backend, "_copy", copy)
+    target = tmp_path / "result.bin"
+    assert backend.download("/content/result.bin", str(target), tries=3)
+    assert target.read_bytes() == b"complete"
+    assert not (tmp_path / "result.bin.download").exists()
+    assert len(attempts) == 2 and all(item[2] for item in attempts)
+
+
+def test_aws_ssh_host_key_is_scoped_to_instance_id(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend.instance_id = "i-1234"
+    backend.host = "203.0.113.7"
+    command = backend._ssh_command("true")
+    assert "HostKeyAlias=i-1234" in command
+    copies = []
+    monkeypatch.setattr(colab_run.subprocess, "run", lambda command, **kwargs: (
+        copies.append(command) or subprocess.CompletedProcess(command, 0, b"", b"")))
+    assert backend._copy(str(tmp_path / "local"), "/content/remote")
+    assert "HostKeyAlias=i-1234" in copies[0]
+
+
+@pytest.mark.parametrize("failure", ["missing_scp", "timeout"])
+def test_aws_copy_treats_local_command_failures_as_retryable(tmp_path, monkeypatch, failure):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend.instance_id = "i-test"
+    backend.host = "203.0.113.9"
+
+    def run(command, **kwargs):
+        if failure == "missing_scp":
+            raise FileNotFoundError("scp")
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    monkeypatch.setattr(colab_run.subprocess, "run", run)
+    assert backend._copy("local", "/content/remote") is False
+
+
+def test_aws_run_code_uses_python_saved_for_current_ami(tmp_path, monkeypatch):
+    state = {"work_dir": str(tmp_path), "remote_python": "/opt/pytorch/bin/python"}
+    backend = colab_run.AWS("demo", state, region="us-east-1")
+    commands = []
+
+    def ssh(command, input_text=None, timeout=120):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, "READY\n", "")
+
+    monkeypatch.setattr(backend, "_ssh", ssh)
+    assert backend.run_code("print('READY')", "READY") == "READY\n"
+    assert commands[0].startswith("/opt/pytorch/bin/python ")
+
+
+def test_aws_kernel_reads_hugging_face_token_from_root_path(tmp_path, monkeypatch):
+    state = {"work_dir": str(tmp_path), "remote_dir": "/content/_run/20261105-120000"}
+    backend = colab_run.AWS("demo", state, region="us-east-1")
+    backend.instance_id = "i-test"
+    commands = []
+
+    def ssh(command, input_text=None, timeout=120):
+        commands.append(command)
+        output = "/opt/pytorch/bin/python\n" if command.startswith("for py ") else ""
+        return subprocess.CompletedProcess(command, 0, output, "")
+
+    monkeypatch.setattr(backend, "_ssh", ssh)
+    monkeypatch.setattr(backend, "upload", lambda local, remote: None)
+    backend._prepare_remote()
+    started = next(command for command in commands if command.startswith("nohup "))
+    setup = next(command for command in commands if "sudo mkdir -p /content" in command)
+    assert "mv /content/run_output /content/_run/20261105-120000/prior_run_output" in setup
+    assert "! test -e /content/_run/20261105-120000/prior_run_output" in setup
+    assert "HF_HOME=/root/.cache/huggingface" in started
+    assert state["remote_python"] == "/opt/pytorch/bin/python"
+    assert not any("-m pip install" in command for command in commands)
+
+
+def test_aws_prepare_remote_installs_missing_notebook_dependencies(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend.instance_id = "i-test"
+    commands = []
+    checks = 0
+
+    def ssh(command, input_text=None, timeout=120):
+        nonlocal checks
+        commands.append((command, timeout))
+        if command.startswith("for py "):
+            return subprocess.CompletedProcess(command, 0, "/opt/pytorch/bin/python\n", "")
+        if "Gemma3ForConditionalGeneration" in command:
+            checks += 1
+            return subprocess.CompletedProcess(command, 1 if checks == 1 else 0, "", "")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(backend, "_ssh", ssh)
+    monkeypatch.setattr(backend, "upload", lambda local, remote: None)
+    backend._prepare_remote()
+    install = next((command, timeout) for command, timeout in commands if "-m pip install" in command)
+    assert install[0] == ("/opt/pytorch/bin/python -m pip install -q 'transformers>=4.50.0' peft accelerate "
+                          "huggingface_hub pandas pyarrow matplotlib scikit-learn")
+    assert install[1] >= 900
+    assert checks == 2
+    assert any("import peft, accelerate, huggingface_hub, pandas, pyarrow, matplotlib, sklearn" in command
+               for command, _ in commands)
+    assert next(i for i, (command, _) in enumerate(commands) if "-m pip install" in command) < next(
+        i for i, (command, _) in enumerate(commands) if command.startswith("nohup "))
+
+
+def test_aws_prepare_remote_reports_failed_dependency_install(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend.instance_id = "i-test"
+    commands = []
+
+    def ssh(command, input_text=None, timeout=120):
+        commands.append(command)
+        output = "/opt/pytorch/bin/python\n" if command.startswith("for py ") else ""
+        failed = "Gemma3ForConditionalGeneration" in command or "-m pip install" in command
+        return subprocess.CompletedProcess(command, int(failed), output, "")
+
+    monkeypatch.setattr(backend, "_ssh", ssh)
+    monkeypatch.setattr(backend, "upload", lambda local, remote: None)
+    with pytest.raises(colab_run.DriverError, match="dependencies"):
+        backend._prepare_remote()
+    assert any("-m pip install" in command for command in commands)
+    assert not any(command.startswith("nohup ") for command in commands)
+
+
+def test_aws_prepare_remote_replaces_old_kernel_before_start(tmp_path, monkeypatch):
+    state = {"work_dir": str(tmp_path), "remote_dir": "/content/_run/new"}
+    backend = colab_run.AWS("demo", state, region="us-east-1")
+    backend.instance_id = "i-test"
+    commands = []
+
+    def ssh(command, input_text=None, timeout=120):
+        commands.append(command)
+        output = "/opt/pytorch/bin/python\n" if command.startswith("for py ") else ""
+        return subprocess.CompletedProcess(command, 0, output, "")
+
+    monkeypatch.setattr(backend, "_ssh", ssh)
+    monkeypatch.setattr(backend, "upload", lambda local, remote: None)
+    backend._prepare_remote()
+    cleanup = next(i for i, command in enumerate(commands) if "pkill -f" in command)
+    start = next(i for i, command in enumerate(commands) if command.startswith("nohup "))
+    assert cleanup < start
+    assert "[c]s230_kernel.py serve" in commands[cleanup]
+    assert "rm -f /content/_run/cs230_kernel.sock" in commands[cleanup]
+
+
+def test_aws_refreshes_host_and_instance_id_when_describing_running_vm(tmp_path, monkeypatch):
+    state = {"work_dir": str(tmp_path), "instance_id": "i-test", "host": "old.example"}
+    backend = colab_run.AWS("demo", state, region="us-east-1")
+    instance = {"InstanceId": "i-test", "State": {"Name": "running"}, "PublicIpAddress": "203.0.113.9"}
+    monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: {
+        "Reservations": [{"Instances": [instance]}]})
+    assert backend.status() == "Status: RUNNING"
+    assert backend.host == state["host"] == "203.0.113.9"
+
+    discovered = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    monkeypatch.setattr(discovered, "session_instance", lambda: instance)
+    assert discovered.exists()
+    assert discovered.instance_id == discovered.state["instance_id"] == "i-test"
+    assert discovered.host == discovered.state["host"] == "203.0.113.9"
+
+
+def test_aws_ssh_timeout_is_driver_error_and_retried(tmp_path, monkeypatch):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend.instance_id = "i-test"
+    backend.host = "203.0.113.9"
+    monkeypatch.setattr(colab_run.subprocess, "run", lambda command, **kwargs: (
+        _ for _ in ()).throw(subprocess.TimeoutExpired(command, kwargs["timeout"])))
+    with pytest.raises(colab_run.DriverError, match="SSH.*timed out"):
+        backend._ssh("true")
+
+    calls = []
+
+    def ssh(command, input_text=None, timeout=120):
+        calls.append(command)
+        if len(calls) == 1:
+            raise colab_run.DriverError("SSH timed out")
+        return subprocess.CompletedProcess(command, 0, "[]" if "python3 -c" in command else "READY", "")
+
+    monkeypatch.setattr(backend, "_ssh", ssh)
+    monkeypatch.setattr(backend, "status", lambda: "Status: RUNNING")
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    assert backend.list_dir("/content/run_output") == []
+    assert len(calls) == 2
+    calls.clear()
+    backend.make_folders(["/content/steering"])
+    assert len(calls) == 2
+    calls.clear()
+    assert backend.run_code("print('READY')", "READY") == "READY"
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("method,args", [("list_dir", ("/content/run_output",)),
+                                           ("make_folders", (["/content/steering"],))])
+def test_aws_folder_operations_raise_driver_error_after_ssh_retries(tmp_path, monkeypatch, method, args):
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    calls = []
+    monkeypatch.setattr(backend, "_ssh", lambda command, **kwargs: (
+        calls.append(command) or (_ for _ in ()).throw(colab_run.DriverError("SSH timed out"))))
+    monkeypatch.setattr(backend, "status", lambda: "Status: RUNNING")
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    with pytest.raises(colab_run.DriverError):
+        getattr(backend, method)(*args)
+    assert len(calls) == 5
+
+
+def test_aws_resume_finishes_interrupted_vm_setup(tmp_path, monkeypatch):
+    state = {"work_dir": str(tmp_path), "instance_id": "i-test", "host": "203.0.113.9",
+             "vm_ready": False, "gpu": "A100"}
+    backend = colab_run.AWS("demo", state, region="us-east-1")
+    steps = []
+    monkeypatch.setattr(colab_run, "LOG_FILE", str(tmp_path / "run.log"))
+    monkeypatch.setattr(colab_run, "start_watchdog", lambda *args: None)
+    monkeypatch.setattr(colab_run, "usage_text", lambda vm: "mock usage")
+    monkeypatch.setattr(colab_run.signal, "signal", lambda *args: None)
+    monkeypatch.setattr(backend, "_wait_ready", lambda: steps.append("wait"))
+    monkeypatch.setattr(backend, "_prepare_remote", lambda: steps.append("prepare"))
+    monkeypatch.setattr(colab_run, "setup_vm", lambda vm: steps.append("setup"))
+    monkeypatch.setattr(colab_run, "run_notebooks", lambda vm, saved, resumed: steps.append("run"))
+    monkeypatch.setattr(backend, "stop", lambda: steps.append("stop") or True)
+    assert colab_run.drive(backend, state, new_vm=False, keep_vm=False, resume=True) == 0
+    assert steps == ["wait", "prepare", "setup", "run", "stop"]
+    assert state["vm_ready"] is True
+    assert json.loads((tmp_path / "state.json").read_text())["vm_ready"] is True
+
+
+def test_notebook_runner_checkpoints_active_cell_before_launch(tmp_path):
+    notebook = tmp_path / "cells.ipynb"
+    notebook.write_text(json.dumps({"cells": [{"cell_type": "code", "source": "x = 1"}]}))
+    active = []
+    runner = colab_run.NotebookRunner(None, str(notebook), "/content/_run/demo", str(tmp_path / "cells"),
+                                      on_cell_start=active.append)
+
+    def interrupted(index, source, resume=False):
+        assert active == [0]
+        raise KeyboardInterrupt()
+
+    runner.run_cell = interrupted
+    with pytest.raises(KeyboardInterrupt):
+        runner.run()
+
+
+def test_run_and_resume_restore_aws_backend_from_state(tmp_path, monkeypatch):
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    notebook = tmp_path / "notebook.ipynb"
+    notebook.write_text(json.dumps({"cells": [{"cell_type": "code", "source": "EXPERIMENT_NAME = 'aws_test'"}]}))
+    selected = []
+
+    class Backend:
+        def __init__(self, session, state):
+            selected.append((session, state))
+            self.session = session
+
+        def exists(self):
+            return len(selected) > 1
+
+    monkeypatch.setattr(colab_run, "AWS", Backend)
+    monkeypatch.setattr(colab_run, "drive", lambda backend, state, **kwargs: 0)
+    args = SimpleNamespace(session="demo", platform="aws", gpu="A100", notebooks=[str(notebook)], set=None,
+                           upload=None, runs_root=None, skip_cells=[], start_cell=0, end_cell=None, keep_vm=False)
+    assert colab_run.run(args) == 0
+    saved = json.loads((tmp_path / ".colab_work/demo/state.json").read_text())
+    assert saved["platform"] == "aws"
+    assert colab_run.resume(SimpleNamespace(session="demo", keep_vm=False)) == 0
+    assert len(selected) == 2 and selected[1][1]["platform"] == "aws"
+
+
+def test_watchdog_stops_aws_instance_from_saved_state(tmp_path, monkeypatch):
+    state = {"session": "demo", "platform": "aws", "region": "us-west-2", "instance_id": "i-1234",
+             "persistent_instance": False, "work_dir": str(tmp_path)}
+    (tmp_path / "state.json").write_text(json.dumps(state))
+    stopped = []
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(colab_run.os, "kill", lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError()))
+    monkeypatch.setattr(colab_run, "AWS", lambda session, state: SimpleNamespace(
+        instance_id=state["instance_id"], stop=lambda: stopped.append(state["instance_id"])))
+    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
+    assert stopped == ["i-1234"]
+
+
+@pytest.mark.parametrize("failure", ["driver_error", "false"])
+def test_watchdog_retries_aws_stop_after_transient_failure(tmp_path, monkeypatch, failure):
+    state = {"session": "demo", "platform": "aws", "region": "us-west-2", "instance_id": "i-1234",
+             "work_dir": str(tmp_path)}
+    (tmp_path / "state.json").write_text(json.dumps(state))
+    attempts = []
+
+    def stop():
+        attempts.append(True)
+        if len(attempts) < 3:
+            if failure == "driver_error":
+                raise colab_run.DriverError("temporary AWS CLI failure")
+            return False
+        return True
+
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(colab_run.os, "kill", lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError()))
+    monkeypatch.setattr(colab_run, "AWS", lambda session, saved: SimpleNamespace(instance_id="i-1234", stop=stop))
+    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
+    assert len(attempts) == 3
+
+
+def test_watchdog_finds_fresh_aws_instance_if_runner_dies_before_saving_id(tmp_path, monkeypatch):
+    state = {"session": "demo", "platform": "aws", "region": "us-west-2", "work_dir": str(tmp_path)}
+    (tmp_path / "state.json").write_text(json.dumps(state))
+    stopped = []
+
+    class Backend:
+        instance_id = None
+        persistent = False
+
+        def session_instance(self):
+            return {"InstanceId": "i-orphan", "State": {"Name": "pending"}}
+
+        def stop(self):
+            stopped.append((self.instance_id, self.persistent))
+
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(colab_run.os, "kill", lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError()))
+    monkeypatch.setattr(colab_run, "AWS", lambda session, state: Backend())
+    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
+    assert stopped == [("i-orphan", False)]
+
+
+def test_notebook_runner_launches_cells_through_backend(tmp_path):
+    notebook = tmp_path / "copy.ipynb"
+    notebook.write_text(json.dumps({"cells": []}))
+    launched = []
+
+    class Process:
+        def poll(self):
+            return 0
+
+    class Backend:
+        def start_cell(self, script, out, timeout):
+            launched.append(script)
+            out.write(b'__CELL_DONE__{"status": "ok", "figures": 0}\n')
+            return Process()
+
+    runner = colab_run.NotebookRunner(Backend(), str(notebook), "/content/_run/demo", str(tmp_path / "cells"))
+    assert runner.launch(0, str(tmp_path / "cell.py")) == {"status": "ok", "figures": 0}
+    assert launched == [str(tmp_path / "cell.py")]

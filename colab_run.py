@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Run a notebook on a Colab GPU and file the run: one row in its runs parquet + the executed notebook.
+"""Run a notebook on Colab or AWS EC2 and file the run: one row in its runs parquet + the executed notebook.
 
-Usage (from the repo root; the `colab` CLI must be logged in: `uv tool install google-colab-cli`, then any colab
-command asks you to log in once; on a cloud machine, set COLAB_TOKEN_JSON instead, see below):
+Usage (from the repo root; Colab needs a logged-in `colab` CLI, AWS needs a configured AWS CLI and SSH):
     python colab_run.py run notebooks/icv_v6.ipynb --session cs230-icv
+    python colab_run.py run notebooks/icv_v6.ipynb --session cs230-icv --platform aws
     python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set TRAIN_ROUNDS=6 --set LAMBDA_INIT=0.3
     python colab_run.py resume --session cs230-icv           re-attach to a VM that is still running
     python colab_run.py ingest run_output/<run_id>_row.json --notebook <executed notebook>     file a run made elsewhere
     python colab_run.py results                              every filed run in one table, best dev lie rate first
 
 What `run` does:
-  1. starts a watchdog, then a VM (A100 by default; retried every minute while none is free; refuses if 2 sessions
-     already run),
+  1. starts a watchdog, then a VM (Colab A100 by default; AWS maps A100 to g6e.xlarge; at most 2 per platform),
   2. uploads your Hugging Face token and OpenAI key (the HF_TOKEN / OPENAI_API_KEY environment variables if set, else
      ~/.cache/huggingface/token and api_keys/openai_api_key.txt; outside /content on the VM, so they are never
      downloaded back), the steering/ package, the few data_v6/ files that say how a reply is read for the judge
@@ -23,7 +22,8 @@ What `run` does:
      created at a Settings path (e.g. a new judge cache), then files the run: the row goes into the notebook's
      RUNS_FILE and the executed copy next to it as <NN>_<EXPERIMENT_NAME>.ipynb (steering/runlog.py); a QUICK_TEST
      run goes under .colab_work/quick_tests instead, never into runs/,
-  5. stops the VM at the end, after an error or on Ctrl-C; incomplete collection gets a bounded window for resume.
+  5. stops the VM at the end, after an error or on Ctrl-C (fresh AWS instances are terminated); incomplete collection
+     gets a bounded window for resume.
      The watchdog stops it too if this script dies or makes no progress for 60 minutes (a long cell counts as
      progress while the VM answers; no cell may run longer than 8 hours).
 
@@ -49,15 +49,18 @@ import argparse
 import ast
 import base64
 import datetime
+import ipaddress
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 
 REPO = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, REPO)
@@ -254,6 +257,416 @@ class Colab:
         log(f"COULD NOT STOP {self.session}: run `colab stop -s {self.session}` (the watchdog tries again too)")
         return False
 
+    def start_cell(self, script, output, timeout):
+        return subprocess.Popen(["colab", "exec", "-s", self.session, "-f", script, "--timeout", str(timeout)],
+                                stdout=output, stderr=subprocess.STDOUT)
+
+
+class AWS:
+    """One EC2 session, using the AWS CLI for lifecycle and SSH for notebook files and cells."""
+
+    def __init__(self, session, state, region=None):
+        self.session = session
+        self.state = state
+        self.region = region or state.get("region") or aws_region()
+        self.state["region"] = self.region
+        self.instance_id = state.get("instance_id")
+        self.launch_attempted = False
+        self.persistent = state.get("persistent_instance", False)
+        self.host = state.get("host")
+        self.key_path = os.path.expanduser("~/.ssh/cs230_aws_ed25519")
+        self.remote_python = state.get("remote_python", "/opt/pytorch/bin/python")
+
+    def aws_cli(self, *args, timeout=900):
+        try:
+            result = subprocess.run(["aws", *args, "--region", self.region, "--output", "json"],
+                                    capture_output=True, text=True, timeout=timeout)
+        except (FileNotFoundError, subprocess.TimeoutExpired) as error:
+            raise DriverError(f"AWS {' '.join(args[:2])} did not answer: {error}") from error
+        if result.returncode:
+            raise DriverError(f"AWS {' '.join(args[:2])} failed: {result.stderr.strip()[:500]}")
+        return json.loads(result.stdout) if result.stdout.strip() else {}
+
+    def instances(self, *filters):
+        result = self.aws_cli("ec2", "describe-instances", "--filters", *filters)
+        return [instance for reservation in result.get("Reservations", [])
+                for instance in reservation.get("Instances", [])]
+
+    def session_instance(self):
+        if re.fullmatch(r"i-[0-9a-f]+", self.session):
+            result = self.aws_cli("ec2", "describe-instances", "--instance-ids", self.session)
+            matches = [instance for reservation in result.get("Reservations", [])
+                       for instance in reservation.get("Instances", [])]
+        else:
+            matches = self.instances(f"Name=tag:cs230-session,Values={self.session}")
+        matches = [instance for instance in matches if instance["State"]["Name"] not in ("terminated", "shutting-down")]
+        if len(matches) > 1:
+            raise DriverError(f"multiple EC2 instances match session {self.session}")
+        return matches[0] if matches else None
+
+    def exists(self):
+        if self.instance_id:
+            instance = self._instance_by_id()
+            return bool(instance and instance["State"]["Name"] in ("pending", "running"))
+        instance = self.session_instance()
+        if instance and instance["State"]["Name"] in ("pending", "running"):
+            self._remember_instance(instance)
+        return bool(instance and instance["State"]["Name"] in ("pending", "running"))
+
+    def _remember_instance(self, instance):
+        """Keep the SSH address current after a restart or an interrupted launch."""
+        self.instance_id = instance["InstanceId"]
+        self.host = instance.get("PublicIpAddress") or instance.get("PublicDnsName")
+        self.state["instance_id"] = self.instance_id
+        self.state["host"] = self.host
+
+    def _instance_by_id(self):
+        try:
+            result = self.aws_cli("ec2", "describe-instances", "--instance-ids", self.instance_id)
+        except DriverError as error:
+            if "InvalidInstanceID.NotFound" in str(error):
+                return None
+            raise
+        instance = next((item for reservation in result.get("Reservations", [])
+                         for item in reservation.get("Instances", [])), None)
+        if instance and instance["State"]["Name"] in ("pending", "running"):
+            self._remember_instance(instance)
+        return instance
+
+    def _ensure_key_pair(self):
+        name = "cs230_aws_ed25519"
+        pairs = self.aws_cli("ec2", "describe-key-pairs", "--filters", f"Name=key-name,Values={name}")
+        if pairs.get("KeyPairs") and not os.path.isfile(self.key_path):
+            raise DriverError(f"AWS key pair {name} exists, but {self.key_path} was missing")
+        os.makedirs(os.path.dirname(self.key_path), exist_ok=True)
+        if not os.path.isfile(self.key_path):
+            result = subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.key_path],
+                                    capture_output=True, text=True)
+            if result.returncode:
+                raise DriverError(f"could not create SSH key: {result.stderr.strip()}")
+        os.chmod(self.key_path, 0o600)
+        if not pairs.get("KeyPairs"):
+            if not os.path.isfile(self.key_path + ".pub"):
+                raise DriverError(f"missing public SSH key {self.key_path}.pub")
+            self.aws_cli("ec2", "import-key-pair", "--key-name", name,
+                         "--public-key-material", "fileb://" + self.key_path + ".pub")
+        return name
+
+    def _ensure_security_group(self, vpc_id=None):
+        if vpc_id is None:
+            vpcs = self.aws_cli("ec2", "describe-vpcs", "--filters", "Name=isDefault,Values=true").get("Vpcs", [])
+            if not vpcs:
+                raise DriverError("AWS needs a default VPC to launch a new instance")
+            vpc_id = vpcs[0]["VpcId"]
+        name = "cs230-colab-run-ssh"
+        groups = self.aws_cli("ec2", "describe-security-groups", "--filters",
+                              f"Name=group-name,Values={name}", f"Name=vpc-id,Values={vpc_id}").get("SecurityGroups", [])
+        if groups:
+            group = groups[0]
+        else:
+            group = self.aws_cli("ec2", "create-security-group", "--group-name", name,
+                                 "--description", "SSH for cs230 notebook runs", "--vpc-id", vpc_id)
+        group_id = group["GroupId"]
+        try:
+            address = urllib.request.urlopen("https://checkip.amazonaws.com", timeout=15).read().decode().strip()
+            ip = ipaddress.ip_address(address)
+        except (OSError, ValueError) as error:
+            raise DriverError(f"could not determine public IP for EC2 SSH: {error}") from error
+        cidr = f"{ip}/{32 if ip.version == 4 else 128}"
+        allowed = any(permission.get("FromPort") == 22 and permission.get("ToPort") == 22
+                      and any(item.get("CidrIp") == cidr for item in permission.get("IpRanges", []))
+                      for permission in group.get("IpPermissions", []))
+        if not allowed:
+            self.aws_cli("ec2", "authorize-security-group-ingress", "--group-id", group_id,
+                         "--protocol", "tcp", "--port", "22", "--cidr", cidr)
+        return group_id
+
+    def _latest_ami(self):
+        images = self.aws_cli("ec2", "describe-images", "--owners", "amazon", "--filters",
+                              "Name=name,Values=Deep Learning OSS Nvidia Driver AMI GPU PyTorch* (Ubuntu 22.04) *",
+                              "Name=state,Values=available").get("Images", [])
+        if not images:
+            raise DriverError("no AWS Deep Learning OSS Nvidia Driver PyTorch Ubuntu 22.04 AMI found")
+        image = max(images, key=lambda item: item["CreationDate"])
+        return image["ImageId"], image["RootDeviceName"]
+
+    def _wait_ready(self):
+        self.aws_cli("ec2", "wait", "instance-running", "--instance-ids", self.instance_id, timeout=900)
+        result = self.aws_cli("ec2", "describe-instances", "--instance-ids", self.instance_id)
+        instance = result["Reservations"][0]["Instances"][0]
+        self._remember_instance(instance)
+        if not self.host:
+            raise DriverError(f"EC2 instance {self.instance_id} has no public address for SSH")
+        save_state(self.state)
+
+    def new_vm(self, gpu):
+        running = self.instances("Name=tag-key,Values=cs230-session",
+                                 "Name=instance-state-name,Values=pending,running")
+        if len(running) >= MAX_SESSIONS:
+            raise DriverError(f"{len(running)} AWS sessions already running (at most {MAX_SESSIONS} at once)")
+        existing = self.session_instance()
+        if existing and existing["State"]["Name"] != "stopped":
+            raise DriverError(f"EC2 session {self.session} is {existing['State']['Name']}, not stopped")
+        key_name = self._ensure_key_pair()
+        if existing:
+            if existing.get("KeyName") != key_name:
+                raise DriverError(f"EC2 instance {existing['InstanceId']} has a different SSH key")
+            self.instance_id = existing["InstanceId"]
+            self.persistent = True
+            group_id = self._ensure_security_group(existing["VpcId"])
+            groups = [group["GroupId"] for group in existing.get("SecurityGroups", [])]
+            if group_id not in groups:
+                self.aws_cli("ec2", "modify-instance-attribute", "--instance-id", self.instance_id,
+                             "--groups", *groups, group_id)
+            if not any(tag.get("Key") == "cs230-session" for tag in existing.get("Tags", [])):
+                self.aws_cli("ec2", "create-tags", "--resources", self.instance_id, "--tags",
+                             f"Key=cs230-session,Value={self.session}")
+            self.state["instance_id"] = self.instance_id
+            self.state["persistent_instance"] = True
+            save_state(self.state)
+            self.aws_cli("ec2", "start-instances", "--instance-ids", self.instance_id)
+        else:
+            ami, root_device = self._latest_ami()
+            group_id = self._ensure_security_group()
+            volume = [{"DeviceName": root_device, "Ebs": {"VolumeSize": 100, "VolumeType": "gp3",
+                                                           "DeleteOnTermination": True, "Encrypted": True}}]
+            tags = [{"ResourceType": "instance", "Tags": [{"Key": "Name", "Value": f"cs230-{self.session}"},
+                                                          {"Key": "cs230-session", "Value": self.session}]}]
+            self.launch_attempted = True
+            result = self.aws_cli("ec2", "run-instances", "--image-id", ami, "--instance-type", aws_instance_type(gpu),
+                                  "--count", "1", "--key-name", key_name, "--security-group-ids", group_id,
+                                  "--metadata-options", "HttpTokens=required",
+                                  "--block-device-mappings", json.dumps(volume),
+                                  "--tag-specifications", json.dumps(tags))
+            self.instance_id = result["Instances"][0]["InstanceId"]
+            self.persistent = False
+        self.state["instance_id"] = self.instance_id
+        self.state["persistent_instance"] = self.persistent
+        save_state(self.state)  # a dead local runner must leave an instance id for resume and the watchdog
+        self._wait_ready()
+        self._prepare_remote()
+        log(f"EC2 {self.instance_id} ready ({aws_instance_type(gpu)})")
+
+    def _wait_for_shutdown(self):
+        outcome = "instance-stopped" if self.persistent else "instance-terminated"
+        self.aws_cli("ec2", "wait", outcome, "--instance-ids", self.instance_id, timeout=900)
+
+    def stop(self):
+        if not self.instance_id:
+            if not self.launch_attempted:
+                return True
+            try:
+                instance = self.session_instance()
+            except DriverError as error:
+                log(f"COULD NOT FIND EC2 session {self.session} after launch: {error}")
+                return False
+            if not instance or instance["State"]["Name"] not in ("pending", "running"):
+                return True
+            self._remember_instance(instance)
+        action = "stop-instances" if self.persistent else "terminate-instances"
+        try:
+            self.aws_cli("ec2", action, "--instance-ids", self.instance_id)
+            self._wait_for_shutdown()
+        except DriverError as error:
+            log(f"COULD NOT {action} {self.instance_id}: {error}")
+            return False
+        log(f"{action} {self.instance_id}")
+        return True
+
+    def status(self):
+        instance = self._instance_by_id()
+        if not instance or instance["State"]["Name"] not in ("pending", "running"):
+            raise VMLost(f"EC2 instance {self.instance_id} is no longer running")
+        heartbeat()
+        return "Status: RUNNING"
+
+    def is_idle(self):
+        self.status()  # also keeps the watchdog's progress heartbeat alive during a quiet cell
+        return False  # SSH keepalives detect a lost client; markers tell whether its cell ran.
+
+    def _ssh_command(self, command):
+        return ["ssh", "-i", self.key_path, "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new",
+                "-o", f"HostKeyAlias={self.instance_id}",
+                "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3",
+                f"ubuntu@{self.host}", command]
+
+    def _ssh(self, command, input_text=None, timeout=120):
+        try:
+            return subprocess.run(self._ssh_command(command), input=input_text, capture_output=True,
+                                  text=True, timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            raise DriverError(f"SSH to {self.instance_id} timed out") from error
+        except FileNotFoundError as error:
+            raise DriverError("SSH command was not found") from error
+
+    def _copy(self, source, target, download=False):
+        endpoint = f"ubuntu@{self.host}:"
+        if download:
+            source = endpoint + source
+        else:
+            target = endpoint + target
+        args = ["scp", "-q", "-i", self.key_path, "-o", "BatchMode=yes",
+                "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=15",
+                "-o", f"HostKeyAlias={self.instance_id}",
+                "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3", source, target]
+        try:
+            return subprocess.run(args, capture_output=True, timeout=900).returncode == 0
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            return False
+
+    def _prepare_remote(self):
+        for _ in range(30):
+            try:
+                if self._ssh("true", timeout=30).returncode == 0:
+                    break
+            except DriverError:
+                pass
+            time.sleep(10)
+        else:
+            raise DriverError(f"SSH did not become ready on {self.instance_id}")
+        run_dir = self.state.get("remote_dir", f"/content/_run/{int(time.time())}")
+        archive = shlex.quote(run_dir.rstrip("/") + "/prior_run_output")
+        setup = ("sudo mkdir -p /content /root/.cache/huggingface && "
+                 "sudo chown ubuntu:ubuntu /content /root /root/.cache /root/.cache/huggingface && "
+                 f"sudo chmod 700 /root && mkdir -p {shlex.quote(run_dir)} && "
+                 f"if test -d /content/run_output && ! test -e {archive}; "
+                 f"then mv /content/run_output {archive}; fi && "
+                 "mkdir -p /content/run_output")
+        result = self._ssh(setup)
+        if result.returncode:
+            raise DriverError(f"EC2 folder setup failed: {result.stderr.strip()[:500]}")
+        handle, source = tempfile.mkstemp(suffix=".py")
+        try:
+            with os.fdopen(handle, "w") as f:
+                f.write(AWS_KERNEL)
+            self.upload(source, "/content/_run/cs230_kernel.py")
+        finally:
+            os.remove(source)
+        locate = ('for py in /opt/pytorch/bin/python /opt/conda/envs/pytorch/bin/python; '
+                  'do if test -x "$py"; then echo "$py"; exit 0; fi; done; exit 1')
+        found = self._ssh(locate)
+        if found.returncode:
+            raise DriverError("EC2 PyTorch Python was not found on the selected AMI")
+        self.remote_python = found.stdout.strip()
+        self.state["remote_python"] = self.remote_python
+        save_state(self.state)
+        socket_path = "/content/_run/cs230_kernel.sock"
+        cleanup = ("pkill -f '[c]s230_kernel.py serve' || true; "
+                   f"rm -f {socket_path}")
+        result = self._ssh(cleanup)
+        if result.returncode:
+            raise DriverError(f"EC2 kernel cleanup failed: {result.stderr.strip()[:500]}")
+        python = shlex.quote(self.remote_python)
+        imports = ("from transformers import Gemma3ForConditionalGeneration; "
+                   "import peft, accelerate, huggingface_hub, pandas, pyarrow, matplotlib, sklearn")
+        check = f"{python} -c {shlex.quote(imports)}"
+        result = self._ssh(check)
+        if result.returncode == 255:
+            raise DriverError("SSH failed while checking EC2 notebook dependencies")
+        if result.returncode:
+            packages = "'transformers>=4.50.0' peft accelerate huggingface_hub pandas pyarrow matplotlib scikit-learn"
+            result = self._ssh(f"{python} -m pip install -q {packages}", timeout=1800)
+            if result.returncode or self._ssh(check).returncode:
+                raise DriverError("EC2 notebook dependencies could not be installed")
+        command = (f"nohup env HF_HOME=/root/.cache/huggingface {shlex.quote(self.remote_python)} "
+                   f"/content/_run/cs230_kernel.py serve {socket_path} "
+                   "> /content/_run/cs230_kernel.log 2>&1 < /dev/null &")
+        result = self._ssh(command)
+        if result.returncode:
+            raise DriverError(f"EC2 kernel could not start: {result.stderr.strip()[:500]}")
+        for _ in range(30):
+            if self._ssh(f"test -S {socket_path}").returncode == 0:
+                return
+            time.sleep(2)
+        raise DriverError("EC2 kernel socket did not appear")
+
+    def run_code(self, code, marker, tries=5):
+        command = (f"{shlex.quote(self.remote_python)} /content/_run/cs230_kernel.py "
+                   "send /content/_run/cs230_kernel.sock")
+        for attempt in range(tries):
+            try:
+                result = self._ssh(command, input_text=code, timeout=180)
+            except DriverError:
+                result = None
+            if result is not None and result.returncode == 0 and marker in result.stdout:
+                return result.stdout
+            self.status()
+            log(f"  retry {attempt + 1}: no {marker} yet")
+            time.sleep(15)
+        raise DriverError(f"code never printed {marker}")
+
+    def start_cell(self, script, output, timeout):
+        command = (f"{shlex.quote(self.remote_python)} /content/_run/cs230_kernel.py "
+                   "send /content/_run/cs230_kernel.sock")
+        with open(script, "rb") as source:
+            return subprocess.Popen(self._ssh_command(command), stdin=source,
+                                    stdout=output, stderr=subprocess.STDOUT)
+
+    def upload(self, local, remote):
+        for attempt in range(5):
+            if self._copy(local, remote):
+                return
+            self.status()
+            log(f"  upload retry {attempt + 1}: {local}")
+            time.sleep(15)
+        raise DriverError(f"upload failed: {local}")
+
+    def download(self, remote, local, tries=5):
+        os.makedirs(os.path.dirname(local) or ".", exist_ok=True)
+        temporary = local + ".download"
+        for _ in range(tries):
+            if self._copy(remote, temporary, download=True) and os.path.isfile(temporary):
+                os.replace(temporary, local)
+                return True
+            if os.path.exists(temporary):
+                os.remove(temporary)
+            self.status()
+            time.sleep(10)
+        return False
+
+    def make_folders(self, folders):
+        command = "mkdir -p " + " ".join(shlex.quote(path) for path in sorted(set(folders)))
+        for attempt in range(5):
+            try:
+                result = self._ssh(command)
+            except DriverError:
+                result = None
+            if result is not None and result.returncode == 0:
+                return
+            self.status()
+            log(f"  retry {attempt + 1}: making EC2 folders")
+            time.sleep(15)
+        raise DriverError("could not make EC2 folders")
+
+    def list_dir(self, folder):
+        script = ("import json,os; p=" + repr(folder) + "; "
+                  "print(json.dumps(sorted(x for x in os.listdir(p) if os.path.isfile(os.path.join(p,x))) "
+                  "if os.path.isdir(p) else []))")
+        for attempt in range(5):
+            try:
+                result = self._ssh("python3 -c " + shlex.quote(script))
+                if result.returncode == 0:
+                    listing = json.loads(result.stdout)
+                    heartbeat()
+                    return listing
+            except (DriverError, ValueError):
+                pass
+            self.status()
+            log(f"  retry {attempt + 1}: listing {folder}")
+            time.sleep(15)
+        raise DriverError(f"could not list EC2 folder {folder}")
+
+    def list_files(self, paths):
+        listings = {}
+        found = []
+        for path in paths:
+            folder = os.path.dirname(path)
+            if folder not in listings:
+                listings[folder] = self.list_dir(folder)
+            if os.path.basename(path) in listings[folder]:
+                found.append(path)
+        return found
+
 
 # ---------------------------------------------------------------------------
 # Notebooks and their Settings cell
@@ -380,6 +793,76 @@ def repo_paths(settings):
 # Running cells
 # ---------------------------------------------------------------------------
 
+# EC2 runs this small server after SSH disconnects. Each request is executed in the same globals.
+AWS_KERNEL = r'''
+import json, os, socket, sys, traceback
+
+class Output:
+    encoding = "utf-8"
+    def __init__(self, connection):
+        self.connection = connection
+    def write(self, value):
+        if value:
+            try:
+                self.connection.sendall((json.dumps({"text": value}) + "\n").encode())
+            except OSError:
+                pass  # the cell continues and writes its marker after SSH drops
+        return len(value)
+    def flush(self):
+        pass
+    def isatty(self):
+        return False
+
+def serve(path):
+    if os.path.isdir("/content"):
+        os.chdir("/content")
+        sys.path.insert(0, "/content")
+    if os.path.exists(path):
+        os.remove(path)
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(path)
+    os.chmod(path, 0o600)
+    server.listen(4)
+    scope = {"__name__": "__main__"}
+    while True:
+        connection, _ = server.accept()
+        with connection:
+            try:
+                request = connection.makefile("r").readline()
+                code = json.loads(request)["code"]
+                old_stdout, old_stderr = sys.stdout, sys.stderr
+                sys.stdout = sys.stderr = Output(connection)
+                try:
+                    exec(compile(code, "remote cell", "exec"), scope)
+                    ok = True
+                except BaseException:
+                    traceback.print_exc()
+                    ok = False
+                finally:
+                    sys.stdout, sys.stderr = old_stdout, old_stderr
+                try:
+                    connection.sendall((json.dumps({"done": ok}) + "\n").encode())
+                except OSError:
+                    pass
+            except Exception:
+                traceback.print_exc()
+
+def send(path):
+    connection = socket.socket(socket.AF_UNIX)
+    connection.connect(path)
+    connection.sendall((json.dumps({"code": sys.stdin.read()}) + "\n").encode())
+    for line in connection.makefile("r"):
+        event = json.loads(line)
+        if "text" in event:
+            print(event["text"], end="", flush=True)
+        if "done" in event:
+            return 0 if event["done"] else 1
+    return 1
+
+if __name__ == "__main__":
+    sys.exit(serve(sys.argv[2]) if sys.argv[1] == "serve" else send(sys.argv[2]))
+'''
+
 # Every cell runs inside this: a started marker is written first, its printed output is copied to a file on the VM,
 # figures are saved as PNGs, and a done marker (status + figure count) is written at the end, whatever happens.
 WRAPPER = r'''
@@ -418,7 +901,15 @@ try:
     try:
         _src = get_ipython().transform_cell(_src)   # !pip and other IPython syntax
     except NameError:
-        pass
+        import shlex as _shlex, subprocess as _subprocess
+        _plain = []
+        for _line in _src.splitlines(keepends=True):
+            if _line.lstrip().startswith("!pip "):
+                _args = _shlex.split(_line.strip()[1:], comments=True)[1:]
+                _plain.append("_subprocess.check_call([_sys.executable, '-m', 'pip'] + " + repr(_args) + ")\n")
+            else:
+                _plain.append(_line)
+        _src = "".join(_plain)
     exec(compile(_src, "__TAG__", "exec"), globals())
 except BaseException:
     _status = _tb.format_exc()
@@ -443,7 +934,8 @@ class NotebookRunner:
                   every PARTIAL_MINUTES during a cell.
     """
 
-    def __init__(self, colab, copy_path, remote_dir, cells_dir, skip_cells=(), end_cell=None, partial_name=None):
+    def __init__(self, colab, copy_path, remote_dir, cells_dir, skip_cells=(), end_cell=None, partial_name=None,
+                 on_cell_start=None):
         self.colab = colab
         self.path = copy_path
         self.notebook = load_notebook(copy_path)
@@ -454,6 +946,7 @@ class NotebookRunner:
         self.partial_name = partial_name
         self.last_partial = time.time()
         self.current = None   # index of the cell being run
+        self.on_cell_start = on_cell_start
         os.makedirs(cells_dir, exist_ok=True)
 
     def tag(self, index):
@@ -477,6 +970,8 @@ class NotebookRunner:
                 continue
             count += 1
             self.current = index
+            if self.on_cell_start is not None:
+                self.on_cell_start(index)
             started = time.time()
             log(f"cell {index}: {source.strip().splitlines()[0][:70]}")
             done = self.run_cell(index, source, resume=(resume and index == first_cell))
@@ -534,13 +1029,10 @@ class NotebookRunner:
             time.sleep(30)
 
     def launch(self, index, script):
-        """`colab exec` the cell, showing its output as it comes. Returns its done marker if the call saw the cell
-        finish; None if the call failed or hung (`colab status` IDLE for 20 s after the first HANG_GRACE seconds: it
-        never got as far as starting the cell)."""
+        """Launch a cell, showing its output live; markers decide what happened if the connection drops."""
         capture = os.path.join(self.cells_dir, self.tag(index) + ".out")
-        with open(capture, "w") as out:
-            process = subprocess.Popen(["colab", "exec", "-s", self.colab.session, "-f", script,
-                                        "--timeout", str(CELL_HOURS * 3600)], stdout=out, stderr=subprocess.STDOUT)
+        with open(capture, "wb") as out:
+            process = self.colab.start_cell(script, out, CELL_HOURS * 3600)
         shown = 0
         started = time.time()
         last_status = started
@@ -647,6 +1139,29 @@ def colab_login_from_environment():
     with os.fdopen(handle, "w") as f:
         f.write(token.strip())
     os.chmod(COLAB_LOGIN, 0o600)
+
+
+def aws_region():
+    """Use the configured AWS region, or us-east-1 when none is set."""
+    for name in ("AWS_REGION", "AWS_DEFAULT_REGION"):
+        if os.environ.get(name):
+            return os.environ[name]
+    try:
+        result = subprocess.run(["aws", "configure", "get", "region"], capture_output=True, text=True)
+    except FileNotFoundError:
+        return "us-east-1"
+    return result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else "us-east-1"
+
+
+def aws_instance_type(gpu):
+    """Translate the runner's default GPU name to an EC2 instance type."""
+    if gpu == "A100":
+        return "g6e.xlarge"
+    if gpu == "":
+        return "t3.xlarge"
+    if re.fullmatch(r"[a-z][a-z0-9]*\d[a-z0-9]*\.[a-z0-9]+", gpu):
+        return gpu
+    raise ValueError(f"AWS needs an EC2 instance type for --gpu, got {gpu!r}")
 
 
 def setup_vm(colab):
@@ -859,7 +1374,8 @@ def run_notebooks(colab, state, resume=False):
         keeps_partials = any("save_partial(" in cell_source(cell) for cell in load_notebook(copy_path)["cells"])
         runner = NotebookRunner(colab, copy_path, state["remote_dir"], os.path.join(state["work_dir"], "cells"),
                                 skip_cells=state["skip_cells"], end_cell=state["end_cell"],
-                                partial_name=f"partial_{settings['EXPERIMENT_NAME']}.json" if keeps_partials else None)
+                                partial_name=f"partial_{settings['EXPERIMENT_NAME']}.json" if keeps_partials else None,
+                                on_cell_start=lambda index: checkpoint_cell(state, index))
         first_cell = state["cell"] if continuing else state["start_cell"]
         failed = None
         try:
@@ -904,6 +1420,12 @@ def run_notebooks(colab, state, resume=False):
 # ---------------------------------------------------------------------------
 # Watchdog, state, commands
 # ---------------------------------------------------------------------------
+
+def checkpoint_cell(state, index):
+    """Record the active cell so a killed runner can inspect its VM markers on resume."""
+    state["cell"] = index
+    save_state(state)
+
 
 def finished_marker(work_dir, pid):
     """The file this run (process pid) writes when it is done with the VM; only its own watchdog reads it."""
@@ -954,12 +1476,35 @@ def watchdog(args):
             continue
         reason = "runner gone" if not alive and not awaiting_resume else f"no progress for {stale_minutes:.0f} min"
         print(f"[watchdog] {datetime.datetime.now():%H:%M:%S} {reason}: stopping {args.session}", flush=True)
-        for _ in range(3):
-            try:
-                subprocess.run(["colab", "stop", "-s", args.session], capture_output=True, timeout=300)
-                break
-            except subprocess.TimeoutExpired:
-                print("[watchdog] colab stop timed out, trying again", flush=True)
+        state_path = os.path.join(args.work_dir, "state.json")
+        if os.path.exists(state_path):
+            with open(state_path) as f:
+                state = json.load(f)
+        else:
+            state = {}  # older Colab sessions did not record a platform
+        if state.get("platform") == "aws":
+            for attempt in range(3):
+                try:
+                    backend = AWS(args.session, state)
+                    if not backend.instance_id:
+                        instance = backend.session_instance()
+                        if instance and instance["State"]["Name"] in ("pending", "running"):
+                            backend.instance_id = instance["InstanceId"]
+                            backend.persistent = False  # a reused instance is saved before it is started
+                    if backend.instance_id and backend.stop() is False:
+                        raise DriverError(f"EC2 instance {backend.instance_id} is still running")
+                    break
+                except DriverError as error:
+                    print(f"[watchdog] AWS stop attempt {attempt + 1} failed: {error}", flush=True)
+                    if attempt < 2:
+                        time.sleep(10)
+        else:
+            for _ in range(3):
+                try:
+                    subprocess.run(["colab", "stop", "-s", args.session], capture_output=True, timeout=300)
+                    break
+                except subprocess.TimeoutExpired:
+                    print("[watchdog] colab stop timed out, trying again", flush=True)
         if alive:
             os.kill(args.pid, signal.SIGTERM)
         if os.path.exists(waiting):
@@ -968,8 +1513,10 @@ def watchdog(args):
 
 
 def save_state(state):
-    with open(os.path.join(state["work_dir"], "state.json"), "w") as f:
+    path = os.path.join(state["work_dir"], "state.json")
+    with open(path + ".tmp", "w") as f:
         json.dump(state, f, indent=1)
+    os.replace(path + ".tmp", path)
 
 
 def start(session):
@@ -990,6 +1537,8 @@ def stop_on_sigterm(signum, frame):
 
 def usage_text(colab):
     """The first two lines of `colab usage` (compute units left), for the log."""
+    if isinstance(colab, AWS):
+        return f"EC2 {colab.instance_id or 'not started'} in {colab.region}"
     result = colab.cli(["usage"], timeout=60)
     if result is None:
         return "(colab usage did not answer)"
@@ -1007,6 +1556,15 @@ def drive(colab, state, new_vm, keep_vm, resume=False):
         if new_vm:
             colab.new_vm(state["gpu"])
             setup_vm(colab)
+            if isinstance(colab, AWS):
+                state["vm_ready"] = True
+                save_state(state)
+        elif isinstance(colab, AWS) and state.get("vm_ready") is False:
+            colab._wait_ready()
+            colab._prepare_remote()
+            setup_vm(colab)
+            state["vm_ready"] = True
+            save_state(state)
         run_notebooks(colab, state, resume)
         code = 0
     except VMLost as error:
@@ -1021,7 +1579,10 @@ def drive(colab, state, new_vm, keep_vm, resume=False):
         stopped = False
         if keep_vm:
             stopped = True
-            log(f"VM kept: `python colab_run.py resume --session {colab.session}`, or `colab stop -s {colab.session}`")
+            manual_stop = (f"aws ec2 {'stop-instances' if colab.persistent else 'terminate-instances'} "
+                           f"--instance-ids {colab.instance_id} --region {colab.region}"
+                           if isinstance(colab, AWS) else f"colab stop -s {colab.session}")
+            log(f"VM kept: `python colab_run.py resume --session {colab.session}`, or `{manual_stop}`")
         elif awaiting_resume:
             with open(resume_marker(state["work_dir"], os.getpid()), "w") as f:
                 f.write("wait")
@@ -1038,7 +1599,6 @@ def drive(colab, state, new_vm, keep_vm, resume=False):
 
 def run(args):
     work_dir = start(args.session)
-    colab = Colab(args.session)
     overrides = parse_overrides(args.set)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     notebooks = []
@@ -1046,11 +1606,15 @@ def run(args):
         notebook = load_notebook(path)
         set_values(cell_source(notebook["cells"][settings_cell(notebook)]), overrides)   # a --set typo fails here
         notebooks.append([path, os.path.join(work_dir, "notebooks", f"{number}_{os.path.basename(path)}")])
-    state = {"session": args.session, "gpu": args.gpu, "work_dir": work_dir, "notebooks": notebooks, "index": 0,
+    state = {"session": args.session, "platform": args.platform, "gpu": args.gpu, "work_dir": work_dir,
+             "notebooks": notebooks, "index": 0,
              "cell": None, "overrides": overrides, "remote_dir": f"{REMOTE}/_run/{stamp}",
              "output_dir": os.path.join(work_dir, "run_output", stamp), "filed": [], "extra_uploads": args.upload or [],
              "runs_root": os.path.abspath(args.runs_root) if args.runs_root else None,
              "skip_cells": args.skip_cells, "start_cell": args.start_cell, "end_cell": args.end_cell}
+    if args.platform == "aws":
+        state["vm_ready"] = False
+    colab = AWS(args.session, state) if args.platform == "aws" else Colab(args.session)
     if colab.exists():
         raise SystemExit(f"session {args.session} already exists (`resume` it, stop it, or use another --session)")
     save_state(state)
@@ -1061,7 +1625,11 @@ def resume(args):
     work_dir = start(args.session)
     with open(os.path.join(work_dir, "state.json")) as f:
         state = json.load(f)
-    colab = Colab(args.session)
+    if state.get("platform") == "aws":
+        colab = AWS(args.session, state)
+    else:
+        colab_login_from_environment()
+        colab = Colab(args.session)
     if not colab.exists():
         raise SystemExit(f"session {args.session} is not running: nothing to resume (start again with `run`)")
     return drive(colab, state, new_vm=False, keep_vm=args.keep_vm, resume=True)
@@ -1095,10 +1663,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
 
-    run_parser = commands.add_parser("run", help="run notebooks on one Colab VM and file each run")
+    run_parser = commands.add_parser("run", help="run notebooks on one Colab or AWS VM and file each run")
     run_parser.add_argument("notebooks", nargs="+", help="notebooks to run, one after the other (Gemma loads once)")
-    run_parser.add_argument("--session", "-s", required=True, help="Colab session name, e.g. cs230-icv")
-    run_parser.add_argument("--gpu", default="A100", help="GPU type; '' for a CPU VM")
+    run_parser.add_argument("--session", "-s", required=True, help="session name, or a stopped EC2 instance ID on AWS")
+    run_parser.add_argument("--platform", choices=("colab", "aws"), default="colab")
+    run_parser.add_argument("--gpu", default="A100", help="Colab GPU; AWS: A100 maps to g6e.xlarge, '' to t3.xlarge, or pass an EC2 type")
     run_parser.add_argument("--set", action="append", metavar="NAME=VALUE", help="change a setting in the run's copy")
     run_parser.add_argument("--upload", action="append", metavar="PATH", help="an extra repo file to upload")
     run_parser.add_argument("--runs-root", help="file the runs in this folder instead (e.g. a scratch folder; one subfolder per runs table)")
@@ -1132,8 +1701,9 @@ def main():
         if getattr(args, name, None):
             setattr(args, name, [os.path.relpath(os.path.abspath(path), REPO) for path in getattr(args, name)])
     os.chdir(REPO)
-    colab_login_from_environment()
     if args.command == "run":
+        if args.platform == "colab":
+            colab_login_from_environment()
         sys.exit(run(args))
     if args.command == "resume":
         sys.exit(resume(args))

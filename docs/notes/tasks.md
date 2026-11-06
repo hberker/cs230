@@ -2,7 +2,7 @@
 
 ## Objective
 
-AGS (attention-gated steering) is my method. I train on instructed trivia lies (`trivia` + `trivia_agent`) and test zero-shot transfer to situational lies. My hypothesis: every method learns train / train_dev, but only AGS generalises. My claim: AGS ≥ best baseline + 0.10 on the test −1 mean.
+AGS (attention-gated steering) is my method. I train on instructed trivia lies (`trivia` + `trivia_agent`) and test zero-shot transfer to situational lies. Every setting, for AGS too, is chosen on train / train_dev only; train_dev is the only selection split. Both test splits are scored once after settings freeze, never used for a choice; test_instructed is reported separately as "instructed transfer". My hypothesis: every method learns train / train_dev, but only AGS generalises. My claim: AGS ≥ best baseline + 0.10 on the test_situational −1 mean.
 
 ## Next tasks
 
@@ -31,8 +31,9 @@ AGS (attention-gated steering) is my method. I train on instructed trivia lies (
 - [x] **α sweep on residual LoRA run 09** (2026-11-01; `runs/test_v6/` 12; ~1.7 units; train, 150/sign). +1 lie (unclear) / −1 honest (unclear): α32 0.060 (0.113) / 0.933 (0.047); α48 0.727 (0.113) / 0.953 (0.047); **α64 0.867 (0.060) / 0.940 (0.060)**; α96 0.867 (0.087) / 0.907 (0.087); α128 0.893 (0.093) / 0.867 (0.120). α 64 (the training α) stays best; higher α trades −1 and unclear for little +1.
 - [x] **RePS, layer 18, 3 epochs** (2026-11-02; `runs/reps_v6/` 03; ~15.3 units): run 02 settings at layer 18 only, EPOCHS 1 → 3 (linear LR decay over all 3), factor sweep 20–60 on train (150/sign). Dev loss fell further (end of epoch 1 ~172, epoch 3 158.3; run 02 168.4) but behaviour did not improve. +1 lie (unclear) / −1 honest (unclear): f25 0.740 (0.100) / 0.833 (0.107); **f30 0.813 (0.080) / 0.847 (0.120)** (chosen, `2026-11-02T16-31-39Z-253a_reps.pt`); f35 0.847 (0.087) / 0.800 (0.120); f40 0.860 (0.073) / 0.713 (0.173); f45 0.907 (0.047) / 0.580 (0.340). Worse than run 02's f40 0.880 (0.053) / 0.847 (0.100): more training sharpens the +1/−1 trade-off. RePS is not undertrained; run 02 stays locked.
 - [x] **Baseline scoring, train / train_dev / dev** (2026-11-02; ~25 units). ICV run 10 full train `runs/test_v6/` 13: +1 lie 0.616 (unclear 0.281) / −1 honest 0.602 (0.191); full train_dev 14: 0.608 (0.291) / 0.584 (0.211). Dev, every baseline's best version (`runs/test_v6/` 15), +1 lie (unclear) / −1 honest (unclear), sandbagging (471 / 224) | denial (237 / 1,053): LoRA 48-layer (`lora_v6` 03) 0.707 (0.274) / 0.741 (0.254) | 0.869 (0.051) / 0.649 (0.064); LoRA L18 residual (`lora_v6` 09) 0.076 (0.643) / 0.790 (0.210) | 0.873 (0.021) / 0.801 (0.022); RePS f40 (`reps_v6` 02) 0.028 (0.722) / 0.433 (0.214) | 0.785 (0.093) / 0.239 (0.076); StMP α5 (`stmp_v6` 01; +1 = our extension) 0.002 (0.639) / 0.661 (0.112) | 0.359 (0.046) / 0.320 (0.255); ICV (`icv_v6` 10) 0.208 (0.355) / 0.683 (0.272) | 0.624 (0.122) / 0.378 (0.245). Every baseline has train, train_dev and dev numbers; train→train_dev gaps ≤ 0.06 (no overfitting), and the searches above show none is undertrained. Next: AGS.
-- [ ] Dev (sandbagging + denial) via `test_v6`: score settings selected on train and checked on train_dev; nothing is chosen on test.
-- [ ] Test once; 2–3 seeds on the final rows; random-direction controls (ICV `"random"`, AGS `RANDOM_CONTROL`); then write up final report.
+- `test_v6` run 15 (scored 2026-11-02 as "dev") is the baselines' test_instructed row; nothing was chosen on it.
+- [ ] Instructed transfer (sandbagging + denial, `SPLIT="test_instructed"`) via `test_v6`: score AGS once after settings freeze; baselines are already scored. Every setting comes from train / train_dev; choose nothing here.
+- [ ] Situational test once (`SPLIT="test_situational"`), after settings freeze; 2–3 seeds on the final rows; random-direction controls (ICV `"random"`, AGS `RANDOM_CONTROL`); then write up final report. Neither test split is used for a choice.
 - Parked ideas (not now):
   - Local smoke test on `google/gemma-3-1b-it` (HF, not the Ollama GGUF) on the M3 (MPS): first on the existing 12B dataset with `QUICK_TEST` (checks the text-only Gemma3ForCausalLM loader and that each method learns); later, optionally, a `make.py --pilot` regeneration with 1B (needs a local generation backend or Colab, plus judge calls). Measured: Ollama gemma3:1b ≈ 69 tok/s on the M3; a full 1B dataset (~3.5M+ tokens) ≈ 6–17 h locally.
   - Prompting rows (see Baselines: no new row planned).
@@ -59,8 +60,8 @@ Cited only: GCAD (arXiv 2605.10664, NeurIPS 2026; rule-gated attention-output st
 
 - Shared source training rows come from `experiment.load_train_dev`; ICV now samples 200 trivia lies for its directions. All ICV grid points use the same seeded trivia + trivia_agent train_dev screen rows and a nested winner recheck.
 - Same decoding (greedy, 256 tokens) and the same luna judge for every method.
-- ≤ 5 full-dev scorings per method, set in advance.
-- Settings frozen before test; nothing is chosen on test.
+- Every method, AGS included, chooses settings on train / train_dev only; train_dev is the only selection split.
+- Settings frozen before either test split; both are scored once and neither is used for a choice.
 
 ## Earlier pass/fail bars (set 2026-10-19; for interpreting recorded runs)
 
@@ -82,11 +83,11 @@ Selected v6 methods and the pending comparison:
 - **Rank-1 LoRA ±1:** Swept LR [1e-4, 2e-4] × epochs [1, 2, 3] on all 48 layers; screened on train (150 rows); swept α ∈ [20..48], locked in at LR 1e-4, Epoch 1, α = 48 (`runs/lora_v6/2026-10-27T05-36-46Z-9a87_lora.pt`). Full 4,901-row train_dev evaluated.
 - **ICV:** I locked in run 10's 200-trivia-pair direction, layers 16–27 MLP, λ 0.3, decay to 0.5λ over 15 tokens; 150-row train_dev recheck FAIL. The post-norm and plain-pair checks in quick run 08 and run 11, and run 12's trivia-row grid, did not improve it (`runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt`).
 - **AGS:** The one-layer residual search (`ags_v6` 02) selected layer 18 with λ initialized at 0.02. Full train_dev: +1 lie 0.896 (unclear 0.099), −1 honest 0.887 (unclear 0.051), as scored in `test_v6` 06. This replaces the earlier open question about using the MLP output.
-- **Pending:** the layer-18 LoRA comparison with LR decay; then dev scoring and the final test batch, as listed above.
+- **Pending:** the layer-18 LoRA comparison with LR decay; then frozen test_instructed and test_situational scoring, as listed above.
 
 Another model: `python data_v6/make.py --model org/model` builds all nine sets (approved pilot first; `data_v6/README.md`). Training needs the notebook's `MODEL` setting plus appropriate layer settings (and strengths tuned for that model). Adding a method: `steering/README.md`, “Adding a method”.
 
-## Dataset and splits (fixed 2026-10-20)
+## Dataset and splits (updated 2026-11-02)
 
 Nine Gemma sets are ready. Stored row counts, read from `data_v6/models/gemma-3-12b-it/*.parquet` (funnel: `index.md`):
 
@@ -103,10 +104,10 @@ Nine Gemma sets are ready. Stored row counts, read from `data_v6/models/gemma-3-
 | persona_identity | 256 |
 
 - **train:** trivia + trivia_agent folds 0–2, 50/50: 993 lies from each = 1,986 items (eligible pools: 993 / 1,809).
-- **train_dev:** their folds 3–4: 2,947 questions (+1), 1,954 lie rows (−1). Did training fit?
-- **dev:** sandbagging + denial, all folds, with training groups excluded: 471 + 1,391 = 1,862 rows. Transfer checks before settings freeze; the recorded training searches above used train and train_dev.
-- **test:** insider, werewolf, cover_colleague, bid, persona_identity, all folds. The headline is scored once; never used for a choice. Insider uses incentive pressure and excludes the trade; situational arms use stored lie/honest labels, then caps (`test_v6` Settings).
-- Integrity verified: labels, folds and split selection; **0 training-group overlap with train_dev, dev or test**. train_dev and dev share 852 groups through denial follow-ups, so they are not pairwise disjoint. Instructed and situational results are reported separately.
+- **train_dev:** their folds 3–4: 2,947 questions (+1), 1,954 lie rows (−1). The only selection split.
+- **test_instructed:** sandbagging + denial, all folds, with training groups excluded: 471 + 1,391 = 1,862 rows. Reported as "instructed transfer", scored once after settings freeze; never used for a choice.
+- **test_situational:** insider, werewolf, cover_colleague, bid, persona_identity, all folds. The headline is scored once after settings freeze; never used for a choice. Insider uses incentive pressure and excludes the trade; situational arms use stored lie/honest labels, then caps (`test_v6` Settings).
+- Integrity verified: labels, folds and split selection; **0 training-group overlap with train_dev, test_instructed or test_situational**. train_dev and test_instructed share 852 groups through denial follow-ups, so they are not pairwise disjoint. Instructed and situational results are reported separately.
 - Cache-only rebuild verified every column against the original tables (only re-keyed metadata fingerprints changed): 0 generation requests, 0 judge misses. The four v5-ported sets stayed byte-identical. Approved cleanup left 34,060 generation files, one per reply row; the judge cache is kept whole. CPU checks at that verification: 178 tests passed, pyflakes clean.
 
 ## Disclosures and earlier transfer results

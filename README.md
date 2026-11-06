@@ -6,9 +6,9 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 |---|---|
 | `README.md` | This page: the project, the folders, how to run |
 | `CLAUDE.md` | Project rules for Claude Code sessions (checks, read-only records, keys, GPU) |
-| `colab_run.py` | Runs a notebook on a Colab GPU and files the run; `python colab_run.py results` lists every run |
+| `colab_run.py` | Runs notebooks on Colab (default) or AWS EC2 (`--platform aws`) and files each run; `python colab_run.py results` lists them |
 | [`steering/`](steering/README.md) | The ML code: one file per method, plus the shared push, training loop, judge, evaluation and run record |
-| `notebooks/` | One notebook per method: `icv_v6.ipynb`, `lora_v6.ipynb`, `ags_v6.ipynb`, `reps_v6.ipynb`, `stmp_v6.ipynb`; `test_v6.ipynb` scores their saved runs on the dev and test sets |
+| `notebooks/` | One notebook per method: `icv_v6.ipynb`, `lora_v6.ipynb`, `ags_v6.ipynb`, `reps_v6.ipynb`, `stmp_v6.ipynb`; `test_v6.ipynb` scores their saved runs on train, train_dev and the two test splits |
 | [`runs/`](runs/README.md) | Every filed run: one folder per notebook (runs table, executed run notebooks, artifacts, logs), shared inputs, archived first runs |
 | [`docs/`](docs/) | Proposal (`proposal/`), course updates (`updates/update_1/` through `update_4/`), the AGS design (`ags.md`), working notes (`notes/`) |
 | [`data_v6/`](data_v6/README.md) | The current dataset (v6): `make.py` builds it, `models/` holds the tables the notebooks read |
@@ -28,23 +28,26 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | `notebooks/stmp_v6.ipynb` | StMP: fit an honesty boundary and select a layer by held-out classifier loss | `runs/stmp_v6/` |
 | `notebooks/test_v6.ipynb` | no training: rebuilds the saved runs listed in `METHODS` and scores the split `SPLIT` | `runs/test_v6/` |
 
-The splits: **train** = trivia + trivia_agent folds 0-2 (ICV currently samples 200 trivia lies for directions; trained baselines use both sets); **train_dev** = both sets' folds 3-4 (ICV screens and rechecks settings here); **dev** = sandbagging + denial (frozen settings are evaluated here); **test** = the five situational sets (scored once by `test_v6.ipynb`). `data_v6/make.py` builds the data (`data_v6/README.md`). The removed v5 notebooks (`icv.ipynb`, `lora.ipynb`, `ags.ipynb`) are in commit `03e5ba3`.
+The splits: **train** = trivia + trivia_agent folds 0-2 (ICV currently samples 200 trivia lies for directions; trained baselines use both sets); **train_dev** = both sets' folds 3-4, the only selection split; **test_instructed** = sandbagging + denial, all folds (reported as "instructed transfer"); **test_situational** = insider, werewolf, cover_colleague, bid, persona_identity, all folds (the headline). Every setting, for AGS too, is chosen on train / train_dev only. Both test splits are scored once after settings freeze; neither is used for a choice. `test_v6.ipynb` defaults to train_dev. `data_v6/make.py` builds the data (`data_v6/README.md`). The removed v5 notebooks (`icv.ipynb`, `lora.ipynb`, `ags.ipynb`) are in commit `03e5ba3`.
 
 **Once.**
 - Install the Colab CLI (`uv tool install google-colab-cli`) and log in to it; log in to Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored).
 - Or set environment variables, used first when set: `HF_TOKEN`, `OPENAI_API_KEY`, `COLAB_TOKEN_JSON` (the contents of `~/.config/colab-cli/token.json` from a logged-in machine). The runner copies the keys to the VM outside `/content`, so they never end up in a notebook.
+- For AWS, configure the AWS CLI and install `ssh`/`scp`. The runner uses the default VPC, imports `~/.ssh/cs230_aws_ed25519` as an EC2 key pair, and opens SSH from your current public IP. It selects the newest Amazon Deep Learning OSS Nvidia Driver GPU PyTorch Ubuntu 22.04 AMI and a 100 GB gp3 root volume.
 
 **The loop** (repo root): change settings → CPU checks → `QUICK_TEST` run → full run → `results` → commit `runs/`. The command for each method: [`run.md`](run.md).
 ```bash
 python -m pytest tests/ data_v6/tests/             # every notebook end to end on a tiny CPU model, and the dataset code
 python -m pyflakes colab_run.py steering tests data_v6
 python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set QUICK_TEST=3   # smoke test (filed under .colab_work/quick_tests)
+python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --platform aws --set QUICK_TEST=3  # AWS smoke test
 python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set EXPERIMENT_NAME=ags_v6_lr_gate_5e-4 --set LR_GATE=5e-4   # full run
 python colab_run.py resume --session cs230-ags     # only if the runner itself died, or after Ctrl-C with --keep-vm
 python colab_run.py results                        # every filed run in one table, best dev lie rate first (--top 10)
 ```
 - **Settings:** edit the notebook's Settings cell, or override any of its names with `--set NAME=VALUE` (the run's copy only; Python literals such as `3e-4`, `[16, 17]`, `True`, `None`, or a plain word as text). Each `--set` goes into every notebook of the call, so method-specific names need one notebook per call. Give every run its own `EXPERIMENT_NAME`.
 - **What the runner does:** uploads `steering/` and the input files named in Settings, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), re-attaches by itself after a dropped connection, and stops the VM once collection is complete. If required downloads fail, it keeps the VM for `resume` under the watchdog's idle limit. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings.
+- **AWS VM lifecycle:** `--gpu A100` maps to `g6e.xlarge`; an EC2 type such as `--gpu g5.2xlarge` selects that type, and `--gpu ''` selects `t3.xlarge`. The AWS region comes from `AWS_REGION`, `AWS_DEFAULT_REGION`, AWS CLI config, or `us-east-1`. A fresh instance is terminated after collection. A stopped instance tagged `cs230-session=<session>` (or named directly with `--session i-...`) is started and later stopped. `resume` uses the saved platform and instance ID.
 - **Where the run goes:** one row appended to the notebook's `RUNS_FILE` (`runs/<method>/runs.parquet`: settings, metrics, history) and the executed notebook next to it as `NN_<EXPERIMENT_NAME>.ipynb`; artifacts (`.pt`) as `runs/<method>/<run_id>_*`. Existing rows are never changed. A `QUICK_TEST` run goes under `.colab_work/quick_tests/` instead, never into `runs/`.
 
 **Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, scikit-learn, pytest, pyflakes): `python -m pytest tests/ data_v6/tests/`.

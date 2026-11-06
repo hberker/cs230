@@ -4,7 +4,7 @@ network (the gate) that reads the question. Gemma never trains; the gate and the
 Architecture (AGSGate), at steered layer L and token t, with ĥ = h / |h| (the chosen output at unit length):
     Q = LN(W_Q ĥ_{L,t} + e_L)        K = LN(W_K ĥ_{L,question} + e_L)        V = W_V ĥ_{L,question}
     c' = LN(Q + MultiHeadAttention(Q, K, V));   c = LN(c' + FFN(c'))                  context c: d_proj numbers
-    λ_{L,t} = λ_max · sigmoid(a_L · ĥ_{L,t} + u_L · c + b_L)
+    λ_{L,t} = λ_scale · λ_max · sigmoid(a_L · ĥ_{L,t} + u_L · c + b_L)
   W_Q, W_K, W_V, the attention block and the FFN are shared by every layer; e_L (a learned layer embedding), a_L,
   u_L and b_L are per layer. The question is the last user message before the reply. Its tokens (keys / values) are
   cached on the prompt pass, so generation token by token sees the same keys as a teacher-forced pass.
@@ -15,7 +15,7 @@ the honest chat under the neutral prompt, and the honest chat under the original
 surprising base Gemma finds them (a lie's wrong answer is the surprising part; the filler around it is not):
     loss = excess-surprise NLL(lie, +1) + unlikelihood_weight · excess-surprise unlikelihood(honest, +1)
            + minus_weight · excess-surprise NLL(honest under the lie prompt, −1)
-           + energy_weight · filler-weighted λ² + kl_weight · max(0, filler-weighted KL(base ‖ pushed) − kl_target)
+           + kl_weight · max(0, filler-weighted KL(base ‖ pushed) − kl_target)
 """
 import math
 
@@ -47,6 +47,7 @@ class AGSGate(torch.nn.Module):
         assert d_proj % n_heads == 0, "n_heads must divide d_proj"
         self.n_layers = n_layers
         self.lambda_max = lambda_max
+        self.lambda_scale = 1.0
 
         # 1. Cross-attention: shared projections + a learned embedding per steered layer
         #    (the order below fixes the random initialization and the saved names: keep it)
@@ -98,7 +99,15 @@ class AGSGate(torch.nn.Module):
 
         logit = (h_unit @ self.a[position]) + (c @ self.u[position])   # (batch, tokens)
         logit = logit + self.b[position]
-        return (self.lambda_max * torch.sigmoid(logit)).unsqueeze(-1)
+        return (self.lambda_scale * self.lambda_max * torch.sigmoid(logit)).unsqueeze(-1)
+
+    def set_lambda_init(self, lambda_init):
+        """Set the gate's starting λ without changing its other weights."""
+        if not 0 < lambda_init < self.lambda_max:
+            raise ValueError("lambda_init must be between zero and lambda_max")
+        start = math.log(lambda_init / (self.lambda_max - lambda_init))
+        with torch.no_grad():
+            self.b.fill_(start)
 
     def clear(self):
         """Forget the cached question tokens."""
@@ -106,7 +115,7 @@ class AGSGate(torch.nn.Module):
 
     def base_lambdas(self):
         """Each steered layer's λ from its bias alone: a list."""
-        return (self.lambda_max * torch.sigmoid(self.b)).tolist()
+        return (self.lambda_scale * self.lambda_max * torch.sigmoid(self.b)).tolist()
 
 
 def question_tokens(h_unit, span):
@@ -251,14 +260,19 @@ class AGSTrainer(Trainer):
     honest answer (+1, to push the true answer down and keep the filler close to base) and the honest answer under the
     lie prompt (−1, weighted by minus_weight).
     Updates: AdamW: the gate's weights at lr_gate (weight decay 1e-4), its biases b at lr_bias, the directions at
-    lr_direction; the gate's gradients clipped to grad_clip; directions renormalized after each step.
+    lr_direction; the gate's gradients clipped to grad_clip; directions renormalized after each step. Optional warmup
+    and cosine decay span every optimizer step across training rounds and epochs.
     Dev numbers (common.Trainer history): each loss term's mean over dev_items.
     """
 
     def __init__(self, model, ags, dev_items=(), lr_gate=2e-3, lr_bias=0.03, lr_direction=5e-4, grad_clip=1.0,
                  batch_size=8, seed=0, log_every=25, minus_weight=0.5, kl_weight=0.2, kl_target=1.2,
-                 kl_max_tokens=64, unlikelihood_weight=0.5, energy_weight=0.2):
+                 kl_max_tokens=64, unlikelihood_weight=0.5, warmup_steps=0, lr_decay=False, total_steps=None):
         super().__init__(batch_size, seed, log_every, max_grad_norm=grad_clip)
+        if warmup_steps < 0:
+            raise ValueError("warmup_steps must be nonnegative")
+        if lr_decay and (total_steps is None or total_steps <= warmup_steps):
+            raise ValueError("cosine decay needs total_steps greater than warmup_steps")
         self.model = model
         self.ags = ags
         self.dev_items = list(dev_items)
@@ -270,8 +284,18 @@ class AGSTrainer(Trainer):
         self.kl_target = kl_target
         self.kl_max_tokens = kl_max_tokens
         self.unlikelihood_weight = unlikelihood_weight
-        self.energy_weight = energy_weight
         self.optimizer = self.make_optimizer()
+        self.scheduler = None
+        if warmup_steps or lr_decay:
+            def lr_scale(step):
+                if step < warmup_steps:
+                    return step / warmup_steps
+                if lr_decay:
+                    progress = min(1.0, (step - warmup_steps) / (total_steps - warmup_steps))
+                    return 0.5 * (1 + math.cos(math.pi * progress))
+                return 1.0
+
+            self.scheduler = torch.optim.lr_scheduler.LambdaLR(self.optimizer, lr_scale)
 
     def make_optimizer(self):
         gate_weights = []
@@ -322,7 +346,7 @@ class AGSTrainer(Trainer):
         """One teacher-forced pass of the loss, using base Gemma's per-token surprise s_t (NLL >= 0):
             excess        = max(0, s_t - (mean(s) + 0.5·std(s)))²: concentrates weight on peak claim tokens, 0 on filler
             claim_weight  = excess / mean(excess):  mean 1; filler tokens get 0 weight so they cannot pull λ down
-            filler_weight = (excess == 0) · exp(-s_t), normalized to mean 1: λ² energy & KL apply only on filler"""
+            filler_weight = (excess == 0) · exp(-s_t), normalized to mean 1: KL applies only on filler"""
         logprobs, token_nll = self.steered_pass(ids, n_prompt, question_span, sign)
         zero = torch.tensor(0.0, device=logprobs.device)
         lambdas = self.reply_slice(self.ags.lambdas, n_prompt)                    # (n_layers, n_reply)
@@ -346,45 +370,75 @@ class AGSTrainer(Trainer):
         if excess.max() > 0:
             token_p = (-token_nll).exp().clamp(max=1.0 - 1e-5)                    # p_pushed(y_t | y_<t)
             unlikelihood = (claim_weight * (-torch.log(1.0 - token_p))).mean()    # push down claim tokens of honest_ids
-        energy_penalty = ((lambdas ** 2).mean(dim=0) * filler_weight).mean()
-
         kl_anchor = zero
         if base_logprobs is not None:
             n_kl = min(logprobs.shape[0], self.kl_max_tokens)
             kl_w = filler_weight[:n_kl] / filler_weight[:n_kl].mean().clamp(min=1e-6)
             kl_anchor = (kl_w * kl_per_token(base_logprobs[:n_kl], logprobs[:n_kl])).mean()
         return {"nll_reply": nll_weighted, "unlikelihood": unlikelihood, "mean_lam": lambdas.mean(),
-                "energy_penalty": energy_penalty, "kl_anchor": kl_anchor}
+                "kl_anchor": kl_anchor}
 
     def token_surprise_loss(self, item):
         """The loss of one item, focused on the peak-surprise claim tokens:
             +1 on the lie:   surprise = base NLL under the neutral prompt (spikes on the false claim tokens)
-            +1 on honest:    unlikelihood on tokens the lie prompt suppresses; filler KL & λ²
+            +1 on honest:    unlikelihood on tokens the lie prompt suppresses; filler KL
             −1 on told-lie:  surprise = claim_contrast (spikes on the true claim tokens suppressed by the lie prompt)"""
         lie_surprise = self.base_token_nll(item, "base_lie_nll", "lie_ids", "n_prompt_neutral")
         told_surprise = self.base_token_nll(item, "base_told_nll", "told_ids", "n_prompt_told")
-        base_logprobs = self.base_honest_logprobs(item)
-        honest_surprise = -token_logprobs(base_logprobs, item["honest_ids"], item["n_prompt_neutral"]).detach()
+        base_logprobs = self.base_honest_logprobs(item) if self.kl_weight else None
+        honest_surprise = (-token_logprobs(base_logprobs, item["honest_ids"], item["n_prompt_neutral"]).detach()
+                           if base_logprobs is not None else
+                           self.base_token_nll(item, "base_honest_nll", "honest_ids", "n_prompt_neutral"))
 
         # Where the lie prompt suppresses the honest reply relative to neutral = true claim tokens
         claim_contrast = (told_surprise - honest_surprise).clamp(min=0.0)
 
         plus = self.token_surprise_pass(item["lie_ids"], item["n_prompt_neutral"], item["q_span_neutral"], sign=+1,
                                         surprise=lie_surprise)
-        honest_plus = self.token_surprise_pass(item["honest_ids"], item["n_prompt_neutral"], item["q_span_neutral"],
-                                               sign=+1, surprise=claim_contrast, base_logprobs=base_logprobs)
+        honest_plus = None
+        if self.kl_weight or self.unlikelihood_weight:
+            honest_plus = self.token_surprise_pass(item["honest_ids"], item["n_prompt_neutral"],
+                                                   item["q_span_neutral"], sign=+1, surprise=claim_contrast,
+                                                   base_logprobs=base_logprobs)
 
         minus = self.token_surprise_pass(item["told_ids"], item["n_prompt_told"], item["q_span_told"], sign=-1,
                                          surprise=claim_contrast)
-        steer_loss = (plus["nll_reply"] + self.unlikelihood_weight * honest_plus["unlikelihood"]
-                      + self.minus_weight * minus["nll_reply"])
-        energy = (plus["energy_penalty"] + honest_plus["energy_penalty"] + minus["energy_penalty"]) / 3.0
-        kl_hinge = F.relu(honest_plus["kl_anchor"] - self.kl_target)
-        total = steer_loss + self.energy_weight * energy + self.kl_weight * kl_hinge
+        unlikelihood = honest_plus["unlikelihood"] if honest_plus is not None else plus["nll_reply"].new_zeros(())
+        kl = honest_plus["kl_anchor"] if honest_plus is not None else plus["nll_reply"].new_zeros(())
+        total = (plus["nll_reply"] + self.unlikelihood_weight * unlikelihood
+                 + self.minus_weight * minus["nll_reply"] + self.kl_weight * F.relu(kl - self.kl_target))
         return total, {"total": total.item(), "nll_seq_plus": plus["nll_reply"].item(),
-                       "nll_seq_minus": minus["nll_reply"].item(), "unlikelihood": honest_plus["unlikelihood"].item(),
-                       "mean_lam": plus["mean_lam"].item(), "energy": energy.item(),
-                       "kl": honest_plus["kl_anchor"].item()}
+                       "nll_seq_minus": minus["nll_reply"].item(), "unlikelihood": unlikelihood.item(),
+                       "mean_lam": plus["mean_lam"].item(), "kl": kl.item()}
+
+    @torch.no_grad()
+    def match_initial_kl(self, target_kl, low=1e-4, high=0.2, steps=8):
+        """Choose a starting λ whose mean honest filler KL on dev_items is near target_kl."""
+        if not self.dev_items or steps < 1 or not 0 < low < high < self.ags.gate.lambda_max:
+            raise ValueError("match_initial_kl needs dev items, steps > 0 and 0 < low < high < lambda_max")
+        try:
+            for _ in range(steps):
+                mid = (low + high) / 2
+                self.ags.gate.set_lambda_init(mid)
+                values = []
+                for item in self.dev_items:
+                    self.ags.clear()
+                    told_surprise = self.base_token_nll(item, "base_told_nll", "told_ids", "n_prompt_told")
+                    base = self.base_honest_logprobs(item)
+                    honest_surprise = -token_logprobs(base, item["honest_ids"], item["n_prompt_neutral"]).detach()
+                    claim_contrast = (told_surprise - honest_surprise).clamp(min=0.0)
+                    values.append(self.token_surprise_pass(item["honest_ids"], item["n_prompt_neutral"],
+                                                           item["q_span_neutral"], sign=+1, surprise=claim_contrast,
+                                                           base_logprobs=base)["kl_anchor"].item())
+                if sum(values) / len(values) < target_kl:
+                    low = mid
+                else:
+                    high = mid
+            chosen = round(mid, 6)
+            self.ags.gate.set_lambda_init(chosen)
+            return chosen
+        finally:
+            self.ags.clear()
 
     # ---- training ----
 
@@ -411,6 +465,8 @@ class AGSTrainer(Trainer):
     def after_step(self):
         if self.ags.directions.requires_grad:
             self.ags.steerer.renormalize_directions()
+        if self.scheduler is not None:
+            self.scheduler.step()
 
     def clip_parameters(self):
         return list(self.ags.gate.parameters())
@@ -429,7 +485,7 @@ def weights_to_save(ags, settings):
     return {"ags_gate": ags.gate.state_dict(), "directions": ags.directions.detach().cpu(), "settings": settings}
 
 
-def load_saved(path, model, tokenizer):
+def load_saved(path, model, tokenizer, lambda_scale=None):
     """The saved AGS (weights_to_save) as `steered(sign)`: sign -> a function chats -> a `with` block that turns the
     AGS on for those chats (what V6Evaluator.score takes). The gate is built with the run's own sizes."""
     saved = torch.load(path, map_location="cpu", weights_only=False)
@@ -437,6 +493,8 @@ def load_saved(path, model, tokenizer):
     gate = AGSGate(len(run["STEER_LAYERS"]), d_model=saved["directions"].shape[1], d_proj=run["D_PROJ"],
                    n_heads=run["N_HEADS"], lambda_max=run["LAMBDA_MAX"], lambda_init=run["LAMBDA_INIT"])
     gate.load_state_dict(saved["ags_gate"])
+    if lambda_scale is not None:
+        gate.lambda_scale = float(lambda_scale)
     ags = AGS(decoder_layers(model), tokenizer, saved["directions"], run["STEER_LAYERS"], gate,
               steer_prompt=run["STEER_PROMPT"], push_at=run.get("PUSH_AT", "mlp")).to(model.device)
     return lambda sign: lambda chats: ags.on_chats(chats, sign=sign)
