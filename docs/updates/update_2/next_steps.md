@@ -10,7 +10,7 @@ Steer Gemma-3-12B-it along a per-layer direction $v_L$ (from **ICV** or **Rank-1
 ---
 
 ## Step 1: Fix Current Gate & Compare ICV vs. LoRA Directions (Trivia)
-* **Prerequisite:** None (start here in [`notebooks/icv.ipynb`](../../../notebooks/icv.ipynb) with `MODE = "gate"`).
+* **Prerequisite:** None (start here in `notebooks/icv.ipynb` with `MODE = "gate"`).
 * **What to do:**
   1. **Fix direction bugs:**
      - In `icv_from`, unit-normalize `pc1[l]` and `mean_diff[l]` per layer before adding.

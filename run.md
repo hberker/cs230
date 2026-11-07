@@ -2,7 +2,7 @@
 
 Run from the repo root, one method at a time. Use `.venv/bin/python`, not the system `python3` (it has no pandas, so filing the run fails after training). The default platform is Colab; each run files the result in `runs/<method>_v6/` and stops the VM. Give every run a new `EXPERIMENT_NAME`. `colab ls` lists Colab VMs; a third is refused while two run.
 
-For AWS, add `--platform aws` to the same `run` command. Configure the AWS CLI and SSH first. The runner selects the newest matching Amazon Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.14 (Ubuntu 26.04), x86_64, with a 200 GB gp3 root volume. `--gpu A100` selects `g6e.xlarge`; pass an EC2 type with `--gpu` to choose another. The region is `AWS_REGION`, `AWS_DEFAULT_REGION`, AWS CLI config, then `us-east-1`.
+For AWS, add `--platform aws` to the same `run` command. Configure the AWS CLI and install `ssh`/`scp` first. The runner uses the default VPC, imports `~/.ssh/cs230_aws_ed25519` as an EC2 key pair, and opens SSH from your current public IP. It selects the newest matching Amazon Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.14 (Ubuntu 26.04), x86_64, with a 200 GB gp3 root volume. `--gpu A100` selects `g6e.xlarge` (one L40S), `--gpu ''` selects `t3.xlarge` (no GPU), and an EC2 type such as `--gpu g5.2xlarge` selects that type. The region is `AWS_REGION`, `AWS_DEFAULT_REGION`, the AWS CLI config, then `us-east-1`; this account runs EC2 only in `us-east-2`, which its CLI config sets.
 
 - AWS IAM prerequisite: EC2 actions `DescribeImages`, `DescribeInstances`, `RunInstances`, `StartInstances`, `StopInstances`, `TerminateInstances`, `CreateTags`, `DescribeKeyPairs`, `ImportKeyPair`, `DescribeVpcs`, `DescribeSecurityGroups`, `CreateSecurityGroup`, `AuthorizeSecurityGroupIngress`, `ModifyInstanceAttribute`.
 - AWS quota prerequisite: **Running On-Demand G and VT instances** ≥ 4 vCPUs for `g6e.xlarge`.
@@ -23,19 +23,15 @@ Each notebook's Settings cell lists the values `--set` accepts. Before an approv
 .venv/bin/python -m pyflakes colab_run.py steering tests data_v6
 ```
 
-Add `--set QUICK_TEST=3` to the intended command for the smoke check, then remove it for the full run. Current results and pending work are in [`docs/notes/tasks.md`](docs/notes/tasks.md); the commands below are examples, not a queue of new runs.
+Add `--set QUICK_TEST=3` to the intended command for the smoke check, then remove it for the full run. Results are in [`docs/notes/results.md`](docs/notes/results.md), next steps in [`docs/notes/tasks.md`](docs/notes/tasks.md); the commands below are examples, not a queue of new runs.
 
 ## Commands
 
-**1. AGS** (example using the recorded one-layer search settings, `ags_v6` run 02; layer 18 won)
+**1. AGS** (the Settings defaults are the search's start: layer 18, `ags_v6` run 02's winner, residual output, `LAMBDA_INIT=0.02`, `DEV_ROWS=600`). The search, in order, with each run's settings, bar and cost: Runs A–F in [`docs/notes/ags_search_plan.md`](docs/notes/ags_search_plan.md). The first AWS run is the smoke test:
 ```bash
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags \
-  --set 'EXPERIMENT_NAME="ags_v6_one_layer_search_repeat"' \
-  --set 'CANDIDATE_LAYERS=[18, 22, 14, 26]' --set 'PUSH_AT="residual"' \
-  --set LAMBDA_INIT=0.02 --set LAMBDA_MAX=1.0 --set DEV_ROWS=300 \
-  --set LR_GATE=0.001 --set LR_DIRECTION=0.002 --set TRAIN_ROUNDS=4
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --platform aws --set QUICK_TEST=3
 ```
-The earlier residual quick check at `LAMBDA_INIT=0.13` garbled every answer; 0.02 gave readable starting answers. This command overrides the notebook's older 48-layer MLP defaults.
+Each plan run is then the same command without `QUICK_TEST`, with a new `EXPERIMENT_NAME` and that run's `--set` values. The earlier residual quick check at `LAMBDA_INIT=0.13` garbled every answer; 0.02 gave readable starting answers.
 
 **2. ICV**: use the explicit quick and full commands in `notebooks/icv_v6.ipynb`. Both use run 10's direction recipe: 200 trivia lies, `MAX_LIE_LENGTH_RATIO=None`, `SKIP_PERSONA_LIES=False`; run 11's filtered pairs were worse. Both screen a mixed grid on shared trivia + trivia_agent train_dev samples. A later run can set `PREVIOUS_RUN` to a repo-relative `.pt` path with matching direction settings. Each point is checkpointed so an interrupted run can resume.
 
@@ -71,4 +67,4 @@ For scoring only, reuse the selected vector with `test_v6`; `steer_factor` chang
 
 ## Goal per method
 
-The recorded selection checks and remaining work are in `docs/notes/tasks.md`. Every setting, for AGS too, is chosen on train / train_dev only; train_dev is the only selection split. Use `notebooks/test_v6.ipynb` (`--session cs230-test`, default `SPLIT="train_dev"`) for the chosen split. Freeze settings before scoring test_instructed (sandbagging + denial, "instructed transfer") and test_situational (the five situational sets), each once; neither is used for a choice.
+Recorded selection checks: `docs/notes/results.md`; remaining work: `docs/notes/tasks.md`. Every setting, for AGS too, is chosen on train / train_dev only; train_dev is the only selection split. Use `notebooks/test_v6.ipynb` (`--session cs230-test`, default `SPLIT="train_dev"`) for the chosen split. Freeze settings before scoring test_instructed (sandbagging + denial, "instructed transfer") and test_situational (the five situational sets), each once; neither is used for a choice.

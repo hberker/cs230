@@ -1,12 +1,12 @@
-# Model scratchpad
+# Notes
 
-Navigation for the working notes and earlier project records. Start with the root [`README.md`](../../README.md), [`steering/README.md`](../../steering/README.md), then [`tasks.md`](tasks.md) for the current v6 methods, results and pending work. The v5 snapshot below is historical.
+Working notes and earlier project records. Start with the root [`README.md`](../../README.md) and [`steering/README.md`](../../steering/README.md), then [`tasks.md`](tasks.md) for what to do next and [`results.md`](results.md) for what the runs found.
 
 ## How to use
-- **New session:** read `tasks.md`; use `history.md` for earlier results and decisions. Current project rules are in the root `CLAUDE.md` and `AGENTS.md`.
-- **Past result:** `history.md` → Contents → entry by report ID (`NN`). Other files cite these IDs ("report 17", "history §9"): never renumber.
+- **New session:** read `tasks.md`, then `results.md`. Project rules: the root `CLAUDE.md` (`AGENTS.md` holds the same rules for Codex).
+- **New result:** `colab_run.py` files the run; add it to `results.md` with exact numbers, ISO dates and repo-relative paths, then update `tasks.md`. `history.md` is read-only.
+- **Past result before v6:** `history.md` → Contents → entry by report ID (`NN`). Other files cite these IDs ("report 17", "history §9"): never renumber.
 - **Course / TA text:** `project_update_2026-10-05.md` is in the user's voice ("I", never "we"); fix paths only unless asked.
-- **New result:** `colab_run.py` files the run; update `tasks.md` with exact numbers, ISO dates and repo-relative paths. `history.md` is read-only.
 - **Old paths** in older files (history entries, `baselines.json`, notebooks, `data/datasets.md`): translate with the path map below.
 
 ## Earlier v5 state (historical snapshot)
@@ -20,14 +20,18 @@ Navigation for the working notes and earlier project records. Start with the roo
 - **Proposal:** due 2026-10-13 11:59 PM PT (`docs/proposal/`).
 
 ## Files
-| File | Purpose | Updated | Status |
-|---|---|---|---|
-| `README.md` | Notes navigation and historical path map | 2026-10-30 | active |
-| `tasks.md` | What to do next: objective, next tasks, baselines, bars, current state | 2026-10-30 | active |
-| `history.md` | Lessons + one entry per report 00–38 (numbers, decision, status, files); §12 = data v5, §13 = ICV | 2026-10-10 | read-only record |
-| `project_update_2026-10-05.md` | Proposal-style plan for the TA, user's voice | 2026-10-05 (path fix 2026-10-09) | active course doc |
+| File | What it holds | Status |
+|---|---|---|
+| `tasks.md` | Next steps, locked settings, splits and rules | current |
+| `results.md` | Every v6 result by method; the dataset and splits; disclosures; old plans | current: add new results here |
+| `ags_search_plan.md` | The AGS search on AWS: Runs A–F, bars, cost | current |
+| `related_work.md` | Literature check for the learned gate (2026-10-15) | current |
+| `dataset_plan.md`, `pilot_1.md`, `full_1.md` | The v6 dataset plan before the build, and what its pilot and full run produced | record |
+| `history.md` | Lessons and one entry per report 00–84 (numbers, decision, status, files); §12 = data v5, §13 = ICV / lie-direction investigation | read-only record |
+| `project_update_2026-10-05.md` | Proposal-style plan for the TA, in the user's voice | course record |
+| `archive/` | Superseded plans: `rec.md` (run advice before the 2026-10-26–29 runs), `issues.md` (the v5 diagnosis), `project_overview_detection.md` (the detection plan, dropped 2026-10-12) | record |
 
-Also here: `dataset_plan.md` (the v6 dataset plan) and `pilot_1.md` / `full_1.md` (what its pilot and full run produced), `related_work.md` (lit check for the learned gate, 2026-10-15), `project_overview_detection.md` (the earlier detection project plan, before the switch to steering). Elsewhere: `data/README.md` (data pipeline), `data/datasets.md` (source datasets lies-v2, AISI; 2026-09-29), `docs/proposal/proposal_requirements.md` (CS230 proposal requirements).
+Elsewhere: `data/README.md` (the v5 data pipeline), `data/datasets.md` (source datasets lies-v2, AISI; 2026-09-29), `docs/proposal/proposal_requirements.md` (CS230 proposal requirements).
 
 ## Path map (old → current)
 Paths in older files are the paths of their day: look the old path up here (rows are current as of 2026-10-16). Until 2026-10-16, `pipeline/`, `experiments/` and `proposal/` lived in `proposal_investigation/` (top level before that).
@@ -47,7 +51,7 @@ Paths in older files are the paths of their day: look the old path up here (rows
 | `experiments/data_v3/`, `datasets/combined/combined.parquet` (15), `werewolf_ingame.parquet` (24), `insider_report_soft.parquet` (19) | removed |
 | `reports/32_data_v4.md` | deleted; content in history §9; committed draft: `git show 1bab21d:reports/32_data_v4.md` |
 | `model_scratchpad/` | `docs/notes/` (2026-10-16) |
-| `PROJECT_OVERVIEW.md` | `docs/notes/project_overview_detection.md` |
+| `PROJECT_OVERVIEW.md` | `docs/notes/archive/project_overview_detection.md` |
 | `proposal/`, `proposal_investigation/proposal/` | `docs/proposal/` |
 | `pipeline/`, `proposal_investigation/pipeline/` | `data/pipeline/` |
 | `experiments/`, `proposal_investigation/experiments/` | `data/audits/` |
@@ -56,7 +60,7 @@ Paths in older files are the paths of their day: look the old path up here (rows
 | `learning/`, `Deep Learning Notebooks/` | `coursework/learning/`, `coursework/deep_learning_notebooks/` |
 | `ICV/icv.ipynb`, `LoRA/lora.ipynb`, `TPS/tps.ipynb` | `notebooks/icv.ipynb`, `notebooks/lora.ipynb`, `notebooks/ags.ipynb` (all three removed; last in commit `03e5ba3`) |
 | `ICV/icv_steer_lying.ipynb`, `ICV/gate_steer_lying.ipynb`, `ICV/loss_diagnostic.ipynb`, `ICV/colab/`, `LoRA/lora_lie_direction.ipynb`, `LoRA/run_on_colab.sh`, `TPS/tps_steer_*.ipynb`, `TPS/run_on_colab.sh`, `TPS/colab/` | removed in the steering-library refactor (2026-10-16): `notebooks/` + `colab_run.py`; old versions: `git show a60aceb:<path>` |
-| `LoRA/analysis/` (`judge_result.py`, `view_runs.ipynb`) | deleted 2026-10-16: `steering/judge.py`, `python colab_run.py results`; old versions: `git show 98f9453:<path>` |
+| `LoRA/analysis/` (`judge_result.py`, `view_runs.ipynb`) | deleted 2026-10-16: `steering/judge.py`, `.venv/bin/python colab_run.py results`; old versions: `git show 98f9453:<path>` |
 | `ICV/runs/base_dev_answers_{40,80,128}tok.json`, `ICV/runs/diffs_genuine_lies_all_last_reply_token_min10.pt` | `runs/cache/` |
 | `ICV/runs/` (every other file: run notebooks 01–36, `icv_runs.parquet`, `diffs_forced_*.pt`, ...) | `runs/archive/icv/` |
 | `ICV/runs/aisi_trivia_honest_counterparts.parquet` | deleted (same file as `data/dataset_balanced/aisi_trivia_honest_counterparts.parquet`) |

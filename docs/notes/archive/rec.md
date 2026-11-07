@@ -1,6 +1,6 @@
 # How to train each method, and when to stop
 
-**Earlier recommendations (before the 2026-10-26–29 runs).** These trial settings and stopping advice are kept for context; the recorded searches superseded the per-method plans below. Use [`docs/notes/tasks.md`](docs/notes/tasks.md) for current choices and pending work, and [`run.md`](run.md) for commands. Every setting, for AGS too, is chosen on train / train_dev only; train_dev is the only selection split.
+**Earlier recommendations (before the 2026-10-26–29 runs).** These trial settings and stopping advice are kept for context; the recorded searches superseded the per-method plans below. Use [`docs/notes/tasks.md`](../tasks.md) for current choices and pending work, and [`run.md`](../../../run.md) for commands. Every setting, for AGS too, is chosen on train / train_dev only; train_dev is the only selection split.
 
 Commands: `run.md`. Bars and budget: `docs/notes/tasks.md`. This file is my recommendation for following them.
 

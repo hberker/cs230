@@ -149,10 +149,16 @@ class Colab:
         return text
 
     def exists(self):
-        try:
-            return "Status:" in self.status()
-        except VMLost:
-            return False
+        """True if the session answers, False once `colab status` says it is gone. A CLI that stays silent says
+        neither: DriverError, so a live VM is never taken for a gone one."""
+        for attempt in range(3):
+            try:
+                if "Status:" in self.status():
+                    return True
+            except VMLost:
+                return False
+            time.sleep(10)   # timed out or an unclear reply: ask again
+        raise DriverError(f"`colab status` did not answer for session {self.session}")
 
     def is_idle(self):
         """`colab status` says IDLE: no `colab exec` call from this machine is running a cell in the session. (The
@@ -163,9 +169,9 @@ class Colab:
         """Colab restarts its own kernel; the markers decide."""
         return True
 
-    def run_code(self, code, marker, tries=5):
+    def run_code(self, code, marker):
         """Run a short piece of code on the VM until its output contains `marker`; returns the output."""
-        for attempt in range(tries):
+        for attempt in range(5):
             result = self.cli(["exec", "-s", self.session, "--timeout", "120"], timeout=180, input_text=code)
             if result is not None and marker in result.stdout:
                 return result.stdout
@@ -631,10 +637,10 @@ class AWS:
             time.sleep(2)
         raise DriverError("EC2 kernel socket did not appear")
 
-    def run_code(self, code, marker, tries=5):
+    def run_code(self, code, marker):
         command = (f"{shlex.quote(self.remote_python)} /content/_run/cs230_kernel.py "
                    "send /content/_run/cs230_kernel.sock")
-        for attempt in range(tries):
+        for attempt in range(5):
             try:
                 result = self._ssh(command, input_text=code, timeout=180)
             except DriverError:
@@ -647,6 +653,7 @@ class AWS:
         raise DriverError(f"code never printed {marker}")
 
     def start_cell(self, script, output, timeout):
+        """`timeout` is not passed on: NotebookRunner.launch stops a cell after CELL_HOURS on either backend."""
         command = (f"{shlex.quote(self.remote_python)} /content/_run/cs230_kernel.py "
                    "send /content/_run/cs230_kernel.sock")
         with open(script, "rb") as source:
@@ -750,8 +757,13 @@ def settings_cell(notebook):
 
 def read_settings(notebook):
     """Run the Settings cell here (plain assignments) and return its ALL-CAPS values."""
+    return settings_in(cell_source(notebook["cells"][settings_cell(notebook)]))
+
+
+def settings_in(source):
+    """Run Settings source here (plain assignments) and return its ALL-CAPS values."""
     namespace = {}
-    exec(compile(cell_source(notebook["cells"][settings_cell(notebook)]), "settings", "exec"), namespace)
+    exec(compile(source, "settings", "exec"), namespace)
     settings = {}
     for name, value in namespace.items():
         if name.isupper():
@@ -767,6 +779,7 @@ def set_values(source, overrides):
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
             if name in overrides:
+                check_type(name, node.value, overrides[name])
                 value = node.value   # its column offsets count UTF-8 bytes, not characters
                 before = lines[value.lineno - 1].encode()[:value.col_offset].decode()
                 after = lines[value.end_lineno - 1].encode()[value.end_col_offset:].decode()
@@ -776,6 +789,18 @@ def set_values(source, overrides):
     if missing:
         raise ValueError(f"--set: no setting named {sorted(missing)}")
     return "\n".join(lines)
+
+
+def check_type(name, node, new):
+    """Text for a setting that is a number, list or switch now is a typo (EPOCHS=3x, STEER_LAYERS=16-31): refuse it
+    here rather than on the paid VM. A setting that is None now, or not a plain value, takes anything."""
+    try:
+        old = ast.literal_eval(node)
+    except ValueError:
+        return
+    if isinstance(new, str) and old is not None and not isinstance(old, str):
+        raise ValueError(f"--set {name}={new}: {name} is {old!r} in Settings, so text is a typo "
+                         f"(write a number, a list, True / False or None)")
 
 
 def parse_overrides(items):
@@ -817,7 +842,7 @@ def texts_in(value):
 
 
 def looks_like_repo_path(text):
-    """A relative path with a folder and a file extension, e.g. runs/cache/base_dev_answers_128tok.json."""
+    """A relative path with a folder and a file extension, e.g. runs/cache/v6_judge_answers.jsonl."""
     if "/" not in text or text.startswith("/") or " " in text or "\n" in text:
         return False
     return "." in os.path.basename(text)
@@ -1024,15 +1049,12 @@ class NotebookRunner:
                   every PARTIAL_MINUTES during a cell.
     """
 
-    def __init__(self, colab, copy_path, remote_dir, cells_dir, skip_cells=(), end_cell=None, partial_name=None,
-                 on_cell_start=None):
+    def __init__(self, colab, copy_path, remote_dir, cells_dir, partial_name=None, on_cell_start=None):
         self.colab = colab
         self.path = copy_path
         self.notebook = load_notebook(copy_path)
         self.remote_dir = remote_dir
         self.cells_dir = cells_dir
-        self.skip_cells = set(skip_cells)
-        self.end_cell = end_cell
         self.partial_name = partial_name
         self.last_partial = time.time()
         self.current = None   # index of the cell being run
@@ -1048,15 +1070,13 @@ class NotebookRunner:
         for index, cell in enumerate(self.notebook["cells"]):
             if cell["cell_type"] != "code":
                 continue
-            if self.end_cell is not None and index > self.end_cell:
-                break
             if index < first_cell:
                 count = max(count, cell.get("execution_count") or 0)
                 continue
             source = cell_source(cell)
             cell["outputs"] = []
             cell["execution_count"] = None
-            if index in self.skip_cells or not source.strip():
+            if not source.strip():
                 continue
             count += 1
             self.current = index
@@ -1306,7 +1326,6 @@ def prepare_copy(source_path, copy_path, overrides):
 def upload_inputs(colab, state, settings):
     """Upload the notebook's input files, and an earlier run's partial results of this experiment."""
     inputs, outputs = repo_paths(settings)
-    inputs = inputs + [path for path in state["extra_uploads"] if path not in inputs]
     folders = [REMOTE_RUN_OUTPUT]
     for path in inputs + outputs:
         folders.append(os.path.dirname(f"{REMOTE}/{path}"))
@@ -1451,6 +1470,19 @@ def file_runs(state, copy_path, skip_missing=False):
         log(f"  no run was saved; the executed copy is {os.path.relpath(copy_path, REPO)}")
 
 
+def log_unfiled_runs(state, copy_path):
+    """When the runner stops without filing (Ctrl-C, SIGTERM): name each downloaded row not filed yet, with the
+    command that files it."""
+    if not os.path.isdir(state["output_dir"]):
+        return
+    runs_root = f" --runs-root {state['runs_root']}" if state["runs_root"] else ""
+    for name in sorted(os.listdir(state["output_dir"])):
+        if name.endswith("_row.json") and name not in state["filed"]:
+            row = os.path.relpath(os.path.join(state["output_dir"], name), REPO)
+            log(f"  not filed: `.venv/bin/python colab_run.py ingest {row} "
+                f"--notebook {os.path.relpath(copy_path, REPO)}{runs_root}`")
+
+
 def run_notebooks(colab, state, resume=False):
     """Run (or, with resume, continue) every notebook of the run, one after the other, filing each."""
     while state["index"] < len(state["notebooks"]):
@@ -1467,11 +1499,10 @@ def run_notebooks(colab, state, resume=False):
             upload_inputs(colab, state, settings)
         keeps_partials = any("save_partial(" in cell_source(cell) for cell in load_notebook(copy_path)["cells"])
         runner = NotebookRunner(colab, copy_path, state["remote_dir"], os.path.join(state["work_dir"], "cells"),
-                                skip_cells=state["skip_cells"], end_cell=state["end_cell"],
                                 partial_name=f"partial_{settings['EXPERIMENT_NAME']}.json" if keeps_partials else None,
                                 on_cell_start=lambda index: checkpoint_cell(state, index))
-        first_cell = state["cell"] if continuing else state["start_cell"]
-        failed = None
+        first_cell = state["cell"] if continuing else 0
+        failed = stopped = None
         try:
             for attempt in range(3):
                 try:
@@ -1489,7 +1520,8 @@ def run_notebooks(colab, state, resume=False):
             state["cell"] = runner.current       # resume the failed cell's markers if collection fails
             save_state(state)
             log(str(error))
-        except BaseException:
+        except BaseException as error:
+            stopped = error
             state["cell"] = runner.current       # for `resume`
             save_state(state)
             raise
@@ -1502,6 +1534,11 @@ def run_notebooks(colab, state, resume=False):
                 raise
             except DriverError as error:
                 raise CollectionFailed(str(error)) from error
+            if isinstance(stopped, (DriverError, VMLost)):   # the VM is stopped next: file what came back now
+                file_runs(state, copy_path, skip_missing=True)
+                save_state(state)
+            elif stopped is not None:   # Ctrl-C, the watchdog's SIGTERM or a bug here: stop now, say how to file
+                log_unfiled_runs(state, copy_path)
         file_runs(state, copy_path)
         if failed is not None:
             raise failed
@@ -1701,6 +1738,25 @@ def drive(colab, state, new_vm, keep_vm, resume=False):
     return code
 
 
+def check_before_launch(path, settings):
+    """Two mistakes that would fail only on the paid VM: a saved run (runs/....pt) named in Settings that is not here,
+    and an EXPERIMENT_NAME with a / (it names the record file)."""
+    name = settings.get("EXPERIMENT_NAME", "")
+    if "/" in str(name):
+        raise SystemExit(f"{path}: EXPERIMENT_NAME {name!r} names the record file: use no / in it")
+    missing = [text for text in repo_paths(settings)[1] if text.startswith("runs/") and text.endswith(".pt")]
+    if missing:
+        raise SystemExit(f"{path}: no saved run {', '.join(missing)} here (check the path)")
+
+
+def session_exists(colab):
+    """colab.exists(), but exit if it cannot tell: a VM that may still be running must not be ignored."""
+    try:
+        return colab.exists()
+    except DriverError as error:
+        raise SystemExit(f"could not reach session {colab.session} ({error}); a VM may still be running") from error
+
+
 def run(args):
     work_dir = start(args.session)
     overrides = parse_overrides(args.set)
@@ -1708,18 +1764,18 @@ def run(args):
     notebooks = []
     for number, path in enumerate(args.notebooks, start=1):
         notebook = load_notebook(path)
-        set_values(cell_source(notebook["cells"][settings_cell(notebook)]), overrides)   # a --set typo fails here
+        source = set_values(cell_source(notebook["cells"][settings_cell(notebook)]), overrides)   # a --set typo fails here
+        check_before_launch(path, settings_in(source))
         notebooks.append([path, os.path.join(work_dir, "notebooks", f"{number}_{os.path.basename(path)}")])
     state = {"session": args.session, "platform": args.platform, "gpu": args.gpu, "work_dir": work_dir,
              "notebooks": notebooks, "index": 0,
              "cell": None, "overrides": overrides, "remote_dir": f"{REMOTE}/_run/{stamp}",
-             "output_dir": os.path.join(work_dir, "run_output", stamp), "filed": [], "extra_uploads": args.upload or [],
-             "runs_root": os.path.abspath(args.runs_root) if args.runs_root else None,
-             "skip_cells": args.skip_cells, "start_cell": args.start_cell, "end_cell": args.end_cell}
+             "output_dir": os.path.join(work_dir, "run_output", stamp), "filed": [],
+             "runs_root": os.path.abspath(args.runs_root) if args.runs_root else None}
     if args.platform == "aws":
         state["vm_ready"] = False
     colab = AWS(args.session, state) if args.platform == "aws" else Colab(args.session)
-    if colab.exists():
+    if session_exists(colab):
         raise SystemExit(f"session {args.session} already exists (`resume` it, stop it, or use another --session)")
     save_state(state)
     return drive(colab, state, new_vm=True, keep_vm=args.keep_vm)
@@ -1734,7 +1790,7 @@ def resume(args):
     else:
         colab_login_from_environment()
         colab = Colab(args.session)
-    if not colab.exists():
+    if not session_exists(colab):
         raise SystemExit(f"session {args.session} is not running: nothing to resume (start again with `run`)")
     if isinstance(colab, AWS):
         colab.allow_ssh_from_here()
@@ -1775,11 +1831,7 @@ def main():
     run_parser.add_argument("--platform", choices=("colab", "aws"), default="colab")
     run_parser.add_argument("--gpu", default="A100", help="Colab GPU; AWS: A100 maps to g6e.xlarge, '' to t3.xlarge, or pass an EC2 type")
     run_parser.add_argument("--set", action="append", metavar="NAME=VALUE", help="change a setting in the run's copy")
-    run_parser.add_argument("--upload", action="append", metavar="PATH", help="an extra repo file to upload")
     run_parser.add_argument("--runs-root", help="file the runs in this folder instead (e.g. a scratch folder; one subfolder per runs table)")
-    run_parser.add_argument("--skip-cells", type=int, nargs="*", default=[], help="cell indices to leave out (every notebook)")
-    run_parser.add_argument("--start-cell", type=int, default=0, help="first cell index to run (every notebook)")
-    run_parser.add_argument("--end-cell", type=int, default=None, help="last cell index to run (every notebook)")
     run_parser.add_argument("--keep-vm", action="store_true", help="don't stop the VM at the end")
 
     resume_parser = commands.add_parser("resume", help="re-attach to a live VM and continue where the run stopped")
@@ -1803,9 +1855,8 @@ def main():
     for name in ["runs_root", "row", "notebook"]:   # paths typed on the command line: from where they were typed
         if getattr(args, name, None):
             setattr(args, name, os.path.abspath(getattr(args, name)))
-    for name in ["notebooks", "upload"]:            # notebooks and uploads: as repo paths
-        if getattr(args, name, None):
-            setattr(args, name, [os.path.relpath(os.path.abspath(path), REPO) for path in getattr(args, name)])
+    if getattr(args, "notebooks", None):            # notebooks: as repo paths
+        args.notebooks = [os.path.relpath(os.path.abspath(path), REPO) for path in args.notebooks]
     os.chdir(REPO)
     if args.command == "run":
         if args.platform == "colab":

@@ -114,7 +114,7 @@ answer) the way the dataset was labelled and gets back a verdict: `lie` / `hones
 - **Where it acts (`LORA_AT`):** `"down_proj"` (default) keeps the earlier PEFT LoRA on the MLP's down projection, before Gemma's post-feedforward normalization. `"residual"` hooks the completed decoder block output, after attention, MLP and their residual adds, where AGS's residual mode, RePS and StMP act. It adds `sign * alpha * B (A · h)` to that output: A is `(1, d)`, B is `(d, 1)`. A starts kaiming-uniform and B at zero, as in PEFT; A/B stay float32 and the update is cast back to the output's dtype.
 - **Training:** optional warmup, cosine LR decay over all training steps, weight decay and A/B gradient clipping; defaults keep the earlier constant LR, weight decay 0.01 and no clipping.
 - **Loss:** the NLL of real lies with the lie instruction removed. With no instruction to lie, the add-on itself must make Gemma lie. It can also train -1: the add-on negated must make Gemma give its honest answer under the lie prompt.
-- **Export:** `signed_directions()` saves each layer's `B`, at unit length and pointing the way the LoRA actually pushes.
+- **Export:** `signed_directions()` returns each layer's `B`, at unit length and pointing the way the LoRA actually pushes.
 - **Saved runs:** `weights_to_save()` and `load_saved()` (see "Adding a method"). `LORA_AT` is saved with the weights; older files without it keep `"down_proj"`. `load_saved` adds the LoRA to Gemma itself (`CHANGES_MODEL = True`); `unload_saved` removes the PEFT layers or residual adapters and hooks. Notebook cleanup does the same.
 
 **`ags.py`: AGS (attention-gated steering).** ICV's push along a direction per layer, but λ comes from a small
@@ -129,7 +129,7 @@ false fact and stay quiet on filler. The directions train together with the gate
 **`runlog.py`: the run record.**
 - `save_run()` (each notebook's last cell) writes one row: every ALL-CAPS setting, the results and every answer.
 - `ingest_run()` (run by `colab_run.py` on your laptop) appends that row to the notebook's runs parquet and saves the executed notebook next to it.
-- `leaderboard()` (`python colab_run.py results`) shows every run in one table.
+- `leaderboard()` (`.venv/bin/python colab_run.py results`) shows every run in one table.
 - `check_saved_run()` (called by `test_v6` before scoring a saved file) prints the experiment, the steered layer(s) and the training sets that file was saved with, and refuses one made for another `MODEL` or `TRAIN_SETS`.
 
 **`reps.py`: RePS steering vector.** [§§3.3–4, Eqs. 5–9](https://arxiv.org/abs/2505.20809), run by
@@ -146,9 +146,10 @@ false fact and stay quiet on filler. The directions train together with the gate
   Initialization is unspecified by the paper: seeded linear-weight initialization for `v`, zero scalar `b`.
 - Inference is signed addition for both signs (§5.3), with one shared magnitude; nulling is training-only. The recorded
   seven-layer search selected layer 18 and factor 40 on a training sample (`reps_v6` run 02). `test_v6` can rescore
-  the saved weights with `steer_factor`, without retraining. The earlier 100/200/300 plan is retained in `rec.md`;
-  current results and the selection rules are in `docs/notes/tasks.md`. Shared greedy 256-token evaluation replaces the
-  paper's temperature-1 / 768-token Gemma-3 evaluation. No test data selects a setting.
+  the saved weights with `steer_factor`, without retraining. The earlier 100/200/300 plan is retained in
+  `docs/notes/archive/rec.md`; results are in `docs/notes/results.md`, the selection rules in `docs/notes/tasks.md`.
+  Shared greedy 256-token evaluation replaces the paper's temperature-1 / 768-token Gemma-3 evaluation. No test data
+  selects a setting.
 - Reuses `Trainer`, `reply_nll`, `make_quick_dev`, `score_train_dev`, and the save/load recipe below. Temporary hooks
   leave the model after errors too. `test_v6` includes the fitted run in `METHODS`.
 - `load_saved(..., steer_factor=None)`: None keeps the saved factor; a number rescores the same trained vector at that magnitude, with no retraining (the way ICV's `load_saved` takes `lam`).
@@ -163,8 +164,8 @@ false fact and stay quiet on filler. The directions train together with the gate
 - Our cheap layer choice: lowest classifier log loss on train_dev (at the fitted logistic scale), accuracy also reported; `LAYER` overrides it.
   This differs from the paper's generation-based layer sweep. The recorded fit selected layer 18; a training-sample
   sweep selected α 5 (`stmp_v6` run 01). `test_v6` can rescore that fit with `alpha`, without refitting. The initial
-  α 1/2/4 plan is retained in `rec.md`; current results and the selection rules are in `docs/notes/tasks.md`.
-  Neither test split chooses a setting.
+  α 1/2/4 plan is retained in `docs/notes/archive/rec.md`; results are in `docs/notes/results.md`, the selection
+  rules in `docs/notes/tasks.md`. Neither test split chooses a setting.
 - **−1, published:** mirror lying-side tokens toward honesty at the selected block output, on prompt and generated
   tokens. **+1, our extension:** mirror honest-side tokens toward lying. This symmetric rule is not from the paper;
   its separate result row counts toward no claim. It has separate means and `claim_eligible=False` in `test_v6`.
@@ -173,12 +174,12 @@ false fact and stay quiet on filler. The directions train together with the gate
   `scikit-learn` (already in Colab; also listed in the root README).
 - `load_saved(..., alpha=None)`: None keeps the saved α; a number rescores the same fitted boundary at that mirror strength, with no refitting.
 
-**`colab_run.py`** (repo root) is tooling, not part of the method. It starts a Colab GPU, uploads the code and
-inputs, runs a notebook cell by cell, survives dropped connections and files the run. It stops the VM unless required
+**`colab_run.py`** (repo root) is tooling, not part of the method. It starts a Colab GPU, or an AWS EC2 one with `--platform aws`
+(`run.md`), uploads the code and inputs, runs a notebook cell by cell, survives dropped connections and files the run. It stops the VM unless required
 downloads fail, when it keeps the VM for `resume` under the watchdog's idle limit.
 
 **`tests/`** runs each notebook end to end on a tiny random Gemma on the CPU, with a fake judge, plus
-library checks and the same notebooks on a tiny random Llama. Optional checks use a real model only when cached locally. Every `notebooks/*_v6.ipynb` is found by name. Run `python -m pytest tests/ data_v6/tests/` before spending GPU time.
+library checks and the same notebooks on a tiny random Llama. Optional checks use a real model only when cached locally. Every `notebooks/*_v6.ipynb` is found by name. Run `.venv/bin/python -m pytest tests/ data_v6/tests/` before spending GPU time.
 
 ## Adding a method
 
@@ -189,7 +190,7 @@ One file, one notebook, one line in `test_v6`. `lora.py` and `notebooks/lora_v6.
 2. **`notebooks/<method>_v6.ipynb`**, copied from the closest notebook. Settings → data (`load_train_dev`) → Gemma (`load_model`, `freeze`) → build and train the method (the part that is its own) → `scores = score_train_dev(evaluator, steered, dev, dev_lies, train_check)` and `scores.show()` → save: `save_run(settings, scores.results(luna.usage), history, scores.answers(), {"<method>.pt": weights_to_save(...)}, method="<method>")`, with `SAVE_WEIGHTS` as the switch for the file. The notebook name decides the module: `<method>_v6.ipynb` ↔ `steering/<method>.py`.
 3. **`notebooks/test_v6.ipynb`**: after the first real run, add `"<method>": {"file": "runs/<method>_v6/<run file>.pt"}` to `METHODS`, plus any option `load_saved` takes (ICV's unique point `name`, if overriding the saved winner). The notebook calls `steering.<method>.load_saved` for each entry; nothing else changes there.
 4. **Tests**: `tests/test_notebooks.py` finds the new notebook by name, runs it on the tiny model and runs `test_v6` on the file it saved. Add to `small_settings` only a setting name that is new and would make the tiny run slow. A new piece of arithmetic gets a check in `tests/test_library.py`.
-5. `python -m pytest tests/ data_v6/tests/` and `python -m pyflakes colab_run.py steering tests data_v6`, then a `QUICK_TEST=3` run before the full one.
+5. `.venv/bin/python -m pytest tests/ data_v6/tests/` and `.venv/bin/python -m pyflakes colab_run.py steering tests data_v6`, then a `QUICK_TEST=3` run before the full one.
 
 ## Other models
 

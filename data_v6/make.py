@@ -40,7 +40,7 @@ def generation_key(request, model, revision, backend):
                         'worker': {'generation_version': GENERATION_VERSION, 'engine': ENGINE}})
 
 
-def rounds(items, module, backend, model, revision, model_dir, settings, judge_only=False):
+def rounds(items, module, backend, model, revision, model_dir, judge_only=False):
     cache_dir = model_dir / 'cache/generation'
     results = []
     while True:
@@ -50,7 +50,6 @@ def rounds(items, module, backend, model, revision, model_dir, settings, judge_o
             break
         fresh, cached = {}, {}
         for item, request in pending:
-            request.update(settings)
             key = generation_key(request, model, revision, backend)
             request['generation_fingerprint'] = key
             found = read_json(cache_dir / f'{key}.json')
@@ -174,7 +173,7 @@ def prepare(name, data_root, root, judge, network, pilot, frozen):
 
 
 def run_pipeline(model, only=None, pilot=None, backend='colab', root=None, data_root=None,
-                 judge=None, revision=None, settings=None, judge_only=False):
+                 judge=None, revision=None, judge_only=False):
     root, data_root = Path(root or REPO / 'data_v6'), Path(data_root or REPO / 'data')
     selected = list(only or MODULES)
     if not set(selected) <= MODULES.keys():
@@ -243,7 +242,7 @@ def run_pipeline(model, only=None, pilot=None, backend='colab', root=None, data_
         for name in selected:
             if name == 'denial':
                 prepared[name] = denial.prompts(prepared['trivia'])
-            rounds(prepared[name], MODULES[name], backend, model, revision, model_dir, settings or {}, judge_only)
+            rounds(prepared[name], MODULES[name], backend, model, revision, model_dir, judge_only)
     # The VM is stopped before any reply is judged, including a resumed judgment-only run.
     for name in selected:
         items = prepared[name]
