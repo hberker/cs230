@@ -19,9 +19,11 @@ Start: `ags_v6` run 02. Reasons for each choice: this file at commit 9c25ce8.
 | Part | Fixed | Searched |
 |---|---|---|
 | Push | h ← h + sign · λ · v̂ · ‖h‖, rescaled to ‖h‖; `PUSH_AT` residual | — |
-| Gate | λ_{L,t} = λ_scale · `LAMBDA_MAX` · σ(a_L · ĥ_{L,t} + u_L · c + b_L); c = cross-attention from token t to the last user message; `D_PROJ` 32, `N_HEADS` 4, `LAMBDA_MAX` 1.0 | — |
+| Gate | λ_{L,t} = λ_scale · `LAMBDA_MAX` · σ(a_L · ĥ_{L,t} + u_L · c + b_L); c = cross-attention from token t to the last user message; `LAMBDA_MAX` 1.0 | attention width `D_PROJ` 32 → 16, heads `N_HEADS` 4 → 2 (Gate size) |
 | Layers | — | `STEER_LAYERS` [18] → 0–47, with `LAMBDA_INIT` 0.02 → None (calibrated to `INITIAL_KL` 0.37) (All layers); Two epochs reuses that calibrated value |
 | λ scale at inference | — | 1.0 vs 0.6, 0.8, 1.25, 1.5 (λ scale) |
+
+The gate without attention (λ from a_L · ĥ + b_L alone) is an ablation of the final AGS, not a search run: tasks.md step 8.
 
 ## Hyperparameters
 
@@ -45,13 +47,14 @@ One at a time, in this order, on g6e.xlarge (L40S, ≈ $1.89/h).
 | Rerun 02 (ags_v6 03) | none: run 02's settings on AWS | 02 | 1.45 | 2.75 | quick dev | always: the baseline |
 | Unlikelihood (04) | `UNLIKELIHOOD_WEIGHT` 3.0 | Rerun 02 | 1.45 | 2.75 | quick dev | ≥ Rerun 02 + margin |
 | KL target (05) | `KL_TARGET` 0.35, `KL_WEIGHT` 0.30 | best of Rerun 02, Unlikelihood | 1.45 | 2.75 | quick dev | ≥ best + margin |
-| Follow-up (06, optional) | one more step on whichever of Unlikelihood and KL target gained more | that run | 1.45 | 2.75 | quick dev | ≥ best + margin; run only if Unlikelihood or KL target carried |
+| Gate size (06) | `D_PROJ` 16, `N_HEADS` 2 | best so far | 1.45 | 2.75 | quick dev | ≥ best + margin |
+| Follow-up (07, optional) | one more step on whichever of Unlikelihood and KL target gained more | best so far | 1.45 | 2.75 | quick dev | ≥ best + margin; run only if Unlikelihood or KL target carried |
 | All layers | `STEER_LAYERS` 0–47, `LAMBDA_INIT` None | best [18] | 2.2 | 4.15 | quick dev; calibrated λ ≤ 1.1e-4 or ≥ 0.19 | ≥ best [18] + margin, else keep [18] |
 | Two epochs | `EPOCHS` 2 | All layers' pick | 2.7 (48 layers: 4.1) | 5.1 (7.75) | epoch 1 ≥ 0.05 below its parent | epoch 2 ≥ epoch 1 + margin, else freeze the parent |
 | λ scale (test_v6 16) | λ scale 0.6 / 0.8 / 1.0 / 1.25 / 1.5, on train | frozen | 0.75 | 1.4 | — | ≥ scale 1.0 + margin, else 1.0 |
 | Full train_dev (test_v6 17) | frozen at the chosen scale, full train_dev | λ scale | 1.85 | 3.5 | — | ≥ 1.704 − margin outside the 600/sign rows (1.674 at 0.03), else freeze run 02; skip if frozen = run 02 at 1.0 |
 
-Core path (no Follow-up, [18] kept): 12.4 GPU h, ~$23.3, ~12,000 judge calls. Longest (Follow-up, 48 layers): 15.2 h, ~$28.7. Cap $30. If short, drop Follow-up, then Two epochs, then KL target (only if Unlikelihood carried).
+Core path (no Follow-up, [18] kept): 13.8 GPU h, ~$26.1, ~13,600 judge calls. Longest (Follow-up, 48 layers): 16.7 h, ~$31.5, over the cap. Cap $30. If short, drop Follow-up, then Two epochs, then KL target (only if Unlikelihood carried).
 
 ## Commands
 
@@ -87,19 +90,29 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set EXPERIMENT_NAME=ags_v6_kl035 \
   --set KL_TARGET=0.35 --set KL_WEIGHT=0.30
 
-# Follow-up (one of the two). vs KL target: UNLIKELIHOOD_WEIGHT 3.0 → 5.0
+# Gate size. vs KL target: D_PROJ 32 → 16, N_HEADS 4 → 2
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-gate-size --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_dproj16_heads2 \
+  --set UNLIKELIHOOD_WEIGHT=3.0 \
+  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
+  --set D_PROJ=16 --set N_HEADS=2
+
+# Follow-up (one of the two). vs Gate size: UNLIKELIHOOD_WEIGHT 3.0 → 5.0
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
   --session cs230-ags-follow-up --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_unlikelihood5 \
   --set UNLIKELIHOOD_WEIGHT=5.0 \
-  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30
+  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
+  --set D_PROJ=16 --set N_HEADS=2
 
-# Follow-up (one of the two). vs KL target: KL_TARGET 0.35 → 0.25
+# Follow-up (one of the two). vs Gate size: KL_TARGET 0.35 → 0.25
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
   --session cs230-ags-follow-up --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_kl025 \
   --set UNLIKELIHOOD_WEIGHT=3.0 \
-  --set KL_TARGET=0.25 --set KL_WEIGHT=0.30
+  --set KL_TARGET=0.25 --set KL_WEIGHT=0.30 \
+  --set D_PROJ=16 --set N_HEADS=2
 
 # All layers. vs the best [18] run: STEER_LAYERS [18] → 0..47, LAMBDA_INIT 0.02 → None
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
@@ -107,6 +120,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set EXPERIMENT_NAME=ags_v6_all48 \
   --set UNLIKELIHOOD_WEIGHT=3.0 \
   --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
+  --set D_PROJ=16 --set N_HEADS=2 \
   --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
   --set LAMBDA_INIT=None
 
@@ -116,6 +130,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set EXPERIMENT_NAME=ags_v6_2epochs \
   --set UNLIKELIHOOD_WEIGHT=3.0 \
   --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
+  --set D_PROJ=16 --set N_HEADS=2 \
   --set EPOCHS=2
 
 # Two epochs, All layers carried. vs All layers: EPOCHS 1 → 2; LAMBDA_INIT None → All layers' calibrated value, so epoch 1 repeats All layers
@@ -124,6 +139,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set EXPERIMENT_NAME=ags_v6_all48_2epochs \
   --set UNLIKELIHOOD_WEIGHT=3.0 \
   --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
+  --set D_PROJ=16 --set N_HEADS=2 \
   --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
   --set LAMBDA_INIT=CALIBRATED_LAMBDA \
   --set EPOCHS=2
