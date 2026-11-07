@@ -4,7 +4,7 @@ import hashlib
 import importlib.util
 import sys
 
-# Sampled as the v5 situational sets were (data/pipeline/1_generate/vllm_job.py): temperature 1, top-p 0.95, top-k 64.
+# Sampled as the v5 situational sets were (data/pipeline/1_generate/vllm_job.py, now in git history): temperature 1, top-p 0.95, top-k 64.
 SAMPLING = {'temperature': 1.0, 'top_p': .95, 'top_k': 64}
 
 

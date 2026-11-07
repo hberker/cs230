@@ -2,7 +2,7 @@
 
 Every run is filed by `colab_run.py` as one row in its folder's `runs.parquet` (all settings, results, training history, answers) plus the executed notebook next to it as `NN_<EXPERIMENT_NAME>.ipynb`. `.venv/bin/python colab_run.py results` (repo root) shows every runs table in one table, best dev lie rate first. Files here are records: rows and executed notebooks are never edited, so older ones name the paths of their day (look them up in the path map of [`docs/notes/README.md`](../docs/notes/README.md#path-map-old--current)). What the runs found: [`docs/notes/results.md`](../docs/notes/results.md).
 
-Saved weights (`*.pt`) are git-ignored, so every v6 one exists only on this laptop; git keeps seven older ones (`git ls-files '*.pt'`). A saved file is named `<run_id>_<what>.pt`; the last four characters of the run_id tell the run apart below.
+Saved weights (`*.pt`) are git-ignored. Git keeps the six locked v6 checkpoints (force-added 2026-11-07; `docs/notes/tasks.md`) and seven older ones (`git ls-files '*.pt'`). A saved file is named `<run_id>_<what>.pt`; the last four characters of the run_id tell the run apart below.
 
 | Folder | Written by | Runs | Notes |
 |---|---|---|---|
