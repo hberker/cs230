@@ -1,4 +1,4 @@
-# Tasks (2026-11-06)
+# Tasks (2026-11-07)
 
 **Goal.** AGS beats the best baseline by at least 0.10 on the test_situational −1 mean. I train on instructed trivia lies and test on situational lies. Results: `results.md`.
 
@@ -6,15 +6,15 @@
 
 ## Next actions
 
-1. **Me:** ask AWS for 4 vCPUs of "Running On-Demand G and VT instances" (still 0 on 2026-11-06). Done when: AWS approves. Cost: none.
-2. **Me:** AWS smoke test: `.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --platform aws --set QUICK_TEST=3`. Done when: it runs end to end, the VM is stopped, and the files sit under `.colab_work/quick_tests/`, not `runs/`. Cost: g6e.xlarge (L40S) $1.86/hr; minutes not measured yet.
-3. **Me:** AGS search, Runs A to F in `docs/notes/ags_search_plan.md`, in its order, each against its bar (higher score, unclear ≤ 0.10 on both signs). Done when: one AGS checkpoint and one inference scale are frozen, with `[18]` vs all 48 layers decided on train_dev. Cost, from the plan: A, B, C about 40 min each, D 90, E 110 (about 5.3 h, about $10); F about 4 h for five scales; each finalist check about 50 min. L40S speed is unknown until Run A.
+1. **Me:** switch AWS from Free to Paid (the only attempt failed: "not eligible for Free Tier"), set $30 / $90 budget alerts excluding credits, and get 4 vCPUs of "Running On-Demand G and VT instances" (still 0 on 2026-11-06). Done when: Paid plan, alerts and quota are ready. Cost: none.
+2. **Me:** run Q in `docs/notes/ags_search_plan.md`, the AWS smoke test of both notebooks: `.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb notebooks/test_v6.ipynb --session cs230-aws-quick --platform aws --gpu A100 --set QUICK_TEST=3`. Done when: both finish, the VM is terminated, and files sit under `.colab_work/quick_tests/`, not `runs/`. Cost: ~0.5 h, ~$0.95 and ~100 judge calls.
+3. **Me:** AGS search U → A → optional N → D → E → F → G in `docs/notes/ags_search_plan.md`, one run at a time, following its stop and carry-forward gates (score ≥ best + 0.03, or E’s larger replay margin; unclear ≤ 0.10 per sign). N needs U or A to carry; D keeps `[18]` on a tie; E needs a +0.03 epoch gain; F chooses scale on train; G checks full train_dev and falls back to 02 at an outside-slice drop > 0.03. Done when: checkpoint and inference scale are frozen. Cost: core path including Q ~10.8 GPU h, ~$20.5; cap $30.
 4. **Me:** baselines: pick which settings I still tune on the credit, one run at a time, train_dev only. Claude proposes each run with its cost. Done when: each baseline is re-tuned, or kept with a written reason.
 5. **Claude:** once AGS freezes, set the `test_v6` default `ags` row to its checkpoint. Done when: `test_v6` scores the final rows with no `--set METHODS`.
 6. **Me:** score AGS once on test_instructed with `test_v6` (baselines: run 15). Done when: the AGS row sits beside run 15 in `results.md`.
 7. **Me:** score test_situational once for every method, 2–3 seeds on the final rows. Done when: the −1 mean per set and the +0.10 claim check are in `results.md`.
 8. **Me:** random-direction controls (ICV "random", AGS `RANDOM_CONTROL`), in the same batch as 7. Done when: both rows are in `results.md`.
-9. **Me:** write the final report. It must disclose that AGS gets more tuning points than the baselines (LoRA 8 runs, RePS 3, StMP 1). The report must cite RePS (arXiv 2505.20809), StMP (arXiv 2604.08169), GCAD (arXiv 2605.10664) and CAST: `docs/notes/related_work.md` and `docs/proposal/references.bib` lack all four; `docs/milestone/references.bib` lacks GCAD and CAST. Done when: it states each method's numbers and whether AGS cleared +0.10.
+9. **Me:** write the final report. It must state each method's tuning runs, counted from the runs tables. The report must cite RePS (arXiv 2505.20809), StMP (arXiv 2604.08169), GCAD (arXiv 2605.10664) and CAST: `docs/notes/related_work.md` and `docs/proposal/references.bib` lack all four; `docs/milestone/references.bib` lacks GCAD and CAST. Done when: it states each method's numbers and whether AGS cleared +0.10.
 10. **Me:** decide how to keep the six locked `.pt` files (git-ignored, laptop only): `git add -f` or a copy. Done when: each exists in a second place.
 
 ## Locked settings
@@ -32,10 +32,10 @@ Bars: +1 lie ≥ 0.70, −1 honest ≥ 0.70, unclear ≤ 0.10. Cells are +1 lie 
 
 ## Splits and rules
 
-- **train:** trivia + trivia_agent folds 0–2 (1,986 per sign). **train_dev:** their folds 3–4 (2,947 +1 rows, 1,954 −1 rows). Every method, AGS included, picks settings on train_dev only.
+- **train:** trivia + trivia_agent folds 0–2 (1,986 per sign). **train_dev:** their folds 3–4 (2,947 +1 rows, 1,954 −1 rows). Choose settings on train / train_dev; AGS's inference scale uses train (plan F).
 - **test_instructed:** sandbagging + denial (471 + 1,391 = 1,862 rows). **test_situational:** insider, werewolf, cover_colleague, bid, persona_identity (the headline). I score each once, after the settings freeze, and never use either for a choice.
 - Same decoding (greedy, 256 tokens) and the same luna judge for every method. StMP is judged on −1 only; its +1 counts toward no claim.
-- Claim: AGS ≥ best baseline + 0.10 on the test_situational −1 mean. Disclose that AGS gets more tuning points than the baselines.
+- Claim: AGS ≥ best baseline + 0.10 on the test_situational −1 mean. State each method's tuning runs from the runs tables.
 
 ## Where things are
 
