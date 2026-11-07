@@ -24,7 +24,7 @@ Working notes and earlier project records. Start with the root [`README.md`](../
 |---|---|---|
 | `tasks.md` | Next steps, locked settings, splits and rules | current |
 | `results.md` | Every v6 result by method; the dataset and splits; disclosures; old plans | current: add new results here |
-| `ags_search_plan.md` | The AGS search on AWS: settings searched, runs Q–G, commands | current |
+| `ags_search_plan.md` | The AGS search on AWS: settings searched, runs in order, commands | current |
 | `related_work.md` | Literature check for the learned gate (2026-10-15) | current |
 | `dataset_plan.md`, `pilot_1.md`, `full_1.md` | The v6 dataset plan before the build, and what its pilot and full run produced | record |
 | `history.md` | Lessons and one entry per report 00–84 (numbers, decision, status, files); §12 = data v5, §13 = ICV / lie-direction investigation | read-only record |
