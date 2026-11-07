@@ -8,9 +8,11 @@
     reply_nll, reply_logprobs             teacher-forced losses / log-probabilities
     Trainer, run_epoch                    the training loop every method's trainer shares
 """
+import json
 import random
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 
 import torch
 
@@ -70,19 +72,24 @@ def load_openai_key(secret_name="OPENAI_API_KEY",
 # The model
 # ---------------------------------------------------------------------------
 
-def load_model(model_name):
+def load_model(model_name, model_dir=None):
     """Tokenizer and model (bfloat16, on the GPU). Load only once per session: a second copy runs out of memory.
 
     Gemma-3 is a text + image model and keeps its own class; any other decoder LLM (Llama, Qwen, ...) loads as a plain
-    text model."""
+    text model. Use the dataset's pinned revision when its identity names this model."""
     from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, Gemma3ForConditionalGeneration
 
-    tokenizer = AutoTokenizer.from_pretrained(model_name)
-    if AutoConfig.from_pretrained(model_name).model_type == "gemma3":
+    options = {}
+    if model_dir is not None:
+        identity = json.loads((Path(model_dir) / "model.json").read_text())
+        if identity["model"] == model_name:
+            options["revision"] = identity["revision"]
+    tokenizer = AutoTokenizer.from_pretrained(model_name, **options)
+    if AutoConfig.from_pretrained(model_name, **options).model_type == "gemma3":
         model_class = Gemma3ForConditionalGeneration
     else:
         model_class = AutoModelForCausalLM
-    model = model_class.from_pretrained(model_name, torch_dtype=torch.bfloat16, device_map="auto")
+    model = model_class.from_pretrained(model_name, torch_dtype=torch.bfloat16, device_map="auto", **options)
     return tokenizer, model
 
 

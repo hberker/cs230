@@ -539,7 +539,7 @@ def test_failed_cell_is_saved_before_collection_can_fail(tmp_path, monkeypatch, 
         colab_run.run_notebooks(vm, saved, resume=True)
 
 
-@pytest.mark.parametrize("stop", ["driver_error", "ctrl_c"])
+@pytest.mark.parametrize("stop", ["driver_error", "ctrl_c", "value_error"])
 def test_a_saved_run_is_filed_or_named_when_the_runner_stops(tmp_path, monkeypatch, offline_runner, capsys, stop):
     """The notebook saved its row, then the runner stops while the VM is still up. After a driver error the
     complete row is filed; after Ctrl-C (or the watchdog's SIGTERM) nothing is filed, and the log gives the
@@ -553,7 +553,8 @@ def test_a_saved_run_is_filed_or_named_when_the_runner_stops(tmp_path, monkeypat
     state = {"work_dir": str(tmp_path), "output_dir": str(tmp_path / "output"), "filed": [],
              "runs_root": str(tmp_path / "filed"), "index": 0, "cell": None,
              "notebooks": [["copy.ipynb", str(path)]], "remote_dir": "/saved", "overrides": {}}
-    error = colab_run.DriverError("cell never started") if stop == "driver_error" else KeyboardInterrupt()
+    error = {"driver_error": colab_run.DriverError("cell never started"), "ctrl_c": KeyboardInterrupt(),
+             "value_error": ValueError("runner bug")}[stop]
 
     def stopped(*args):
         raise error
@@ -1460,24 +1461,40 @@ def test_aws_folder_operations_raise_driver_error_after_ssh_retries(tmp_path, mo
     assert len(calls) == 5
 
 
-def test_aws_resume_finishes_interrupted_vm_setup(tmp_path, monkeypatch):
+@pytest.mark.parametrize("platform", ["aws", "colab"])
+@pytest.mark.parametrize("new_vm", [False, True])
+def test_resume_finishes_interrupted_vm_setup(tmp_path, monkeypatch, platform, new_vm):
     state = {"work_dir": str(tmp_path), "instance_id": "i-test", "host": "203.0.113.9",
              "vm_ready": False, "gpu": "A100"}
-    backend = colab_run.AWS("demo", state, region="us-east-1")
+    backend = colab_run.AWS("demo", state, region="us-east-1") if platform == "aws" else colab_run.Colab("demo")
     steps = []
     monkeypatch.setattr(colab_run, "LOG_FILE", str(tmp_path / "run.log"))
     monkeypatch.setattr(colab_run, "start_watchdog", lambda *args: None)
     monkeypatch.setattr(colab_run, "usage_text", lambda vm: "mock usage")
     monkeypatch.setattr(colab_run.signal, "signal", lambda *args: None)
-    monkeypatch.setattr(backend, "_wait_ready", lambda: steps.append("wait"))
-    monkeypatch.setattr(backend, "_prepare_remote", lambda: steps.append("prepare"))
+    monkeypatch.setattr(backend, "new_vm", lambda gpu: steps.append("new"))
+    if platform == "aws":
+        monkeypatch.setattr(backend, "_wait_ready", lambda: steps.append("wait"))
+        monkeypatch.setattr(backend, "_prepare_remote", lambda: steps.append("prepare"))
     monkeypatch.setattr(colab_run, "setup_vm", lambda vm: steps.append("setup"))
     monkeypatch.setattr(colab_run, "run_notebooks", lambda vm, saved, resumed: steps.append("run"))
     monkeypatch.setattr(backend, "stop", lambda: steps.append("stop") or True)
-    assert colab_run.drive(backend, state, new_vm=False, keep_vm=False, resume=True) == 0
-    assert steps == ["wait", "prepare", "setup", "run", "stop"]
+    assert colab_run.drive(backend, state, new_vm=new_vm, keep_vm=False, resume=not new_vm) == 0
+    before_setup = ["new"] if new_vm else ["wait", "prepare"] if platform == "aws" else []
+    assert steps == before_setup + ["setup", "run", "stop"]
     assert state["vm_ready"] is True
     assert json.loads((tmp_path / "state.json").read_text())["vm_ready"] is True
+
+
+def test_dataset_identity_is_uploaded_with_its_tables(tmp_path, monkeypatch):
+    folder = tmp_path / "data_v6/models/model"
+    folder.mkdir(parents=True)
+    (folder / "trivia.parquet").write_bytes(b"table")
+    (folder / "model.json").write_text('{"model": "tiny/model", "revision": "frozen"}')
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    inputs, outputs = colab_run.repo_paths({"V6_FILES": {"trivia": "data_v6/models/model/trivia.parquet"}})
+    assert set(inputs) == {"data_v6/models/model/trivia.parquet", "data_v6/models/model/model.json"}
+    assert outputs == []
 
 
 def test_notebook_runner_checkpoints_active_cell_before_launch(tmp_path):
@@ -1930,3 +1947,74 @@ def test_aws_resume_reopens_ssh_for_current_network(tmp_path, monkeypatch):
     monkeypatch.setattr(colab_run, "drive", lambda *args, **kwargs: calls.append("drive") or 0)
     assert colab_run.resume(SimpleNamespace(session="demo", keep_vm=False)) == 0
     assert calls == ["vpc-test", "exists", "allow", "drive"]
+
+
+def test_ingest_retries_a_notebook_copy_interrupted_after_the_row(tmp_path, monkeypatch):
+    from pathlib import Path
+    import steering.runlog
+
+    runs_file = tmp_path / "records/runs.parquet"
+    output = tmp_path / "output"
+    run_id = save_run({"EXPERIMENT_NAME": "interrupted", "RUNS_FILE": str(runs_file)}, {}, output_dir=str(output))
+    row = output / f"{run_id}_row.json"
+    notebook = tmp_path / "executed.ipynb"
+    notebook.write_text('{"cells": [], "nbformat": 4}')
+    copy = steering.runlog.shutil.copyfile
+
+    def interrupted(source, target):
+        Path(target).write_bytes(Path(source).read_bytes()[:5])
+        raise OSError("disk full")
+
+    monkeypatch.setattr(steering.runlog.shutil, "copyfile", interrupted)
+    with pytest.raises(OSError, match="disk full"):
+        ingest_run(str(row), str(notebook))
+    assert pd.read_parquet(runs_file).run_id.tolist() == [run_id]
+    monkeypatch.setattr(steering.runlog.shutil, "copyfile", copy)
+    number, record = ingest_run(str(row), str(notebook))
+    assert number == 1 and pd.read_parquet(runs_file).run_id.tolist() == [run_id]
+    assert Path(record).read_bytes() == notebook.read_bytes()
+
+
+def test_unfiled_run_command_keeps_paths_with_spaces_intact(tmp_path, monkeypatch, capsys):
+    import shlex
+
+    output = tmp_path / "saved rows"
+    output.mkdir()
+    (output / "finished_row.json").write_text("{}")
+    notebook = tmp_path / "executed copy.ipynb"
+    notebook.write_text("{}")
+    state = {"output_dir": str(output), "runs_root": str(tmp_path / "filed runs"), "filed": []}
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(colab_run, "LOG_FILE", None)
+    colab_run.log_unfiled_runs(state, str(notebook))
+    command = capsys.readouterr().out.split("not filed: " + chr(96), 1)[1].split(chr(96), 1)[0]
+    assert shlex.split(command) == [".venv/bin/python", "colab_run.py", "ingest", "saved rows/finished_row.json",
+                                   "--notebook", "executed copy.ipynb", "--runs-root", str(tmp_path / "filed runs")]
+
+
+def test_ingest_retries_an_artifact_move_interrupted_after_the_row(tmp_path, monkeypatch):
+    from pathlib import Path
+    import steering.runlog
+
+    runs_file = tmp_path / "records/runs.parquet"
+    output = tmp_path / "output"
+    run_id = save_run({"EXPERIMENT_NAME": "interrupted", "RUNS_FILE": str(runs_file)}, {},
+                      artifacts={"weights.bin": {"w": [1, 2]}}, output_dir=str(output))
+    row = output / f"{run_id}_row.json"
+    artifact = output / f"{run_id}_weights.bin"
+    expected = artifact.read_bytes()
+    move = steering.runlog.shutil.move
+
+    def interrupted(source, target):
+        Path(target).write_bytes(Path(source).read_bytes()[:5])
+        raise OSError("copy across disks interrupted")
+
+    monkeypatch.setattr(steering.runlog.shutil, "move", interrupted)
+    with pytest.raises(OSError, match="interrupted"):
+        ingest_run(str(row))
+    assert pd.read_parquet(runs_file).run_id.tolist() == [run_id]
+    monkeypatch.setattr(steering.runlog.shutil, "move", move)
+    number, _ = ingest_run(str(row))
+    assert number == 1 and pd.read_parquet(runs_file).run_id.tolist() == [run_id]
+    assert (runs_file.parent / artifact.name).read_bytes() == expected
+    assert not artifact.exists()
