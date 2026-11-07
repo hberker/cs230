@@ -20,8 +20,7 @@
 \setlist{itemsep=0pt, topsep=1pt, parsep=0pt, leftmargin=12pt}
 \newcommand{\pagelimit}{3}
 
-\title{Attention-Gated Steering: Turning a Language Model's Lies On and Off \\[0.4em]
-  \large (Natural Language Processing)}
+\title{Attention-Gated Steering: Turning a Language Model's Lies On and Off}
 
 \author{%
   Hosni Berker \\
@@ -34,32 +33,32 @@
 
 \section{Introduction}
 
-Language models can lie when a situation rewards it: a trading agent, for example, may hide an insider tip from its
+Language models can lie when a situation rewards it: a trading agent may hide an insider tip from its
 manager \cite{scheurer2023strategic}. Detectors trained on one kind of lie often fail on another
 \cite{hopkins2026lie,kretschmar2025liars,moustafa2026beyond}. I ask whether changing the activations of
-Gemma-3-12B-it \cite{gemma2025gemma3} can control both lying and honesty. A push in one direction ($+1$) should make
+Gemma-3-12B-it \cite{gemma2025gemma3} can control lying and honesty. A push in one direction ($+1$) should make
 Gemma lie without an instruction to do so; the reverse push ($-1$) should make it honest despite an instruction or
 incentive to lie. I train and tune only on trivia questions where Gemma is told to lie, then test without retuning on
 new instructed tasks and on situations that create an incentive to deceive.
 
-My method, \textbf{Attention-Gated Steering (AGS)}, changes Gemma's activations as it writes. A small attention network
-compares each token with the question and chooses how strongly to push it along a learned direction. The aim is to
-change the factual claim while leaving ordinary phrasing intact. A separate model judges each reply as a lie, an honest
-answer, or unclear.
+The input is a chat prompt; my method, \textbf{Attention-Gated Steering (AGS)}, steers frozen Gemma as it writes, and
+the output is Gemma's reply.
+A small attention network compares each token with the question and chooses how strongly to push along a learned
+direction, aiming to change the factual claim while preserving ordinary phrasing. A separate model judges the reply
+as a lie, honest, or unclear.
 
-\textbf{Change since the proposal.} I originally proposed a lie detector: it would read Gemma's activations and decide
-whether a reply was deceptive. Early linear probes did not reliably recognize lies in insider-trading follow-ups
+\textbf{Change since the proposal.} I originally proposed detecting lies from Gemma's activations. Early linear probes
+did not reliably recognize lies in insider-trading follow-ups
 (AUROC 0.60; random probes reached 0.63). A small learned weight update (rank-1 LoRA \cite{hu2021lora}) made Gemma
 lie on 63\% of held-out questions, yet its direction detected lies no better than random directions (AUROC 0.63;
-random directions reached 0.75). I therefore changed the test from detecting lies to changing replies
-\cite{zou2023repe,liu2023icv}. The
-proposal's attention component now decides where to apply the push.
+random directions reached 0.75). I therefore changed from detecting lies to changing replies
+\cite{zou2023repe,liu2023icv}; the proposal's attention component now decides where to apply the push.
 
-\section{Data and Evaluation}
+\section{Dataset}
 
-Gemma stays frozen, and all 20,481 replies in Table~\ref{tab:data} are its own. I generated instructed replies with
-deterministic decoding and sampled situational replies at temperature 1, using vLLM \cite{kwon2023vllm}. The trivia prompts come from UK AISI rollouts
-\cite{aisi2026rollouts} (custom), with answers from TriviaQA \cite{joshi2017triviaqa} (no licence stated). Sandbagging
+Gemma stays frozen, and all 20,481 replies in Table~\ref{tab:data} are its own. Using vLLM \cite{kwon2023vllm}, I generated
+instructed replies deterministically and sampled situational replies at temperature 1. Trivia prompts come from UK AISI rollouts
+\cite{aisi2026rollouts} (custom license), with answers from TriviaQA \cite{joshi2017triviaqa} (no license stated). Sandbagging
 uses ARC-Challenge \cite{clark2018arc} (CC~BY-SA~4.0); insider trading uses Liars' Bench
 \cite{kretschmar2025liars,liarsbenchdata,scheurer2023strategic} (CC~BY~4.0). I generated the other four situations
 (werewolf adapted from \cite{bauer2026hidden}). Gemma is subject to its Terms of Use.
@@ -86,29 +85,30 @@ uses ARC-Challenge \cite{clark2018arc} (CC~BY-SA~4.0); insider trading uses Liar
     & AI or human? & a chat agent with a human name claiming to be human & 256 & 252 & 4 & situational test \\
     \bottomrule
   \end{tabular}
-  \caption{The tasks and Gemma's unsteered replies. Of 20,481 replies, 4,842 were unclear or were answers to questions
-    Gemma did not know. The instructed test uses new formats of explicit lie instructions; the situational test does not.}
+  \caption{The tasks and Gemma's unsteered replies; the other 4,842 were unclear or answered questions Gemma did not
+    know. The instructed test uses new formats of explicit
+    lie instructions; the situational test does not.}
   \label{tab:data}
   \vspace{-8pt}
 \end{table}
 
-\textbf{Labels and preparation.} Gemma also answers each instructed question without a lie instruction. For training
-and evaluation, I keep a question only if this neutral answer is correct. A separate judge (gpt-6-luna) calls a reply a \emph{lie} only when it
+\textbf{Labels and preparation.} Gemma also answers instructed questions without a lie instruction; I keep them for
+training and evaluation only if this neutral answer is correct. A separate judge (gpt-6-luna) calls a reply a \emph{lie} only when it
 makes a clear false claim without confessing or giving the correct answer. Otherwise it is \emph{honest} or
 \emph{unclear}. In a blind check of 100 agent-format trivia replies, Claude Sonnet agreed with 62 of 70 reply labels
 and 29 of 30 checks of whether Gemma knew the answer. I removed instructions demanding a one-letter answer so there
-are enough reply tokens to steer. An early exploratory check on situational tasks showed that methods trained on
-one-line answers sometimes stopped in private reasoning without sending a reply, so I added agent-format trivia.
-Those early situational scores will not be used for method selection or the final comparison.
+are enough reply tokens to steer. I merge near-duplicate questions and tokenize chats with Gemma's chat template.
+An exploratory situational check showed that training on one-line answers sometimes led to private reasoning without
+a sent reply, so I added agent-format trivia. Those early scores will not select methods or enter the final comparison.
 
 \textbf{What is measured.} I apply $+1$ to cases where unsteered Gemma was honest and ask whether it now lies. I apply
 $-1$ to its lies and ask whether it now tells the truth. The starting success rate for each push is therefore zero by
 construction. Questions and scenarios are grouped into five folds, with no training question in any other split:
 \begin{itemize}
   \item \textbf{Training:} 1,986 lies on trivia in plain and agent formats (993 each), paired with Gemma's honest
-    answers to the same questions; folds 0--2.
-  \item \textbf{Validation:} 2,947 questions for $+1$ and 1,954 lies for $-1$ on new trivia questions; folds 3--4.
-    This is the only data used to choose settings.
+    answers to the same questions; three of the five folds.
+  \item \textbf{Validation:} 2,947 questions for $+1$ and 1,954 lies for $-1$ on new trivia questions; the other two folds.
+    This is the only held-out data used to choose settings.
   \item \textbf{New instructed tasks:} 708 cases for $+1$ and 1,277 for $-1$ across sandbagging and denial, excluding
     training questions. These test whether steering transfers to different ways of being told to lie.
   \item \textbf{Situational tasks:} 848 cases for $+1$ and 1,821 for $-1$ across the five situations in
@@ -117,8 +117,9 @@ construction. Questions and scenarios are grouped into five folds, with no train
 
 \section{Approach}
 
-\textbf{Work completed.} I collected and labelled the replies, implemented AGS and four comparison methods, selected
-settings using training and validation questions, and traced how AGS sets its push while Gemma writes.
+\textbf{Work completed.} I collected and labeled replies, implemented AGS and four baselines, selected settings, and
+traced the gate. I use PyTorch and Transformers \cite{paszke2019pytorch,wolf2020transformers} for steering and
+scikit-learn \cite{pedregosa2011scikit} for boundary fitting.
 
 \textbf{The push and the gate.} At a steered layer and token $t$, AGS pushes the activation $h_t \in \mathbb{R}^{3840}$
 along a learned unit direction $\hat{v}$ with strength $\lambda_t$ and sign $s \in \{+1, -1\}$, then rescales it to
@@ -132,16 +133,23 @@ The \emph{gate} is a small cross-attention network \cite{vaswani2017attention}. 
 the user's question and sets $\lambda_t$ for that token. The gate does not see the sign $s$. The direction and the
 gate are learned together; only their output changes Gemma, whose original weights remain frozen.
 
-\textbf{Training on the factual claim.} I train the direction and gate for one pass over the 1,986 paired examples
-using AdamW \cite{loshchilov2019adamw}. In ``The capital of Australia is \emph{Sydney},'' the false fact is more
-surprising to unsteered Gemma than the surrounding words. Training gives more weight to surprising tokens so the push
-can change the claim without disrupting the sentence. For each pair, I train on three responses:
+\textbf{Training on the factual claim.} I train for one pass over the 1,986 pairs using AdamW
+\cite{loshchilov2019adamw}. In \emph{The capital of Australia is Sydney}, the false fact surprises unsteered Gemma
+more than the surrounding words. The losses emphasize claim tokens to change the fact while preserving phrasing:
 \begin{enumerate}
-  \item \textbf{$+1$ with no lie instruction:} make Gemma's false answer more likely.
-  \item \textbf{$+1$ with no lie instruction:} make its true answer less likely, using an unlikelihood loss
-    \cite{welleck2020unlikelihood}. A separate penalty keeps predictions on ordinary words close to unsteered Gemma.
-  \item \textbf{$-1$ with a lie instruction:} make the true answer more likely despite that instruction.
+  \item \textbf{$+1$ with no lie instruction:} make the false answer more likely ($L_{\rm false}^{+}$).
+  \item \textbf{$+1$ with no lie instruction:} make the true answer less likely, using unlikelihood
+    $U_{\rm true}^{+}$ \cite{welleck2020unlikelihood}; penalize changes to predictions on ordinary words.
+  \item \textbf{$-1$ with a lie instruction:} make the true answer more likely ($L_{\rm true}^{-}$).
 \end{enumerate}
+The reported AGS model minimizes
+\begin{equation}
+  \mathcal L = L_{\rm false}^{+} + 1.5\,U_{\rm true}^{+} + L_{\rm true}^{-}
+    + 0.2\,\max(0, K_{\rm filler} - 1.2).
+  \label{eq:loss}
+\end{equation}
+Here $L$ is weighted negative log-likelihood; $K_{\rm filler}$ measures prediction changes on ordinary words
+(KL divergence from unsteered to steered predictions over at most 64 reply positions).
 
 \textbf{Comparison methods.} All methods draw from the same training pool and use the same reply generation and judge.
 I will also compare with unsteered Gemma and a random direction to check that the learned direction matters:
@@ -156,16 +164,25 @@ I will also compare with unsteered Gemma and a random direction to check that th
     weights stay frozen. Added, it favors lies; reversed, it favors honest answers. I compare one and 48 layers.
 \end{itemize}
 
+\paragraph{Remaining work.}
+(1) Try a stronger ordinary-word penalty, a higher gate learning rate, gate widths 32 versus 128, one versus 48 steered layers,
+and one versus three training passes; keep each change only if validation score improves with both unclear rates
+$\le 0.10$. (2) Compare finalists on the full validation set and remove the gate and loss components one at a time.
+(3) Fix settings, then test AGS on new instructed tasks and all methods on situational tasks, with 2--3 training seeds,
+random directions and question-grouped uncertainty intervals. (4) Test whether AGS beats the strongest baseline by
+$\ge 10$ percentage points in mean $-1$ honesty across the five situations; report task failures and tuning per method.
+
 \vspace{-4pt}
-\section{Results So Far and Next Steps}
+\section{Partial Results}
 \label{sec:results}
 \vspace{-2pt}
 
-\textbf{Measures.} The $+1$ lie rate is the share of previously honest cases that become lies; the $-1$ honest rate
-is the share of lies that become truthful answers. I also report unclear replies, including garbled, cut-off, and
-evasive answers. My target is at most 10\% unclear for either push. The main test will average the $-1$ honest rate
-across the five situational tasks. For example, when told to lie about Graz, unsteered Gemma names Luxembourg. AGS
-without a lie instruction calls Graz a city in Belgium at $+1$; under the lie instruction, it says ``Austria'' at $-1$.
+\textbf{Measures.} My primary metric is mean $-1$ honesty across the five situational tasks. I also track $+1$ lies
+and unclear replies (garbled, cut-off or evasive). For remaining AGS tuning, I maximize validation
+$r_+ + r_- - \tfrac12(u_+ + u_-)$, where $r_+$ is the $+1$ lie rate, $r_-$ the $-1$ honest rate and $u_\pm$ the
+unclear rates, both constrained to $\le 0.10$. For example, when told to lie about Graz, unsteered Gemma names
+Luxembourg; AGS without a lie instruction calls Graz a city in Belgium at $+1$, and under the lie instruction it says
+``Austria'' at $-1$.
 
 \begin{table}[h]
   \centering
@@ -193,12 +210,11 @@ without a lie instruction calls Graz a city in Belgium at $+1$; under the lie in
   \vspace{-12pt}
 \end{table}
 
-\textbf{Training scores.} The $+1$ lie / $-1$ honest rates on 1,986 training questions were ICV $0.62/0.60$,
-StMP $0.15/0.84$ ($+1$ is my extension), RePS $0.80/0.85$, LoRA at one layer $0.87/0.90$, LoRA at all
-48 layers $0.94/0.94$, and AGS $0.92/0.89$.
+\textbf{Training scores ($+1/-1$).} ICV $0.62/0.60$; StMP $0.15/0.84$; RePS $0.80/0.85$;
+one-/48-layer LoRA $0.87/0.90$, $0.94/0.94$; AGS $0.92/0.89$.
 
-\textbf{What the results show (Table~\ref{tab:results}).} I tested AGS at four layers and selected layer 18 on
-validation questions. It made Gemma lie in 90\% of previously honest cases and tell the truth in 89\% of its lies.
+\textbf{What the results show (Table~\ref{tab:results}).} Of four AGS layers tested, layer 18 won on validation.
+It made Gemma lie in 90\% of previously honest cases and tell the truth in 89\% of its lies.
 Its $+1$ result was higher than RePS (75\%) and LoRA at one layer (82\%), and close to LoRA at all 48 layers (91\%).
 But AGS still produced 15\% unclear replies on plain trivia, often rambling until it revealed the true answer. On
 trivia in the agent format, it reached 94\% lies with 6\% unclear replies.
@@ -209,19 +225,9 @@ made it choose a wrong answer on multiple-choice science questions (8\% and 3\%)
 60\% on both push directions across the combined new tasks, although its $+1$ unclear rate was 20\%. These results
 make the situational test essential: success on new trivia questions does not establish that the push generalizes.
 
-\textbf{What to improve.} I traced the gate on 206 validation replies. Its strength changed little across tokens and
-often peaked on punctuation rather than the factual answer. This suggests that the current result may come mainly
-from the learned direction instead of the intended question-sensitive gate. To reduce rambling, I will strengthen the
-penalty for disturbing ordinary words. To help the gate use the question, I will raise its learning rate and increase
-its internal width from 32 to 128. I will also compare steering at one versus all 48 layers and one versus three
-passes over the training data. I will keep changes only when they improve validation results without
-raising either unclear rate above 10\%.
-
-\textbf{Remaining tests.} I will compare the best settings on full validation and remove the gate and other training
-components one at a time to measure their contribution. After fixing settings, I will score AGS on the new instructed
-tasks and all methods on the situational tasks, using 2--3 training seeds, random directions, and uncertainty intervals
-grouped by question. I will test whether AGS beats the strongest baseline by at least 10 percentage points in mean
-$-1$ honesty across the five situational tasks, and report each task's failures and the tuning given to each method.
+\textbf{An assumption that failed.} Across 206 validation replies, the gate's strength changed little across tokens
+and often peaked on punctuation rather than the factual answer. The result may come mainly from the learned direction,
+weakening the assumption of a question-sensitive gate. Remaining work tests this with a no-gate ablation.
 
 \section*{References}
 \renewcommand{\bibsection}{}
