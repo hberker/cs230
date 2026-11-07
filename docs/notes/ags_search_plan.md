@@ -1,6 +1,6 @@
 # AGS search plan (2026-11-07)
 
-Start: `ags_v6` run 02. Reasons for each choice: this file at commit 9c25ce8.
+Start: `ags_v6` run 02. Reasons for each choice: this file's commit messages; for the loss runs, run 02's misses in `results.md`.
 
 | Rule | |
 |---|---|
@@ -9,9 +9,9 @@ Start: `ags_v6` run 02. Reasons for each choice: this file at commit 9c25ce8.
 | Selection rows | score: train_dev 600/sign (300 per set); train check 150/sign reported, not scored; λ scale on train, 150/sign; never a test set |
 | Run 02 on them | 1.716 (full train_dev 1.707; outside the 600/sign rows 1.704) |
 | Baseline | Rerun 02's score replaces 1.716 in every later comparison; if nothing carries, run 02 (not Rerun 02) is frozen |
-| Margin | 0.03, or Rerun 02's gap from 1.716 or Two epochs' epoch-1 gap from its parent, if larger |
-| Carry a change | score ≥ best + margin with the bar met; a tie keeps the earlier setting |
-| Stop a run early | from quick-dev round 2: +1 lie ≤ 0.40 or either unclear ≥ 0.50 |
+| Margin | 0.03 on the 600/sign rows, or Rerun 02's gap from 1.716 or Two epochs' epoch-1 gap from its parent, if larger; twice that on the 150/sign λ scale rows |
+| Carry a change | score ≥ best + margin with the bar met, else the earlier setting stays; if the best misses the bar, a run that meets it carries at score ≥ the best's |
+| Stop a run early | from quick-dev round 2: +1 lie ≤ 0.40, −1 honest ≤ 0.40 or either unclear ≥ 0.50. Stopping is by hand (Ctrl-C on the runner) and leaves no `runs.parquet` row: log the stop in `results.md` |
 | Before comparing | rejudge if > 0.5% of judge calls failed |
 
 ## Architecture
@@ -19,8 +19,8 @@ Start: `ags_v6` run 02. Reasons for each choice: this file at commit 9c25ce8.
 | Part | Fixed | Searched |
 |---|---|---|
 | Push | h ← h + sign · λ · v̂ · ‖h‖, rescaled to ‖h‖; `PUSH_AT` residual | — |
-| Gate | λ_{L,t} = λ_scale · `LAMBDA_MAX` · σ(a_L · ĥ_{L,t} + u_L · c + b_L); c = cross-attention from token t to the last user message; `LAMBDA_MAX` 1.0 | attention width `D_PROJ` 32 → 16, heads `N_HEADS` 4 → 2 (Gate size) |
-| Layers | — | `STEER_LAYERS` [18] → 0–47, with `LAMBDA_INIT` 0.02 → None (calibrated to `INITIAL_KL` 0.37) (All layers); Two epochs reuses that calibrated value |
+| Layers | — | `STEER_LAYERS` [18] → 0–47, with `LAMBDA_INIT` 0.02 → None (calibrated to `INITIAL_KL` 0.37) (All layers); later runs reuse that calibrated value |
+| Gate | λ_{L,t} = λ_scale · `LAMBDA_MAX` · σ(a_L · ĥ_{L,t} + u_L · c + b_L); c = cross-attention from token t to the last user message, one attention shared by every steered layer; `LAMBDA_MAX` 1.0 | attention width `D_PROJ` 32 → 16, heads `N_HEADS` 4 → 2 (Gate size) |
 | λ scale at inference | — | 1.0 vs 0.6, 0.8, 1.25, 1.5 (λ scale) |
 
 The gate without attention (λ from a_L · ĥ + b_L alone) is an ablation of the final AGS, not a search run: tasks.md step 8.
@@ -31,34 +31,42 @@ Loss = NLL(lie, +1) + `UNLIKELIHOOD_WEIGHT` · unlikelihood(honest, +1) + `MINUS
 
 | Setting | Run 02 | Searched |
 |---|---|---|
+| `LR_GATE`, `LR_DIRECTION` | 1e-3, 2e-3 | ×2 (2e-3, 4e-3) if the parent's dev `total` fell after each of its last two rounds, else ÷2 (5e-4, 1e-3) (LR); `LR_BIAS` stays 1e-3 |
+| `BATCH_SIZE` | 8 | 4 if LR went ×2, 16 if ÷2 (Batch size) |
 | `UNLIKELIHOOD_WEIGHT` | 1.5 | 3.0 (Unlikelihood); 5.0 (Follow-up) |
+| `MINUS_LOSS_WEIGHT` | 1.0 | 2.0 (−1 weight) |
 | `KL_TARGET`, `KL_WEIGHT` | 1.2, 0.20 | 0.35, 0.30 (KL target); 0.25, 0.30 (Follow-up) |
-| `EPOCHS` | 1 | 2 at constant LR (Two epochs) |
+| `EPOCHS` | 1 | 2 at a constant LR (Two epochs); the notebook keeps the better epoch |
+| `WARMUP_STEPS`, `LR_DECAY` | 0, False | 20, True: cosine decay over all epochs (Warmup + cosine) |
 
 Every other setting stays at run 02's value (the Settings cell of `notebooks/ags_v6.ipynb`).
 
 ## Runs
 
-One at a time, in this order, on g6e.xlarge (L40S, ≈ $1.89/h).
+One at a time, in this order (layers and gate → LR and batch → loss → epochs and schedule), on g6e.xlarge (L40S, ≈ $1.89/h). [Brackets]: with 48 layers; scoring a 48-layer checkpoint is estimated at the training ratio (~1.5×).
 
 | Run | Change | From | GPU h | $ | Stop early if | Keep if |
 |---|---|---|---|---|---|---|
 | Smoke test | `QUICK_TEST` 3, ags_v6 + test_v6 | ags_v6 02, test_v6 15 | 0.5 | 0.95 | a cell fails | both finish, VM terminated, outputs in `.colab_work/quick_tests/` |
-| Rerun 02 (ags_v6 03) | none: run 02's settings on AWS | 02 | 1.45 | 2.75 | quick dev | always: the baseline |
-| Unlikelihood (04) | `UNLIKELIHOOD_WEIGHT` 3.0 | Rerun 02 | 1.45 | 2.75 | quick dev | ≥ Rerun 02 + margin |
-| KL target (05) | `KL_TARGET` 0.35, `KL_WEIGHT` 0.30 | best of Rerun 02, Unlikelihood | 1.45 | 2.75 | quick dev | ≥ best + margin |
-| Gate size (06) | `D_PROJ` 16, `N_HEADS` 2 | best so far | 1.45 | 2.75 | quick dev | ≥ best + margin |
-| Follow-up (07, optional) | one more step on whichever of Unlikelihood and KL target gained more | best so far | 1.45 | 2.75 | quick dev | ≥ best + margin; run only if Unlikelihood or KL target carried |
-| All layers | `STEER_LAYERS` 0–47, `LAMBDA_INIT` None | best [18] | 2.2 | 4.15 | quick dev; calibrated λ ≤ 1.1e-4 or ≥ 0.19 | ≥ best [18] + margin, else keep [18] |
-| Two epochs | `EPOCHS` 2 | All layers' pick | 2.7 (48 layers: 4.1) | 5.1 (7.75) | epoch 1 ≥ 0.05 below its parent | epoch 2 ≥ epoch 1 + margin, else freeze the parent |
-| λ scale (test_v6 16) | λ scale 0.6 / 0.8 / 1.0 / 1.25 / 1.5, on train | frozen | 0.75 | 1.4 | — | ≥ scale 1.0 + margin, else 1.0 |
-| Full train_dev (test_v6 17) | frozen at the chosen scale, full train_dev | λ scale | 1.85 | 3.5 | — | ≥ 1.704 − margin outside the 600/sign rows (1.674 at 0.03), else freeze run 02; skip if frozen = run 02 at 1.0 |
+| Rerun 02 (ags_v6 03) | none: run 02's settings on AWS | 02 | 1.45 | 2.75 | quick dev, then debug before going on | always: the baseline |
+| All layers | `STEER_LAYERS` 0–47, `LAMBDA_INIT` None | Rerun 02 | 2.2 | 4.15 | quick dev; calibrated λ ≤ 1.1e-4 or ≥ 0.19 | ≥ Rerun 02 + margin, else keep [18] |
+| Gate size | `D_PROJ` 16, `N_HEADS` 2 | best so far | 1.45 [2.2] | 2.75 [4.15] | quick dev | ≥ best + margin |
+| LR | ×2 or ÷2 by the parent's curve (Hyperparameters) | best so far | 1.45 [2.2] | 2.75 [4.15] | quick dev | ≥ best + margin |
+| Batch size | `BATCH_SIZE` 4 if LR went ×2, 16 if ÷2 | best so far | 1.45 [2.2] | 2.75 [4.15] | quick dev | ≥ best + margin |
+| Unlikelihood | `UNLIKELIHOOD_WEIGHT` 3.0 | best so far | 1.45 [2.2] | 2.75 [4.15] | quick dev | ≥ best + margin |
+| −1 weight | `MINUS_LOSS_WEIGHT` 2.0 | best so far | 1.45 [2.2] | 2.75 [4.15] | quick dev | ≥ best + margin |
+| KL target | `KL_TARGET` 0.35, `KL_WEIGHT` 0.30 | best so far | 1.45 [2.2] | 2.75 [4.15] | quick dev | ≥ best + margin |
+| Follow-up (optional) | one more step on whichever of Unlikelihood and KL target gained more | best so far | 1.45 [2.2] | 2.75 [4.15] | quick dev | ≥ best + margin; run only if Unlikelihood or KL target carried |
+| Two epochs | `EPOCHS` 2 at a constant LR: epoch 1 repeats its parent | best so far | 2.7 [4.1] | 5.1 [7.75] | quick dev; epoch 1 ≥ 0.05 below its parent | epoch 2 ≥ max(parent, epoch 1) + margin, else the parent stays |
+| Warmup + cosine | `WARMUP_STEPS` 20, `LR_DECAY` True, at the best's `EPOCHS` | best so far | 1.45 [2.2]; 2 epochs 2.7 [4.1] | 2.75 [4.15]; 2 epochs 5.1 [7.75] | quick dev | ≥ best + margin; then the best is frozen |
+| λ scale (test_v6 16) | λ scale 0.6 / 0.8 / 1.0 / 1.25 / 1.5, on train | frozen | 0.75 [~1.15] | 1.4 [~2.2] | — | ≥ scale 1.0 + 2 × margin, else 1.0 |
+| Full train_dev (test_v6 17) | frozen at the chosen scale, full train_dev | λ scale | 1.85 [~2.8] | 3.5 [~5.3] | — | ≥ 1.704 outside the 600/sign rows (from its saved answers, 0 GPU, as for run 02), else freeze run 02; unclear reported; skip if frozen = run 02 at 1.0 |
 
-Core path (no Follow-up, [18] kept): 13.8 GPU h, ~$26.1, ~13,600 judge calls. Longest (Follow-up, 48 layers): 16.7 h, ~$31.5, over the cap. Cap $30. If short, drop Follow-up, then Two epochs, then KL target (only if Unlikelihood carried).
+Core path ([18] kept, one epoch, no Follow-up): 19.6 GPU h, ~$37.1, ~21,400–24,600 judge calls (the lower figure if repeated answers hit the judge cache). Longest (48 layers, two epochs, Follow-up): ~31.7 h, ~$59.9. No AGS cap; the $100 credit also covers the baselines and the final scoring. If it runs short, skip runs still ahead in this order: Follow-up, Two epochs, KL target.
 
 ## Commands
 
-Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop awake. Each command assumes every earlier change carried; drop the flags of any that didn't, and if Follow-up carried use its value in All layers and Two epochs (`UNLIKELIHOOD_WEIGHT` 5.0 or `KL_TARGET` 0.25). RUNID = the frozen run's `run_id` in `runs/ags_v6/runs.parquet`; CALIBRATED_LAMBDA = the `calibrated LAMBDA_INIT` that All layers prints; the runner refuses either unreplaced.
+Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop awake. Each command assumes every earlier change carried and the LR run went ×2. Drop the flags of a change that didn't carry (if All layers didn't, drop `STEER_LAYERS` and `LAMBDA_INIT`); after LR ÷2, use `LR_GATE=5e-4`, `LR_DIRECTION=1e-3` and `BATCH_SIZE=16`; after a Follow-up that carried, use its value (`UNLIKELIHOOD_WEIGHT` 5.0 or `KL_TARGET` 0.25). Placeholders, which the runner refuses unreplaced: RUNID = the frozen run's `run_id` in `runs/ags_v6/runs.parquet`; CALIBRATED_LAMBDA = the `calibrated LAMBDA_INIT` that All layers prints; CHOSEN_SCALE = λ scale's pick.
 
 ```bash
 # Smoke test. vs ags_v6 02 and test_v6 15: QUICK_TEST None → 3
@@ -71,78 +79,149 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --session cs230-ags-rerun02 --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_rerun02
 
-# Unlikelihood. vs Rerun 02: UNLIKELIHOOD_WEIGHT 1.5 → 3.0
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
-  --session cs230-ags-unlikelihood --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_unlikelihood3 \
-  --set UNLIKELIHOOD_WEIGHT=3.0
-
-# KL target. vs Unlikelihood: KL_TARGET 1.2 → 0.35, KL_WEIGHT 0.2 → 0.3
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
-  --session cs230-ags-kl-target --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_kl035_ul3 \
-  --set UNLIKELIHOOD_WEIGHT=3.0 \
-  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30
-
-# KL target, if Unlikelihood did not carry. vs Rerun 02: KL_TARGET 1.2 → 0.35, KL_WEIGHT 0.2 → 0.3
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
-  --session cs230-ags-kl-target --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_kl035 \
-  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30
-
-# Gate size. vs KL target: D_PROJ 32 → 16, N_HEADS 4 → 2
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
-  --session cs230-ags-gate-size --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_dproj16_heads2 \
-  --set UNLIKELIHOOD_WEIGHT=3.0 \
-  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
-  --set D_PROJ=16 --set N_HEADS=2
-
-# Follow-up (one of the two). vs Gate size: UNLIKELIHOOD_WEIGHT 3.0 → 5.0
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
-  --session cs230-ags-follow-up --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_unlikelihood5 \
-  --set UNLIKELIHOOD_WEIGHT=5.0 \
-  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
-  --set D_PROJ=16 --set N_HEADS=2
-
-# Follow-up (one of the two). vs Gate size: KL_TARGET 0.35 → 0.25
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
-  --session cs230-ags-follow-up --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_kl025 \
-  --set UNLIKELIHOOD_WEIGHT=3.0 \
-  --set KL_TARGET=0.25 --set KL_WEIGHT=0.30 \
-  --set D_PROJ=16 --set N_HEADS=2
-
-# All layers. vs the best [18] run: STEER_LAYERS [18] → 0..47, LAMBDA_INIT 0.02 → None
+# All layers. vs Rerun 02: STEER_LAYERS [18] → 0..47, LAMBDA_INIT 0.02 → None
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
   --session cs230-ags-all-layers --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_all48 \
-  --set UNLIKELIHOOD_WEIGHT=3.0 \
-  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
-  --set D_PROJ=16 --set N_HEADS=2 \
   --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
   --set LAMBDA_INIT=None
 
-# Two epochs, [18] kept. vs the best [18] run: EPOCHS 1 → 2
+# Gate size. vs All layers: D_PROJ 32 → 16, N_HEADS 4 → 2; LAMBDA_INIT None → All layers' calibrated value (the same start as All layers)
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-gate-size --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_dproj16_heads2 \
+  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
+  --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2
+
+# LR ×2 (the parent's dev total fell after each of its last two rounds). vs Gate size: LR_GATE 1e-3 → 2e-3, LR_DIRECTION 2e-3 → 4e-3
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-lr --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_lr2x \
+  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
+  --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3
+
+# LR ÷2 (otherwise). vs Gate size: LR_GATE 1e-3 → 5e-4, LR_DIRECTION 2e-3 → 1e-3
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-lr --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_lr_half \
+  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
+  --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set LR_GATE=5e-4 --set LR_DIRECTION=1e-3
+
+# Batch size after LR ×2. vs LR ×2: BATCH_SIZE 8 → 4
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-batch-size --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_batch4 \
+  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
+  --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
+  --set BATCH_SIZE=4
+
+# Batch size after LR ÷2. vs LR ÷2: BATCH_SIZE 8 → 16
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-batch-size --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_batch16 \
+  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
+  --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set LR_GATE=5e-4 --set LR_DIRECTION=1e-3 \
+  --set BATCH_SIZE=16
+
+# Unlikelihood. vs Batch size (after LR ×2): UNLIKELIHOOD_WEIGHT 1.5 → 3.0
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-unlikelihood --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_unlikelihood3 \
+  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
+  --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
+  --set BATCH_SIZE=4 \
+  --set UNLIKELIHOOD_WEIGHT=3.0
+
+# −1 weight. vs Unlikelihood: MINUS_LOSS_WEIGHT 1.0 → 2.0
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-minus-weight --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_minus2 \
+  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
+  --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
+  --set BATCH_SIZE=4 \
+  --set UNLIKELIHOOD_WEIGHT=3.0 \
+  --set MINUS_LOSS_WEIGHT=2.0
+
+# KL target. vs −1 weight: KL_TARGET 1.2 → 0.35, KL_WEIGHT 0.2 → 0.3
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-kl-target --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_kl035 \
+  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
+  --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
+  --set BATCH_SIZE=4 \
+  --set UNLIKELIHOOD_WEIGHT=3.0 \
+  --set MINUS_LOSS_WEIGHT=2.0 \
+  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30
+
+# Follow-up (one of the two). vs KL target: UNLIKELIHOOD_WEIGHT 3.0 → 5.0
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-follow-up --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_unlikelihood5 \
+  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
+  --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
+  --set BATCH_SIZE=4 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
+  --set MINUS_LOSS_WEIGHT=2.0 \
+  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30
+
+# Follow-up (one of the two). vs KL target: KL_TARGET 0.35 → 0.25
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-follow-up --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_kl025 \
+  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
+  --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
+  --set BATCH_SIZE=4 \
+  --set UNLIKELIHOOD_WEIGHT=3.0 \
+  --set MINUS_LOSS_WEIGHT=2.0 \
+  --set KL_TARGET=0.25 --set KL_WEIGHT=0.30
+
+# Two epochs. vs KL target: EPOCHS 1 → 2 (constant LR)
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
   --session cs230-ags-two-epochs --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_2epochs \
-  --set UNLIKELIHOOD_WEIGHT=3.0 \
-  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
-  --set D_PROJ=16 --set N_HEADS=2 \
-  --set EPOCHS=2
-
-# Two epochs, All layers carried. vs All layers: EPOCHS 1 → 2; LAMBDA_INIT None → All layers' calibrated value, so epoch 1 repeats All layers
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
-  --session cs230-ags-two-epochs --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_all48_2epochs \
-  --set UNLIKELIHOOD_WEIGHT=3.0 \
-  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
-  --set D_PROJ=16 --set N_HEADS=2 \
   --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
   --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
+  --set BATCH_SIZE=4 \
+  --set UNLIKELIHOOD_WEIGHT=3.0 \
+  --set MINUS_LOSS_WEIGHT=2.0 \
+  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
   --set EPOCHS=2
+
+# Warmup + cosine. vs Two epochs: WARMUP_STEPS 0 → 20, LR_DECAY False → True (the cosine spans both epochs)
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-cosine --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_cosine \
+  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
+  --set LAMBDA_INIT=CALIBRATED_LAMBDA \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
+  --set BATCH_SIZE=4 \
+  --set UNLIKELIHOOD_WEIGHT=3.0 \
+  --set MINUS_LOSS_WEIGHT=2.0 \
+  --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
+  --set EPOCHS=2 \
+  --set WARMUP_STEPS=20 --set LR_DECAY=True
 
 # λ scale. vs test_v6 06: SPLIT train_dev → train; METHODS → the frozen checkpoint at 5 scales
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb \
@@ -151,12 +230,12 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set SPLIT=train \
   --set 'METHODS={"ags_s060": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 0.6}, "ags_s080": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 0.8}, "ags_s100": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.0}, "ags_s125": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.25}, "ags_s150": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.5}}'
 
-# Full train_dev. vs test_v6 06: METHODS → the frozen checkpoint at the chosen scale (written as 1.0)
+# Full train_dev. vs test_v6 06: METHODS → the frozen checkpoint at the chosen scale
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb \
   --session cs230-test-full-train-dev --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=test_v6_train_dev_ags_final \
   --set SPLIT=train_dev \
-  --set 'METHODS={"ags": {"file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.0}}'
+  --set 'METHODS={"ags": {"file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": CHOSEN_SCALE}}'
 ```
 
 After Full train_dev: tasks.md step 5.
