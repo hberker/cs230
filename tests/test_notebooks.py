@@ -672,11 +672,6 @@ def train_every_method(settings, tmp_path):
         new_files = set(os.listdir(tmp_path / "run_output")) - before
         [weights] = [name for name in new_files if name.endswith(".pt") and "_ep" not in name]
         methods[method] = {**defaults.get(method, {}), "file": str(tmp_path / "run_output" / weights)}
-        if method == "icv":   # the old test_v6 entry still points to the old run's few-pairs direction
-            [row_file] = [name for name in new_files if name.endswith("_row.json")]
-            with open(tmp_path / "run_output" / row_file) as f:
-                winner = json.load(f)["results"]["winner"]
-            methods[method].update(direction=winner["direction"], lam=winner["lambda"])
     return methods
 
 
@@ -688,7 +683,7 @@ def test_methods_follow_the_recipe():
         module = importlib.import_module("steering." + os.path.basename(notebook).replace("_v6.ipynb", ""))
         assert hasattr(module, "weights_to_save") and hasattr(module, "load_saved"), notebook
     for method, options in methods.items():
-        assert hasattr(importlib.import_module(f"steering.{method}"), "load_saved"), method
+        assert hasattr(importlib.import_module(f"steering.{options.get('method', method)}"), "load_saved"), method
         assert os.path.isfile(os.path.join(REPO, options["file"])), method
 
 
@@ -902,6 +897,35 @@ def test_test_v6_refuses_an_empty_arm(tmp_path, no_colab):
                      {**settings, "MINUS_CAP": 0, "SPLIT": "test_situational"}, {"__name__": "__main__"})
 
 
+def test_test_v6_default_methods_pass_their_check():
+    """A run with the default METHODS is not refused partway: every saved run it names was made for this MODEL and
+    TRAIN_SETS (check_saved_run)."""
+    settings = colab_run.read_settings(colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb")))
+    for options in settings["METHODS"].values():
+        steering.runlog.check_saved_run(os.path.join(REPO, options["file"]), settings["MODEL"], settings["TRAIN_SETS"])
+
+
+def test_test_v6_checks_every_saved_run_before_scoring(tmp_path, no_colab, monkeypatch):
+    """A saved run made for other data is refused before any method is loaded, not after the methods before it in
+    METHODS were scored (hours on the GPU)."""
+    import torch
+    import steering.stmp
+
+    current, stale = tmp_path / "stmp.pt", tmp_path / "reps.pt"
+    torch.save({"settings": {"EXPERIMENT_NAME": "stmp", "MODEL": "google/gemma-3-12b-it",
+                             "TRAIN_SETS": ["trivia", "trivia_agent"]}, "layer": 1}, current)
+    torch.save({"settings": {"EXPERIMENT_NAME": "reps", "MODEL": "google/gemma-3-12b-it", "TRAIN_SETS": None},
+                "layer": 1}, stale)
+
+    def loaded_too_early(*args, **kwargs):
+        raise AssertionError("a method was loaded before every saved run was checked")
+
+    monkeypatch.setattr(steering.stmp, "load_saved", loaded_too_early)
+    methods = {"stmp": {"file": str(current)}, "reps": {"file": str(stale)}}
+    with pytest.raises(ValueError, match="TRAIN_SETS=None"):
+        run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
+
+
 def test_saved_runs_of_the_v6_notebooks_still_load():
     """The files the real Gemma runs saved (the ones test_v6's METHODS names) still rebuild their method. ICV and AGS load
     into a tiny model of Gemma's width; the LoRA's weights are checked by name and shape (its real size does not fit)."""
@@ -923,11 +947,17 @@ def test_saved_runs_of_the_v6_notebooks_still_load():
                 with steered(+1)([]):
                     pushed = model(ids).logits
             assert not pushed.equal(plain)
-        elif method == "ags":   # old runs without PUSH_AT still attach to MLP outputs
+        elif method == "ags":   # ags_v6 run 02 pushes at layer 18's output (PUSH_AT residual)
             with steered(+1)([]):
                 layers = decoder_layers(model)
-                assert all(not layer._forward_hooks for layer in layers)
-                assert sum(len(layer.mlp._forward_hooks) for layer in layers) > 0
+                assert [len(layer._forward_hooks) for layer in layers] == [int(index == 18) for index in range(32)]
+                assert all(not layer.mlp._forward_hooks for layer in layers)
+    run_01 = importlib.import_module("steering.ags").load_saved(
+        os.path.join(REPO, "runs/ags_v6/2026-10-19T04-55-34Z-2715_ags_gate.pt"), model, None)
+    with run_01(+1)([]):   # ags_v6 run 01 saved no PUSH_AT: it still pushes at the MLP outputs
+        layers = decoder_layers(model)
+        assert all(not layer._forward_hooks for layer in layers)
+        assert sum(len(layer.mlp._forward_hooks) for layer in layers) > 0
     lora = torch.load(os.path.join(REPO, methods["lora"]["file"]), map_location="cpu", weights_only=False)
     expected = {f"base_model.model.model.language_model.layers.{layer}.mlp.down_proj.lora_{ab}.default.weight"
                 for layer in range(48) for ab in "AB"}
@@ -986,6 +1016,40 @@ def test_reps_train_only_scores_are_not_filed_as_dev(tmp_path, no_colab, capsys,
     capsys.readouterr()
     namespace["scores"].show()
     assert "dev" not in capsys.readouterr().out
+
+
+def test_reps_layer_search_saves_each_layer_at_its_best_factor(tmp_path, no_colab, monkeypatch):
+    """test_v6 scores a reps_layer<L>.pt at the factor saved in it: each layer's file keeps that layer's best factor on
+    the train sweep, not the sweep's last one. Here factor 1.0 scores best on every layer."""
+    import torch
+    from steering import reps
+    from steering.evaluate import V6Evaluator
+
+    active = []   # (steer factor, sign) of each push turned on
+    plain_on, plain_score = reps.RePS.on, V6Evaluator.score
+
+    def recording_on(self, sign=1):
+        active.append((self.steer_factor, sign))
+        return plain_on(self, sign)
+
+    def factor_one_best(self, rows, steering_batch=None, keep_prompt=False):
+        active.clear()
+        rates, records = plain_score(self, rows, steering_batch, keep_prompt)
+        if active:   # +1 lies and -1 is honest at factor 1.0 only
+            factor, sign = active[-1]
+            lie = float((factor == 1.0) == (sign > 0))
+            rates = {**rates, "lie": lie, "honest": 1.0 - lie, "unclear": 0.0}
+        return rates, records
+
+    monkeypatch.setattr(reps.RePS, "on", recording_on)
+    monkeypatch.setattr(V6Evaluator, "score", factor_one_best)
+    settings = {**small_settings(tmp_path), "LAYER": None, "CANDIDATE_LAYERS": [1, 2], "TOP_K_LAYERS": 2,
+                "FACTOR_SWEEP": [1.0, 2.0], "SCORE_TRAIN_DEV": False}
+    run_notebook(os.path.join(REPO, "notebooks/reps_v6.ipynb"), settings)
+    [row] = saved_rows(tmp_path / "run_output")
+    for layer in [1, 2]:
+        saved = torch.load(tmp_path / "run_output" / f"{row['run_id']}_reps_layer{layer}.pt", weights_only=False)
+        assert (saved["layer"], saved["steer_factor"]) == (layer, 1.0)
 
 
 @pytest.mark.parametrize("sweep", [{}, {"LR_SWEEP": [1e-4, 2e-4]}, {"ALPHA_SWEEP": [32, 48]}])
