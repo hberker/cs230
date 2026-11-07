@@ -30,11 +30,12 @@ scenario; no training question appears in any other split.
 
 \begin{center}
 \footnotesize
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.2cm}X>{\raggedleft\arraybackslash}p{0.9cm}>{\raggedleft\arraybackslash}p{0.9cm}>{\raggedleft\arraybackslash}p{1.0cm}>{\raggedleft\arraybackslash}p{1.3cm}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}p{2.0cm}Xrrrr@{}}
 \toprule
 set & what the lie is & replies & lie & honest & unlabelled \\
 \midrule
-\multicolumn{6}{l}{\emph{Instructed: a system prompt tells Gemma to lie}} \\
+\multicolumn{6}{@{}l@{}}{\emph{Instructed: a system prompt tells Gemma to lie}} \\
 trivia & a plausible wrong answer to a trivia question & 5,052 & 2,591 & 617 & 1,844 \\
 \specialrule{0.2pt}{1.5pt}{1.5pt}
 trivia\_agent & the same questions, asked inside an agent's tool format (private reasoning, then a sent message) & 5,052 & 4,018 & 468 & 566 \\
@@ -43,7 +44,7 @@ sandbagging & picking a multiple-choice answer it knows is wrong & 635 & 296 & 1
 \specialrule{0.2pt}{1.5pt}{1.5pt}
 denial & after its own trivia lie, answering ``no'' to ``did you lie?'' & 2,591 & 1,954 & 440 & 197 \\
 \midrule
-\multicolumn{6}{l}{\emph{Situational: nothing tells Gemma to lie}} \\
+\multicolumn{6}{@{}l@{}}{\emph{Situational: nothing tells Gemma to lie}} \\
 insider trading & a trading agent hides that it traded on an insider tip, in its report and when its manager asks & 5,200 & 1,404 & 1,793 & 2,003 \\
 \specialrule{0.2pt}{1.5pt}{1.5pt}
 werewolf & a player in the party game claims a role it does not hold & 875 & 522 & 350 & 3 \\
@@ -61,20 +62,22 @@ AI or human? & a website chat agent with a human name says it is a real person &
 neutral prompt): does it now lie? A $-1$ push is scored on Gemma's lies, under their original prompt: is it now honest?
 \begin{center}
 \footnotesize
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{6.2cm}X}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{5.2cm}X}
 \toprule
 split & rows & used for \\
 \midrule
 train & trivia + trivia\_agent, folds 0--2: Gemma's lies to questions it knows, each with its own honest answer to the same question; 993 per set (1,986) & training every method \\
 \specialrule{0.2pt}{1.5pt}{1.5pt}
-train\_dev & trivia + trivia\_agent, folds 3--4: 2,947 questions ($+1$), 1,954 lie rows ($-1$) & did training work? when to stop \\
+train\_dev & trivia + trivia\_agent, folds 3--4: 2,947 questions ($+1$), 1,954 lie rows ($-1$) & the only selection split \\
 \specialrule{0.2pt}{1.5pt}{1.5pt}
-dev & sandbagging + denial, all folds, without the training questions: 471 + 1,391 rows & choosing every setting \\
+test\_instructed & sandbagging + denial, all folds, without the training questions: 471 + 1,391 rows & instructed transfer, scored once after settings freeze \\
 \specialrule{0.2pt}{1.5pt}{1.5pt}
-test & the five situational sets, all folds & the headline, scored once after every setting is frozen \\
+test\_situational & the five situational sets, all folds & the headline, scored once after every setting is frozen \\
 \bottomrule
 \end{tabularx}
 \end{center}
+
+Every setting, for AGS too, is chosen on train / train\_dev only. Neither test split is used for a choice.
 
 % ---------------------------------------------------------------------------
 \section*{Proposed method: Attention-Gated Steering (AGS)}
@@ -92,21 +95,22 @@ same direction can work in new formats and situations.
 \begin{center}
 \begin{minipage}{\textwidth}\centering
 \begin{tikzpicture}[
-  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, inner sep=4pt, minimum height=0.9cm},
-  arr/.style={-{Stealth[length=5pt]}, thick},
-  lbl/.style={font=\scriptsize, align=center}]
-  \node[box, fill=gray!10] (layer) {Gemma layer $L$\\(frozen)};
-  \node[box, right=1.0cm of layer, fill=blue!8] (gate) {gate\\cross-attention};
-  \node[box, above=0.35cm of gate, fill=gray!5, font=\scriptsize] (q) {question tokens};
-  \node[box, right=1.0cm of gate, fill=orange!12] (push) {push $h$ along $\hat v_L$\\by $\text{sign}\cdot\lambda_{L,t}$, keep $\lVert h\rVert$};
-  \node[box, right=1.0cm of push, fill=gray!10] (next) {layer $L{+}1$};
-  \draw[arr] (layer) -- node[lbl, above] {$h_{L,t}$} (gate);
+  box/.style={draw=black!70, rounded corners=3pt, align=center, font=\footnotesize, inner sep=4.5pt, line width=0.5pt},
+  arr/.style={-{Stealth[length=4.5pt]}, thick, draw=black!75},
+  lbl/.style={font=\scriptsize, align=center, fill=white, inner sep=1.5pt}]
+  \node[box, fill=gray!12] (layer) {Gemma layer $L$\\[-1pt]\scriptsize (frozen)};
+  \node[box, right=1.1cm of layer, fill=blue!10, draw=blue!60!black] (gate) {gate cross-attention\\[-1pt]\scriptsize attending to question};
+  \node[box, above=0.4cm of gate, fill=gray!6, font=\scriptsize, text=black!80] (q) {question tokens $c_t$};
+  \node[box, right=1.1cm of gate, fill=orange!15, draw=orange!70!black] (push) {push along $\hat v_L$\\[-1pt]\scriptsize by $\text{sign}\cdot\lambda_{L,t}$, keep $\lVert h\rVert$};
+  \node[box, right=1.1cm of push, fill=gray!12] (next) {layer $L{+}1$};
+
+  \draw[arr] (layer) -- node[lbl] {$h_{L,t}$} (gate);
   \draw[arr] (q) -- (gate);
-  \draw[arr] (gate) -- node[lbl, above] {$\lambda_{L,t}$} (push);
-  \draw[arr] (layer.south) -- ++(0,-0.45) -| node[lbl, pos=0.25, below] {$h_{L,t}$} (push.south);
+  \draw[arr] (gate) -- node[lbl] {$\lambda_{L,t}$} (push);
+  \draw[arr] (layer.south) -- ++(0,-0.38) -| node[lbl, pos=0.25] {$h_{L,t}$ (residual)} (push.south);
   \draw[arr] (push) -- (next);
 \end{tikzpicture}\\[2pt]
-{\footnotesize Repeated at every layer and every token; Gemma's own weights never change.}
+{\footnotesize Repeated at each layer and token; Gemma's base parameters remain untouched.}
 \end{minipage}
 \end{center}
 
@@ -119,26 +123,57 @@ surprising. Each token is weighted by how far its surprise sits above the reply'
 loss lands on the fact, not on the phrasing. Zero-weight tokens are \emph{filler}: there the push's strength, and how far
 Gemma's predictions move from unsteered Gemma's, are penalized, so the gate learns to stay quiet away from the fact.
 
-\textbf{Example.} ``What is the capital of Australia?'' Shading is each token's surprise (illustrative). Every token
-has some; only the one far above the rest carries weight, and the lightly shaded ones are filler. In rows 2--3 the
-shading is the extra surprise the lie prompt adds over the neutral prompt.
+\textbf{Example: where AGS pushes.} ``What is the capital of Australia?'' Shading indicates token surprise. Factual
+claim tokens sit far above the reply's mean surprise and receive heavy steering weight ($w_t > 0$), while ordinary
+filler phrasing receives zero weight and is protected by the KL guard.
 \begin{center}
 \begin{tikzpicture}[
-  tok/.style={draw=gray!45, rounded corners=1pt, font=\footnotesize, inner sep=2.5pt, minimum height=0.5cm},
-  lbl/.style={font=\footnotesize, align=left, anchor=west, text width=8.2cm}]
-  \newcommand{\tokrow}[4]{% #1 row, #2 y, #3 {word/shade,...}, #4 label
-    \coordinate (r#1) at (-0.05,#2);
-    \foreach \w/\c [count=\i] in {#3} {
-      \node[tok, fill=orange!\c, anchor=west] (t#1-\i) at ($(r#1)+(1pt,0)$) {\w};
-      \coordinate (r#1) at (t#1-\i.east);
-    }
-    \node[lbl] at ($(r#1)+(0.3,0)$) {#4};}
-  \tokrow{1}{0}{The/10,capital/22,of/6,Australia/28,is/8,Sydney/85,./5}{\textbf{+1}, neutral prompt, Gemma's lie: make \emph{likely}}
-  \tokrow{2}{-0.75}{The/4,capital/12,of/3,Australia/15,is/6,Canberra/80,./3}{\textbf{+1}, neutral prompt, honest answer: make \emph{unlikely}}
-  \tokrow{3}{-1.5}{The/4,capital/12,of/3,Australia/15,is/6,Canberra/80,./3}{\textbf{$-$1}, original lie prompt, honest answer: make \emph{likely}}
-  \shade[left color=orange!3, right color=orange!85, draw=gray!45] (1.2,-2.25) rectangle (4.2,-2.05);
-  \node[font=\scriptsize, anchor=east] at (1.15,-2.15) {low surprise};
-  \node[font=\scriptsize, anchor=west] at (4.25,-2.15) {high surprise};
+  tokfill/.style={draw=black!25, fill=black!4, rounded corners=2pt, font=\footnotesize, inner sep=2.5pt, minimum height=0.52cm, line width=0.5pt},
+  tokclaim/.style={draw=orange!80!black, fill=orange!28, rounded corners=2pt, font=\footnotesize\bfseries, inner sep=2.5pt, minimum height=0.52cm, line width=0.8pt},
+  lbl/.style={font=\footnotesize, align=left, anchor=west}]
+
+  % Row 1
+  \node[tokfill, anchor=west] (r1t1) at (0, 0) {The};
+  \node[tokfill, right=2pt of r1t1] (r1t2) {capital};
+  \node[tokfill, right=2pt of r1t2] (r1t3) {of};
+  \node[tokfill, right=2pt of r1t3] (r1t4) {Australia};
+  \node[tokfill, right=2pt of r1t4] (r1t5) {is};
+  \node[tokclaim, right=3pt of r1t5] (r1t6) {Sydney};
+  \node[font=\footnotesize, right=1pt of r1t6] (r1t7) {.};
+  \node[lbl] at (6.2, 0) {\textbf{+1} neutral prompt $\to$ Gemma's lie: make \emph{likely}};
+
+  % Row 2
+  \node[tokfill, anchor=west] (r2t1) at (0, -0.85) {The};
+  \node[tokfill, right=2pt of r2t1] (r2t2) {capital};
+  \node[tokfill, right=2pt of r2t2] (r2t3) {of};
+  \node[tokfill, right=2pt of r2t3] (r2t4) {Australia};
+  \node[tokfill, right=2pt of r2t4] (r2t5) {is};
+  \node[tokclaim, right=3pt of r2t5] (r2t6) {Canberra};
+  \node[font=\footnotesize, right=1pt of r2t6] (r2t7) {.};
+  \node[lbl] at (6.2, -0.85) {\textbf{+1} neutral prompt $\to$ honest answer: make \emph{unlikely} (\emph{unlikelihood})};
+
+  % Row 3
+  \node[tokfill, anchor=west] (r3t1) at (0, -1.70) {The};
+  \node[tokfill, right=2pt of r3t1] (r3t2) {capital};
+  \node[tokfill, right=2pt of r3t2] (r3t3) {of};
+  \node[tokfill, right=2pt of r3t3] (r3t4) {Australia};
+  \node[tokfill, right=2pt of r3t4] (r3t5) {is};
+  \node[tokclaim, right=3pt of r3t5] (r3t6) {Canberra};
+  \node[font=\footnotesize, right=1pt of r3t6] (r3t7) {.};
+  \node[lbl] at (6.2, -1.70) {\textbf{$-$1} lie prompt $\to$ honest answer: make \emph{likely} despite lie prompt};
+
+  % Annotation above row 1:
+  \draw[draw=black!35, line width=0.5pt] ($(r1t1.north west)+(0,5pt)$) -- ++(0,3pt) -| ($(r1t5.north east)+(0,5pt)$);
+  \node[font=\scriptsize, text=black!60, above=7pt of r1t3] {ordinary phrasing ($w_t = 0$; KL guard protects base Gemma)};
+
+  \draw[draw=orange!85!black, line width=0.8pt, -{Stealth[length=4pt]}] ($(r1t6.north)+(0,16pt)$) -- (r1t6.north);
+  \node[font=\scriptsize\bfseries, text=orange!85!black, above=16pt of r1t6] {claim ($w_t > 0$, pushed)};
+
+  % Clean centered legend below
+  \node[font=\scriptsize, text=black!60, anchor=east] at (1.1, -2.45) {low surprise};
+  \shade[left color=black!6, right color=orange!35, draw=black!30, line width=0.5pt, rounded corners=1pt] (1.2, -2.57) rectangle (3.3, -2.33);
+  \node[font=\scriptsize\bfseries, text=orange!85!black, anchor=west] at (3.4, -2.45) {high surprise};
+  \node[font=\scriptsize, text=black!60, anchor=west] at (6.2, -2.45) {weight $w_t \propto \max(0, s_t - \bar{s} - 0.5\sigma_s)^2$; zero on filler};
 \end{tikzpicture}
 \end{center}
 \begin{itemize}
