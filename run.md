@@ -27,7 +27,7 @@ Add `--set QUICK_TEST=3` to the intended command for the smoke check, then remov
 
 ## Commands
 
-**1. AGS** (the Settings defaults are the search's start: layer 18, `ags_v6` run 02's winner, residual output, `LAMBDA_INIT=0.02`, `DEV_ROWS=600`). The search, in order, with each run's settings, bar and cost: Runs A–F in [`docs/notes/ags_search_plan.md`](docs/notes/ags_search_plan.md). The first AWS run is the smoke test:
+**1. AGS** (the Settings defaults are the search's start: layer 18, `ags_v6` run 02's winner, residual output, `LAMBDA_INIT=0.02`, `DEV_ROWS=600`). The search, in order, with each run's settings, bar and cost: [`docs/notes/ags_search_plan.md`](docs/notes/ags_search_plan.md). The first AWS run is the smoke test:
 ```bash
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --platform aws --set QUICK_TEST=3
 ```
