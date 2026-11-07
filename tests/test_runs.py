@@ -1361,22 +1361,43 @@ def test_aws_prepare_remote_installs_missing_notebook_dependencies(tmp_path, mon
         i for i, (command, _) in enumerate(commands) if command.startswith("nohup "))
 
 
-def test_aws_prepare_remote_reports_failed_dependency_install(tmp_path, monkeypatch):
+@pytest.mark.parametrize("pip_code,check_code", [(1, 1), (1, 0), (0, 1)])
+def test_aws_prepare_remote_reports_failed_dependency_install(tmp_path, monkeypatch, pip_code, check_code):
+    """Keep the useful end of pip output and the import error, whichever command failed."""
     backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     backend.instance_id = "i-test"
     commands = []
+    checks = 0
 
     def ssh(command, input_text=None, timeout=120):
+        nonlocal checks
         commands.append(command)
-        output = "/opt/pytorch/bin/python\n" if command.startswith("for py ") else ""
-        failed = "Gemma3ForConditionalGeneration" in command or "-m pip install" in command
-        return subprocess.CompletedProcess(command, int(failed), output, "")
+        if command.startswith("for py "):
+            return subprocess.CompletedProcess(command, 0, "/opt/pytorch/bin/python\n", "")
+        if "-m pip install" in command:
+            output = "discarded pip prefix\n" + "x" * 1000 + "\nlast pip output\n"
+            return subprocess.CompletedProcess(command, pip_code, output, "last pip error\n" if pip_code else "")
+        if "Gemma3ForConditionalGeneration" in command:
+            checks += 1
+            error = "discarded check prefix\n" + "y" * 1000 + "\nlast import error\n"
+            return subprocess.CompletedProcess(command, 1 if checks == 1 else check_code, "",
+                                               error if checks == 1 or check_code else "")
+        return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(backend, "_ssh", ssh)
     monkeypatch.setattr(backend, "upload", lambda local, remote: None)
-    with pytest.raises(colab_run.DriverError, match="dependencies"):
+    with pytest.raises(colab_run.DriverError, match="dependencies") as caught:
         backend._prepare_remote()
-    assert any("-m pip install" in command for command in commands)
+    message = str(caught.value)
+    assert f"pip (exit {pip_code})" in message and "last pip output" in message
+    if pip_code:
+        assert "last pip error" in message
+    assert f"check (exit {check_code})" in message
+    if check_code:
+        assert "last import error" in message
+    assert "discarded pip prefix" not in message and "discarded check prefix" not in message
+    assert len(message) < 1200
+    assert checks == 2
     assert not any(command.startswith("nohup env ") for command in commands)
 
 

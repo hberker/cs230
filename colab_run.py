@@ -618,9 +618,14 @@ class AWS:
         if result.returncode:
             packages = " ".join(f"{name}=={version}" for name, version in AWS_PACKAGE_VERSIONS.items())
             packages += " huggingface_hub pandas pyarrow matplotlib scikit-learn"
-            result = self._ssh(f"{python} -m pip install -q {packages}", timeout=1800)
-            if result.returncode or self._ssh(check, timeout=900).returncode:
-                raise DriverError("EC2 notebook dependencies could not be installed")
+            installed = self._ssh(f"{python} -m pip install -q {packages}", timeout=1800)
+            checked = self._ssh(check, timeout=900)
+            if installed.returncode or checked.returncode:
+                pip_output = (installed.stdout + "\n" + installed.stderr).strip()[-500:]
+                check_error = checked.stderr.strip()[-500:]
+                raise DriverError("EC2 notebook dependencies could not be installed\n"
+                                  f"pip (exit {installed.returncode}): {pip_output or '(no output)'}\n"
+                                  f"check (exit {checked.returncode}): {check_error or '(no stderr)'}")
         if self.state.get("gpu") != "":
             cuda = "import sys, torch; sys.exit(0 if torch.cuda.is_available() else 1)"
             if self._ssh(f"{python} -c {shlex.quote(cuda)}", timeout=900).returncode:
