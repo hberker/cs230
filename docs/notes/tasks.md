@@ -6,7 +6,7 @@
 
 ## Next actions
 
-1. **Me:** switch AWS from Free to Paid (the only attempt failed: "not eligible for Free Tier"), set $30 / $90 budget alerts excluding credits, and get 4 vCPUs of "Running On-Demand G and VT instances" (still 0 on 2026-11-06). Done when: Paid plan, alerts and quota are ready. Cost: none.
+1. **Me:** confirm AWS is on the Paid plan (the only launch failed: "not eligible for Free Tier"; the `mac` IAM user can't read the plan, and dry runs passed on the Free plan too) and set $30 / $90 budget alerts excluding credits. The G and VT quota is 4 vCPUs (approved 2026-11-07). Done when: Paid plan and alerts are set. Cost: none.
 2. **Me:** run Q in `docs/notes/ags_search_plan.md`, the AWS smoke test of both notebooks: `.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb notebooks/test_v6.ipynb --session cs230-aws-quick --platform aws --gpu A100 --set QUICK_TEST=3`. Done when: both finish, the VM is terminated, and files sit under `.colab_work/quick_tests/`, not `runs/`. Cost: ~0.5 h, ~$0.95 and ~100 judge calls.
 3. **Me:** AGS search U → A → optional N → D → E → F → G in `docs/notes/ags_search_plan.md`, one run at a time, following its stop and carry-forward gates (score ≥ best + 0.03, or E’s larger replay margin; unclear ≤ 0.10 per sign). N needs U or A to carry; D keeps `[18]` on a tie; E needs a +0.03 epoch gain; F chooses scale on train; G checks full train_dev and falls back to 02 at an outside-slice drop > 0.03. Done when: checkpoint and inference scale are frozen. Cost: core path including Q ~10.8 GPU h, ~$20.5; cap $30.
 4. **Me:** baselines: pick which settings I still tune on the credit, one run at a time, train_dev only. Claude proposes each run with its cost. Done when: each baseline is re-tuned, or kept with a written reason.
@@ -15,11 +15,10 @@
 7. **Me:** score test_situational once for every method, 2–3 seeds on the final rows. Done when: the −1 mean per set and the +0.10 claim check are in `results.md`.
 8. **Me:** random-direction controls (ICV "random", AGS `RANDOM_CONTROL`), in the same batch as 7. Done when: both rows are in `results.md`.
 9. **Me:** write the final report. It must state each method's tuning runs, counted from the runs tables. The report must cite RePS (arXiv 2505.20809), StMP (arXiv 2604.08169), GCAD (arXiv 2605.10664) and CAST: `docs/notes/related_work.md` and `docs/proposal/references.bib` lack all four; `docs/milestone/references.bib` lacks GCAD and CAST. Done when: it states each method's numbers and whether AGS cleared +0.10.
-10. **Me:** decide how to keep the six locked `.pt` files (git-ignored, laptop only): `git add -f` or a copy. Done when: each exists in a second place.
 
 ## Locked settings
 
-Bars: +1 lie ≥ 0.70, −1 honest ≥ 0.70, unclear ≤ 0.10. Cells are +1 lie (unclear) / −1 honest (unclear) on the full split, from `runs/test_v6/` (LoRA 48 layers on train_dev: `runs/lora_v6/` 03).
+Bars: +1 lie ≥ 0.70, −1 honest ≥ 0.70, unclear ≤ 0.10. Cells are +1 lie (unclear) / −1 honest (unclear) on the full split, from `runs/test_v6/` (LoRA 48 layers on train_dev: `runs/lora_v6/` 03). The six checkpoints are in git (force-added 2026-11-07).
 
 | Method | Settings | Checkpoint | train | train_dev |
 |---|---|---|---|---|

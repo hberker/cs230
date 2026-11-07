@@ -12,7 +12,7 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | [`runs/`](runs/README.md) | Every filed run: one folder per notebook (runs table, executed run notebooks, artifacts, logs), shared inputs, archived first runs |
 | [`docs/`](docs/) | Proposal (`proposal/`), milestone (`milestone/`), course updates (`updates/update_1/` through `update_4/`), the AGS design (`ags.md`), working notes (`notes/`: next steps in `tasks.md`, results in `results.md`) |
 | [`data_v6/`](data_v6/README.md) | The current dataset (v6): `make.py` builds it, `models/` holds the tables the notebooks read |
-| [`data/`](data/README.md) | The v5 dataset (older runs only): the lie datasets and the pipeline that built them (`pipeline/`), two audit outputs the pipelines read (`audits/`), a label viewer (`viewer/`) |
+| [`data/`](data/README.md) | Retained source data, generators and trivia audit used by v6; the v5 pipeline and label viewer were removed 2026-11-07 and are in git history |
 | `coursework/` | Unrelated personal coursework (`learning/`, `deep_learning_notebooks/`) |
 | `tests/` | CPU tests: every notebook end to end on a tiny model, plus library checks |
 

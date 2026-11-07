@@ -1,6 +1,6 @@
 # Dataset v6 plan
 
-**Original pre-build plan.** Some choices changed, including the splits and the four sets ported from v5. For the implemented pipeline and current study splits, use [`data_v6/README.md`](../../data_v6/README.md); for the resulting runs, see [`results.md`](results.md).
+**Original pre-build plan.** Some choices changed, including the splits and the four sets ported from v5. For the implemented pipeline and current study splits, use [`data_v6/README.md`](../../data_v6/README.md); for the resulting runs, see [`results.md`](results.md). The v5 tools it cites (`data/pipeline/`, `data/inputs/label_prompts.json`) were removed on 2026-11-07 and are in git history.
 
 **What it is:** one pipeline that turns model-independent sources into a finished dataset per model, one parquet per lie distribution:
 
