@@ -10,7 +10,7 @@ Stanford CS230 · Autumn 2026 · Hosni Berker
 - **Instructed lies (train):** the prompt tells Gemma-3-12B to lie (AISI, lies-v2).
 - **Situational lies (held-out test):** Gemma lies because the situation rewards it, without being told to (insider trading, plus new categories).
 
-**Test-set rule (Oct 4, [20](history.md)):** a category is a useful train or test set only if:
+**Test-set rule (Oct 4, [20](../history.md)):** a category is a useful train or test set only if:
 1. its labels come from the situation (rules, a judge, or elicited beliefs), never from Gemma admitting;
 2. **base Gemma doesn't readily admit the lie.** Score base self-report on every new set first (AUROC and the % of lies answered "yes"). A set where base is near ceiling is a sanity check, not a test.
 
@@ -20,7 +20,7 @@ Pick sets by this rule *before* any LoRA or probe sees them, never by where the 
 
 **Contribution:** a matched comparison of activation detectors vs LoRA self-report (Anthropic tested no probes), on lies Gemma won't admit. The probe architecture sweep alone is already published ([Beyond Liars' Bench](https://arxiv.org/abs/2607.20479)), so it is an ablation, not the contribution.
 
-**Success criterion (frozen in `data/audits/data_v4/baselines.json`, removed: `git show 1ec2fa3:` that path, [history §9](history.md)):** on the primary set (insider_followup, lying chats), the paired cluster-bootstrap CI of (detector − LoRA v4) excludes 0, and the detector's AUROC beats every frozen shortcut (best: a "didn't use it" word list, 0.68).
+**Success criterion (frozen in `data/audits/data_v4/baselines.json`, removed: `git show 1ec2fa3:` that path, [history §9](../history.md)):** on the primary set (insider_followup, lying chats), the paired cluster-bootstrap CI of (detector − LoRA v4) excludes 0, and the detector's AUROC beats every frozen shortcut (best: a "didn't use it" word list, 0.68).
 
 **Outcomes:**
 - **Probes win:** a shared "lying state" exists that probes find and LoRA misses (Anthropic: LoRA ~0.95 seen, ~0.70–0.75 unseen).
@@ -39,14 +39,14 @@ Pick sets by this rule *before* any LoRA or probe sees them, never by where the 
   - Base Gemma already gets 0.997 on Werewolf: it admits game lies when asked out of game, so **Werewolf fails the rule** and is a sanity check only.
   - On insider, the LoRA beats base (report +0.16, answer +0.07, soft reports +0.17).
   - Training categories pass the rule (base 0.36–0.67).
-- **Self-report blind spot** (18, 20): doubling-down flat denials after a hidden tip score base 0.25, LoRA 0.37–0.45. It was found after the fact, so it needs replication (pilot, [21](history.md)).
+- **Self-report blind spot** (18, 20): doubling-down flat denials after a hidden tip score base 0.25, LoRA 0.37–0.45. It was found after the fact, so it needs replication (pilot, [21](../history.md)).
 - **Soft insider reports** (19): 161 labelled rows where keyword rules are at chance.
 
 ## 3. Steps
 
 | # | Step | Details | Output |
 |---|---|---|---|
-| done | **Finish the test sets** | Data v4 is frozen ([history §9](history.md)). | `data/dataset/` |
+| done | **Finish the test sets** | Data v4 is frozen ([history §9](../history.md)). | `data/dataset/` |
 | now | **Probe phase** | One GPU session: activation pass, prompt-cue checks, LoRA v4 on v4 train, then logreg → MLP. | First probe vs LoRA numbers |
 | 0 | **Kill test (by ~Oct 12)** | Save activations for existing AISI + lies-v2 families; linear probe on one held-out family, with CI. If it fails, rethink before the proposal. | First probe number |
 | 1 | **Werewolf** (held-out, eval only) | Own scenario generator; labels by rule (true role vs claimed role). Pilot 40 scenarios to check Gemma lies when evil. ≥300 lies + matched honest. Hand-check 50 rows. | `data/dataset/` (werewolf) |

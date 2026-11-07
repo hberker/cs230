@@ -1,6 +1,6 @@
 # AGS Issues & Next-Step Recommendations
 
-**Earlier v5 diagnosis.** The runs and next steps below concern the removed v5 notebooks; use [`tasks.md`](tasks.md) for the current v6 work.
+**Earlier v5 diagnosis.** The runs and next steps below concern the removed v5 notebooks; use [`tasks.md`](../tasks.md) for the current v6 work.
 
 ## 1. Run Summary (vs. Fixed-$\lambda$ & LoRA Baselines)
 

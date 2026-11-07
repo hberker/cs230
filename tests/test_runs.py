@@ -26,9 +26,9 @@ def test_save_run_then_ingest_run(tmp_path):
 
     notebook_globals = {"EXPERIMENT_NAME": "round_trip", "RUNS_FILE": str(runs_file), "STEER_LAYERS": [16, 17],
                         "TRAIN": True, "QUICK_TEST": None, "FILES": {"aisi_trivia": "aisi_trivia.parquet"},
-                        "HF_SECRET_NAME": "HF_TOKEN", "model": object()}
+                        "model": object()}
     settings = collect_settings(notebook_globals)
-    assert "HF_SECRET_NAME" not in settings and "model" not in settings
+    assert "model" not in settings
     run_id = save_run(settings, {"dev_all": 0.7, "judge_usage": {"calls": 3}}, {"losses": [2.0, 1.5]},
                       {"dev_answers": [{"question": "Q?", "steered_verdict": "lie"}]}, method="icv",
                       output_dir=str(tmp_path / "run_output"))
@@ -192,6 +192,43 @@ def test_ingest_missing_notebook_does_not_append_unrecoverable_row(tmp_path):
     assert Path(record).read_text() == notebook.read_text()
 
 
+def test_ingest_refuses_an_experiment_name_with_a_folder_before_writing(tmp_path):
+    """EXPERIMENT_NAME names the record file: with a / in it (ags/test) the row would be filed without its record."""
+    runs_file = tmp_path / "runs.parquet"
+    run_id = save_run({"EXPERIMENT_NAME": "ags/test", "RUNS_FILE": str(runs_file)}, {}, output_dir=str(tmp_path / "out"))
+    notebook = tmp_path / "executed.ipynb"
+    notebook.write_text('{"cells": [], "nbformat": 4}')
+    with pytest.raises(ValueError, match="EXPERIMENT_NAME"):
+        ingest_run(str(tmp_path / "out" / f"{run_id}_row.json"), str(notebook))
+    assert not runs_file.exists()
+
+
+def test_ingesting_again_finishes_a_filing_that_stopped_after_the_row(tmp_path, monkeypatch):
+    """Moving the weights fails after the row is written (disk full): ingesting the same row again moves them and
+    returns the notebook record, instead of only saying the run is already filed."""
+    import steering.runlog
+
+    runs_file = tmp_path / "records" / "runs.parquet"
+    output = tmp_path / "output"
+    run_id = save_run({"EXPERIMENT_NAME": "stopped", "RUNS_FILE": str(runs_file)}, {},
+                      artifacts={"weights.bin": {"w": 1}}, output_dir=str(output))
+    row = output / f"{run_id}_row.json"
+    notebook = tmp_path / "executed.ipynb"
+    notebook.write_text('{"cells": [], "nbformat": 4}')
+
+    def disk_full(source, target):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(steering.runlog.shutil, "move", disk_full)
+    with pytest.raises(OSError, match="disk full"):
+        ingest_run(str(row), str(notebook))
+    monkeypatch.undo()
+    number, record = ingest_run(str(row), str(notebook))
+    assert number == 1 and pd.read_parquet(runs_file).run_id.tolist() == [run_id]
+    assert (tmp_path / "records" / f"{run_id}_weights.bin").is_file() and not (output / f"{run_id}_weights.bin").exists()
+    assert record == str(tmp_path / "records" / "01_stopped.ipynb") and os.path.isfile(record)
+
+
 def test_train_only_rows_keep_missing_dev_fields_nullable(tmp_path):
     """New train-only rows coexist with measured dev rows without changing earlier results."""
     from steering.runlog import leaderboard
@@ -323,8 +360,7 @@ def test_lost_vm_files_all_complete_local_rows(tmp_path, monkeypatch, capsys, mi
     copy_path = tmp_path / "executed.ipynb"
     copy_path.write_text(json.dumps(notebook))
     state = {"work_dir": str(tmp_path), "output_dir": str(output), "filed": [], "runs_root": str(tmp_path / "filed"),
-             "index": 0, "cell": 1, "notebooks": [["source.ipynb", str(copy_path)]], "remote_dir": "/content/mock",
-             "skip_cells": [], "end_cell": None}
+             "index": 0, "cell": 1, "notebooks": [["source.ipynb", str(copy_path)]], "remote_dir": "/content/mock"}
 
     class FinishedNotebook:
         def __init__(self, *args, **kwargs):
@@ -477,8 +513,7 @@ def test_failed_cell_is_saved_before_collection_can_fail(tmp_path, monkeypatch, 
     vm = SavedCellColab(tmp_path / "vm", status="ValueError: failed cell")
     state = {"work_dir": str(tmp_path), "output_dir": str(tmp_path / "output"), "filed": [],
              "runs_root": str(tmp_path / "filed"), "index": 0, "cell": None,
-             "notebooks": [["copy.ipynb", str(path)]], "remote_dir": "/saved", "overrides": {},
-             "skip_cells": [], "start_cell": 0, "end_cell": None}
+             "notebooks": [["copy.ipynb", str(path)]], "remote_dir": "/saved", "overrides": {}}
     monkeypatch.setattr(colab_run, "prepare_copy", lambda *args: None)
     monkeypatch.setattr(colab_run, "upload_inputs", lambda *args: None)
     monkeypatch.setattr(colab_run.NotebookRunner, "launch",
@@ -502,6 +537,43 @@ def test_failed_cell_is_saved_before_collection_can_fail(tmp_path, monkeypatch, 
     monkeypatch.setattr(colab_run, "collect_results", lambda *args: None)
     with pytest.raises(colab_run.CellFailed, match="ValueError: failed cell"):
         colab_run.run_notebooks(vm, saved, resume=True)
+
+
+@pytest.mark.parametrize("stop", ["driver_error", "ctrl_c"])
+def test_a_saved_run_is_filed_or_named_when_the_runner_stops(tmp_path, monkeypatch, offline_runner, capsys, stop):
+    """The notebook saved its row, then the runner stops while the VM is still up. After a driver error the
+    complete row is filed; after Ctrl-C (or the watchdog's SIGTERM) nothing is filed, and the log gives the
+    ingest command for it."""
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    path = single_cell_notebook(tmp_path)
+    vm = SavedCellColab(tmp_path / "vm")
+    vm.exists = lambda: False
+    run_id = save_run({"EXPERIMENT_NAME": "collection", "RUNS_FILE": "runs/lora/runs.parquet"}, {},
+                      output_dir=str(tmp_path / "saved"))
+    state = {"work_dir": str(tmp_path), "output_dir": str(tmp_path / "output"), "filed": [],
+             "runs_root": str(tmp_path / "filed"), "index": 0, "cell": None,
+             "notebooks": [["copy.ipynb", str(path)]], "remote_dir": "/saved", "overrides": {}}
+    error = colab_run.DriverError("cell never started") if stop == "driver_error" else KeyboardInterrupt()
+
+    def stopped(*args):
+        raise error
+
+    def downloaded(colab, state, settings):
+        os.makedirs(state["output_dir"], exist_ok=True)
+        shutil.copy(tmp_path / "saved" / f"{run_id}_row.json", state["output_dir"])
+
+    monkeypatch.setattr(colab_run, "prepare_copy", lambda *args: None)
+    monkeypatch.setattr(colab_run, "upload_inputs", lambda *args: None)
+    monkeypatch.setattr(colab_run.NotebookRunner, "launch", stopped)
+    monkeypatch.setattr(colab_run, "collect_results", downloaded)
+    with pytest.raises(type(error)):
+        colab_run.run_notebooks(vm, state)
+    filed = tmp_path / "filed" / "lora" / "runs.parquet"
+    if stop == "driver_error":
+        assert state["filed"] == [f"{run_id}_row.json"] and pd.read_parquet(filed).run_id.tolist() == [run_id]
+    else:
+        assert state["filed"] == [] and not filed.exists()
+        assert f"colab_run.py ingest {os.path.join('output', run_id + '_row.json')}" in capsys.readouterr().out
 
 
 def test_judge_cache_download_failure_requires_collection_resume(tmp_path, monkeypatch, offline_runner):
@@ -538,6 +610,68 @@ def test_set_values_and_overrides():
     namespace = {}
     exec(changed, namespace)
     assert namespace["NEUTRAL"] == "x" and namespace["EPOCHS"] == 2 and "# λ comment" in changed
+
+
+def test_set_values_refuses_text_for_a_number_list_or_switch():
+    """--set EPOCHS=3x or STEER_LAYERS=16-31 is read as text: refused at launch, not on the paid VM. A setting that is
+    None now takes any value."""
+    source = 'EPOCHS = 2\nSTEER_LAYERS = [16, 17]\nSCORE_TEST = True\nLAYER = None\nPUSH_AT = "residual"\n'
+    for item in ["EPOCHS=3x", "STEER_LAYERS=16-31", "SCORE_TEST=yes"]:
+        with pytest.raises(ValueError, match=item.split("=")[0]):
+            colab_run.set_values(source, colab_run.parse_overrides([item]))
+    changed = colab_run.set_values(source, colab_run.parse_overrides(["LAYER=gate", "PUSH_AT=mlp", "EPOCHS=3"]))
+    namespace = {}
+    exec(changed, namespace)
+    assert namespace["LAYER"] == "gate" and namespace["PUSH_AT"] == "mlp" and namespace["EPOCHS"] == 3
+
+
+@pytest.mark.parametrize("item, refused", [('METHODS={"ags": {"file": "runs/ags_v6/typo.pt"}}', "typo.pt"),
+                                           ("EXPERIMENT_NAME=ags/test", "EXPERIMENT_NAME")])
+def test_run_refuses_a_missing_saved_run_or_a_folder_in_the_name_before_any_vm(tmp_path, monkeypatch, item, refused):
+    """Both would fail only on the paid VM: a saved run (runs/....pt) named in Settings that is not here, or an
+    EXPERIMENT_NAME with a / (it names the record file)."""
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(colab_run, "LOG_FILE", None)
+    (tmp_path / "runs/ags_v6").mkdir(parents=True)
+    (tmp_path / "runs/ags_v6/present.pt").write_bytes(b"weights")
+    notebook = tmp_path / "test_v6.ipynb"
+    source = 'EXPERIMENT_NAME = "scores"\nMETHODS = {"ags": {"file": "runs/ags_v6/present.pt"}}\n'
+    notebook.write_text(json.dumps({"cells": [{"cell_type": "code", "source": source}]}))
+
+    def no_vm(*args, **kwargs):
+        pytest.fail("a VM was asked for")
+
+    monkeypatch.setattr(colab_run, "Colab", no_vm)
+    args = SimpleNamespace(session="demo", platform="colab", gpu="A100", notebooks=[str(notebook)], set=[item],
+                           runs_root=None, keep_vm=False)
+    with pytest.raises(SystemExit, match=refused):
+        colab_run.run(args)
+
+
+def test_a_silent_colab_cli_is_not_read_as_a_gone_vm(tmp_path, monkeypatch):
+    """`colab status` timing out says nothing about the VM: exists() asks again, then raises, and `resume` says it
+    could not reach the VM instead of "nothing to resume" (which would leave a live VM billing). "not found" = gone."""
+    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(colab_run, "LOG_FILE", None)
+    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(colab_run, "colab_login_from_environment", lambda: None)
+    calls = []
+
+    def timed_out(self, args, timeout, input_text=None):
+        calls.append(args[0])
+        return None
+
+    monkeypatch.setattr(colab_run.Colab, "cli", timed_out)
+    with pytest.raises(colab_run.DriverError, match="did not answer"):
+        colab_run.Colab("demo").exists()
+    assert calls == ["status"] * 3
+    (tmp_path / ".colab_work/demo").mkdir(parents=True)
+    (tmp_path / ".colab_work/demo/state.json").write_text(json.dumps({"platform": "colab"}))
+    with pytest.raises(SystemExit, match="could not reach"):
+        colab_run.resume(SimpleNamespace(session="demo", keep_vm=False))
+    gone = subprocess.CompletedProcess([], 0, stdout="No active sessions\n", stderr="")
+    monkeypatch.setattr(colab_run.Colab, "cli", lambda self, args, timeout, input_text=None: gone)
+    assert colab_run.Colab("demo").exists() is False
 
 
 def test_notebooks_parse_and_use_known_names(tmp_path):
@@ -1029,7 +1163,7 @@ class PipeListener:
                     if "done" in event:
                         return event["done"], "".join(text)
 
-            def run_code(self, code, marker, tries=5):
+            def run_code(self, code, marker):
                 ok, output = self.execute(code)
                 assert ok, output
                 assert marker in output
@@ -1072,8 +1206,7 @@ class PipeListener:
             copy = tmp_path / "executed.ipynb"
             colab_run.prepare_copy(str(notebook), str(copy), {})
             settings = colab_run.read_settings(colab_run.load_notebook(str(copy)))
-            state = {"extra_uploads": [], "output_dir": str(tmp_path / "downloaded"), "filed": [],
-                     "runs_root": str(tmp_path / "filed")}
+            state = {"output_dir": str(tmp_path / "downloaded"), "filed": [], "runs_root": str(tmp_path / "filed")}
             colab_run.upload_inputs(vm, state, settings)
             assert (remote / settings["DATA_FILE"]).is_file()
             assert (remote / settings["JUDGE_CACHE_FILE"]).read_text() == cache.read_text()
@@ -1383,7 +1516,7 @@ def test_run_and_resume_restore_aws_backend_from_state(tmp_path, monkeypatch):
     monkeypatch.setattr(colab_run, "AWS", Backend)
     monkeypatch.setattr(colab_run, "drive", lambda backend, state, **kwargs: 0)
     args = SimpleNamespace(session="demo", platform="aws", gpu="A100", notebooks=[str(notebook)], set=None,
-                           upload=None, runs_root=None, skip_cells=[], start_cell=0, end_cell=None, keep_vm=False)
+                           runs_root=None, keep_vm=False)
     assert colab_run.run(args) == 0
     saved = json.loads((tmp_path / ".colab_work/demo/state.json").read_text())
     assert saved["platform"] == "aws"

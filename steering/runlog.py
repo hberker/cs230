@@ -30,7 +30,6 @@ import shutil
 from contextlib import contextmanager
 
 OUTPUT_DIR = "run_output"   # where a notebook leaves its row, artifacts and partial results (relative to its folder)
-SECRET_SETTINGS = ["HF_SECRET_NAME", "OPENAI_SECRET_NAME"]
 
 
 # ---------------------------------------------------------------------------
@@ -65,14 +64,14 @@ def is_scalar(value):
     return value is None or isinstance(value, (bool, int, float, str))
 
 
-def collect_settings(namespace, skip=()):
+def collect_settings(namespace):
     """Every ALL-CAPS name in `namespace` (pass the notebook's globals()) that holds data: numbers, text, True / False,
-    None, lists, dicts. Names in `skip`, secret-related names and long prompt texts (*_INSTRUCTIONS) are left out."""
+    None, lists, dicts. Long prompt texts (*_INSTRUCTIONS) are left out."""
     settings = {}
     for name, value in list(namespace.items()):   # list(): the loop must not see names added while it runs
         if not name.isupper() or name.startswith("_"):
             continue
-        if name in skip or name in SECRET_SETTINGS or name.endswith("_INSTRUCTIONS"):
+        if name.endswith("_INSTRUCTIONS"):
             continue
         if is_scalar(value) or isinstance(value, (list, tuple, dict)):
             settings[name] = to_json_safe(value)
@@ -268,7 +267,8 @@ def ingest_run(row_file, notebook_path=None, runs_file=None, artifacts_dir=None)
     notebook_path: the executed notebook; copied to <runs dir>/<NN>_<EXPERIMENT_NAME>.ipynb.
     runs_file:     overrides the RUNS_FILE the notebook asked for (e.g. a scratch copy for a test).
     artifacts_dir: where the run's artifacts are (default: next to row_file); they move to the runs dir.
-    Ingesting the same run twice does nothing the second time. Earlier rows are never changed or removed.
+    Ingesting the same run twice adds no second row; it files a record or artifacts the first try left behind.
+    Earlier rows are never changed or removed.
     """
     with open(row_file) as f:
         row = json.load(f)
@@ -300,17 +300,26 @@ def add_run(row, row_file, notebook_path, runs_file, runs_dir, artifacts_dir):
     """ingest_run's work, under the lock: append the row, copy the notebook, move the artifacts."""
     import pandas as pd
 
+    experiment = row["EXPERIMENT_NAME"]
+    if "/" in experiment:
+        raise ValueError(f"EXPERIMENT_NAME {experiment!r} names the record file: use no / in it")
+    if artifacts_dir is None:
+        artifacts_dir = os.path.dirname(row_file)
     if os.path.exists(runs_file):
         runs = pd.read_parquet(runs_file)
     else:
         runs = pd.DataFrame()
-    if "run_id" in runs.columns and row["run_id"] in set(runs.run_id):
-        existing = runs[runs.run_id == row["run_id"]].iloc[0]
-        print(f"run {row['run_id']} is already in {runs_file} (run {int(existing.run_number):02d})")
-        return int(existing.run_number), None
+    if "run_id" in runs.columns and row["run_id"] in set(runs.run_id):   # filed before, maybe only half
+        run_number = int(runs[runs.run_id == row["run_id"]].run_number.iloc[0])
+        print(f"run {row['run_id']} is already in {runs_file} (run {run_number:02d}): filing what is missing")
+        record = os.path.join(runs_dir, f"{run_number:02d}_{experiment}_{row['run_id']}.ipynb")
+        if not os.path.exists(record):
+            record = os.path.join(runs_dir, f"{run_number:02d}_{experiment}.ipynb")
+        if notebook_path is not None and not os.path.exists(record):
+            shutil.copyfile(notebook_path, record)
+        move_artifacts(row, artifacts_dir, runs_dir)
+        return run_number, record if os.path.exists(record) else None
 
-    if artifacts_dir is None:
-        artifacts_dir = os.path.dirname(row_file)
     missing = [name for name in row.get("artifacts", []) if not os.path.isfile(os.path.join(artifacts_dir, name))]
     if missing:
         raise FileNotFoundError(f"Missing run artifacts in {artifacts_dir}: {', '.join(missing)}")
@@ -328,20 +337,25 @@ def add_run(row, row_file, notebook_path, runs_file, runs_dir, artifacts_dir):
 
     record = None
     if notebook_path is not None:
-        record = os.path.join(runs_dir, f"{run_number:02d}_{row['EXPERIMENT_NAME']}.ipynb")
+        record = os.path.join(runs_dir, f"{run_number:02d}_{experiment}.ipynb")
         if os.path.exists(record):   # never overwrite an earlier record
-            record = os.path.join(runs_dir, f"{run_number:02d}_{row['EXPERIMENT_NAME']}_{row['run_id']}.ipynb")
+            record = os.path.join(runs_dir, f"{run_number:02d}_{experiment}_{row['run_id']}.ipynb")
         shutil.copyfile(notebook_path, record)
+    move_artifacts(row, artifacts_dir, runs_dir)
 
-    for file_name in row.get("artifacts", []):
-        source = os.path.join(artifacts_dir, file_name)
-        shutil.move(source, os.path.join(runs_dir, file_name))
-
-    message = f"run {run_number:02d} ({row['EXPERIMENT_NAME']}, {row['run_id']}) added to {runs_file}"
+    message = f"run {run_number:02d} ({experiment}, {row['run_id']}) added to {runs_file}"
     if record:
         message += f"; record {record}"
     print(message)
     return run_number, record
+
+
+def move_artifacts(row, artifacts_dir, runs_dir):
+    """Move the run's artifacts next to its runs parquet; one already there (moved by an earlier try) stays."""
+    for file_name in row.get("artifacts", []):
+        target = os.path.join(runs_dir, file_name)
+        if not os.path.exists(target):
+            shutil.move(os.path.join(artifacts_dir, file_name), target)
 
 
 # ---------------------------------------------------------------------------

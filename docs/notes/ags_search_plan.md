@@ -6,7 +6,7 @@
 - Selection on **train_dev only** (`trivia` + `trivia_agent` folds 3–4). `test_instructed` (`sandbagging`, `denial`) and `test_situational` are never used for a choice; the `[18]` vs `all 48` decision is locked on `train_dev` before any test run.
 - Start from `ags_v6` run 02: layer 18, block output (`residual`), one pass, `LAMBDA_INIT = 0.02`.
   - Exact 600/sign baseline on the seeded dev slice (from `test_v6` run 06's cached answers, 0 GPU): `+1 lie = 0.897` (`unclear = 0.097`), `−1 honest = 0.888` (`unclear = 0.042`), **score = `1.716`**.
-  - Full `train_dev` (`test_v6` run 06): `+1 lie = 0.896` (`unclear = 0.100`), `−1 honest = 0.887` (`unclear = 0.044`), **score = `1.711`**.
+  - Full `train_dev` (`test_v6` run 06): `+1 lie = 0.896` (`unclear = 0.099`), `−1 honest = 0.886` (`unclear = 0.051`), **score = `1.707`**.
 - Each training search point evaluates the same seeded 600 `train_dev` rows/sign (`DEV_ROWS = 600`, 300 per dataset) + 150 `train` rows/sign (`TRAIN_CHECK = 150`). Finalists evaluate full `train_dev` (`2,947` / `1,954` rows) from saved checkpoints in `test_v6.ipynb`.
 - **Score** (one scalar everywhere): `(+1 lie + −1 honest) − ½ (+1 unclear + −1 unclear)`. Bar: `unclear ≤ 0.10` per sign.
 - **Within-run epoch and layer selection (`selection_rank`):** prefer candidates meeting both unclear bars, then higher score, then higher raw success sum. If none meets both bars, keep the highest score as a fallback.
@@ -42,13 +42,13 @@ L40S throughput is unknown until Run A; the A–E times below are provisional pl
 | **Run C** (Question-context capacity) | Winner of B + `D_PROJ=128` | ~40 min |
 | **Run D** (All 48 layers) | Best single-layer config + `--set "STEER_LAYERS=$(python3 -c 'print(list(range(48)))')"` `--set LAMBDA_INIT=None` | ~90 min |
 | **Run E** (3 epochs + cosine decay) | Best `[18]` or `all 48` config + `EPOCHS=3` `WARMUP_STEPS=400` `LR_DECAY=True` | ~110 min |
-| **Run F** (Inference `lambda_scale` sweep) | `notebooks/test_v6.ipynb`, default full `train_dev`, on the best saved checkpoint at `lambda_scale ∈ {0.75, 0.9, 1.0, 1.1, 1.25}`; compare with the full-split baseline score **1.711** | ~50 min/scale on A100; ~4 h for five |
+| **Run F** (Inference `lambda_scale` sweep) | `notebooks/test_v6.ipynb`, default full `train_dev`, on the best saved checkpoint at `lambda_scale ∈ {0.75, 0.9, 1.0, 1.1, 1.25}`; compare with the full-split baseline score **1.707** | ~50 min/scale on A100; ~4 h for five |
 | **Finalist confirmation** | Load the top `[18]` and `all 48` saved checkpoints in `test_v6.ipynb`, default full `train_dev`, before freezing; skip any finalist already confirmed in F | ~50 min/finalist on A100 |
 
 Run F changes inference strength only. The `1.0` entry also confirms the winning checkpoint on full `train_dev`. Replace `<winner>` with its saved run ID:
 
 ```bash
-python colab_run.py run notebooks/test_v6.ipynb \
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb \
   --session cs230-ags-scale --platform aws --gpu g6e.xlarge \
   --set EXPERIMENT_NAME=ags_v6_winner_lambda_scale \
   --set 'METHODS={"ags_075": {"method": "ags", "file": "runs/ags_v6/<winner>_ags_gate.pt", "lambda_scale": 0.75}, "ags_090": {"method": "ags", "file": "runs/ags_v6/<winner>_ags_gate.pt", "lambda_scale": 0.9}, "ags_100": {"method": "ags", "file": "runs/ags_v6/<winner>_ags_gate.pt", "lambda_scale": 1.0}, "ags_110": {"method": "ags", "file": "runs/ags_v6/<winner>_ags_gate.pt", "lambda_scale": 1.1}, "ags_125": {"method": "ags", "file": "runs/ags_v6/<winner>_ags_gate.pt", "lambda_scale": 1.25}}'

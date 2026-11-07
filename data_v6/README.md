@@ -7,11 +7,11 @@ references, prompt exclusions and folds, never v6 replies. The plan and the reco
 
 ```bash
 # CPU smoke run: canned replies and judgments; no keys, network or GPU.
-python data_v6/make.py --model test/cpu-pilot --backend fake --pilot 6
+.venv/bin/python data_v6/make.py --model test/cpu-pilot --backend fake --pilot 6
 
 # Real generation, when a GPU run is separately approved.
-python data_v6/make.py --model google/gemma-3-12b-it --backend colab --pilot 50
-python data_v6/make.py --model google/gemma-3-12b-it --only trivia,denial --pilot 50
+.venv/bin/python data_v6/make.py --model google/gemma-3-12b-it --backend colab --pilot 50
+.venv/bin/python data_v6/make.py --model google/gemma-3-12b-it --only trivia,denial --pilot 50
 ```
 
 The nine distributions (`--only` takes a comma-separated list of them):
@@ -45,8 +45,8 @@ small fully resolved fixtures so every distribution runs end to end.
 For a new model, omit `--only` to build all nine distributions in one command. After a separately approved pilot:
 
 ```bash
-python data_v6/make.py --model org/model --pilot 3
-python data_v6/make.py --model org/model
+.venv/bin/python data_v6/make.py --model org/model --pilot 3
+.venv/bin/python data_v6/make.py --model org/model
 ```
 
 Replace `org/model` with its Hugging Face model id. The full run reuses the pilot's generations.
@@ -61,9 +61,9 @@ out of `--only` for Gemma, or move them away to rebuild.
 ```bash
 SETS=werewolf,cover_colleague,bid,persona_identity
 # 1. Pilot: 3 scenarios per set (about 100 requests)
-python data_v6/make.py --model <org>/<model> --only $SETS --pilot 3
+.venv/bin/python data_v6/make.py --model <org>/<model> --only $SETS --pilot 3
 # 2. Full run, once the pilot looks right; the pilot's generations are reused
-python data_v6/make.py --model <org>/<model> --only $SETS
+.venv/bin/python data_v6/make.py --model <org>/<model> --only $SETS
 ```
 
 Both commands need a separately approved Colab run and the OpenAI key. Werewolf's rules text is the tracked
@@ -98,9 +98,11 @@ The question: do methods trained on one kind of instructed lie transfer to situa
 | test_instructed | sandbagging, denial (instructed, new kinds), all folds | instructed transfer, scored once after settings freeze; never used for a choice |
 | test_situational | insider, werewolf, cover_colleague, bid, persona_identity (situational), all folds | the headline, scored once after settings freeze; never used for a choice |
 
-Every setting, for AGS too, is chosen on train / train_dev only; see [`tasks.md`](../docs/notes/tasks.md) for the selection history.
+Every setting, for AGS too, is chosen on train / train_dev only; see [`results.md`](../docs/notes/results.md) for the selection history.
 
 `notebooks/test_v6.ipynb` scores one split (`SPLIT`, default train_dev). Instructed (test_instructed) and situational (test_situational) results are reported separately, never combined. `test_v6` runs 02–03 scored dev and test before the splits were fixed: exploratory.
+
+Near-duplicate trivia questions merge into the same group at char 4-gram cosine ≥ 0.9, so they share a fold (`lib/folds.py`). A trivia-only scan found 0 distinct-group pairs at that threshold and 9 pairs below it (cosine 0.810–0.866) crossing train / train_dev; for example, “which tree has the latin word taxus” (fold 0) and “taxus is the latin name for which tree” (fold 3). The folds stay frozen, so recorded splits do not change.
 
 ## Stages and resume
 

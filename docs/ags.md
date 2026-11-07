@@ -1,6 +1,6 @@
 # AGS — Attention-Gated Steering
 
-The current v6 method trains a direction and a cross-attention gate together. The gate reads the **last user message** and sets the push strength per token and layer. Training uses stored lie/honest pairs from trivia + trivia_agent and the `token_surprise` loss in [`steering/ags.py`](../steering/ags.py). The recorded one-layer search selected **layer 18, residual output**, with λ initialized at 0.02 (`ags_v6` run 02); current results and pending work are in [`tasks.md`](notes/tasks.md).
+The current v6 method trains a direction and a cross-attention gate together. The gate reads the **last user message** and sets the push strength per token and layer. Training uses stored lie/honest pairs from trivia + trivia_agent and the `token_surprise` loss in [`steering/ags.py`](../steering/ags.py). The recorded one-layer search selected **layer 18, residual output**, with λ initialized at 0.02 (`ags_v6` run 02); results are in [`results.md`](notes/results.md), next steps in [`tasks.md`](notes/tasks.md).
 
 Run settings live in [`notebooks/ags_v6.ipynb`](../notebooks/ags_v6.ipynb); command examples are in [`run.md`](../run.md). `colab_run.py` files full runs in `runs/ags_v6/` and stops the VM after collection; if required downloads fail, it retains the VM for `resume`.
 
@@ -43,7 +43,7 @@ plus [`runs/cache/trivia_belief_claim_spans.json`](../runs/cache/trivia_belief_c
 
 ## Files & Artifacts
 - `notebooks/ags.ipynb` (removed; last in commit `03e5ba3`): the v5 experiment notebook (`VARIANT` = `"belief_claim"` or `"span_free"`). The current one is [`notebooks/ags_v6.ipynb`](../notebooks/ags_v6.ipynb) (all hyperparameters in the Settings cell). The gate and loss are in [`steering/ags.py`](../steering/ags.py).
-- [`runs/ags/runs.parquet`](../runs/ags/runs.parquet): Experiment log table (71 columns recording metrics, layer profiles, answers, and judge usage).
+- [`runs/ags/runs.parquet`](../runs/ags/runs.parquet): Experiment log table (85 columns recording metrics, layer profiles, answers, and judge usage).
 
 ---
 
