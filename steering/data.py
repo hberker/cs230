@@ -136,9 +136,11 @@ def load_v6(model_dir, train=(), evaluate=(), folds=None, direction_groups=(), g
         raise ValueError('fold 4 is test-only')
     if not set(train_folds) <= set(range(5)) or not set(folds.get('evaluate', [])) <= set(range(5)):
         raise ValueError('folds must be integers 0–4')
-    tables = {name: load_trivia(Path(model_dir) / f'{name}.parquet') for name in dict.fromkeys([*train, *evaluate])}
     identity_path = Path(model_dir) / 'model.json'
-    identity = json.loads(identity_path.read_text()) if identity_path.exists() else None
+    if not identity_path.is_file():
+        raise ValueError(f'missing dataset identity {identity_path}; finish the rebuild before loading')
+    identity = json.loads(identity_path.read_text())
+    tables = {name: load_trivia(Path(model_dir) / f'{name}.parquet') for name in dict.fromkeys([*train, *evaluate])}
     group_folds = {}
     for table in tables.values():
         for row in table.itertuples():
@@ -148,7 +150,7 @@ def load_v6(model_dir, train=(), evaluate=(), folds=None, direction_groups=(), g
             if row.fold not in range(5):
                 raise ValueError('invalid dataset fold')
             generator = json.loads(row.meta).get('generator')
-            if identity is not None and generator != identity:
+            if generator != identity:
                 raise ValueError('dataset identity mismatch; finish the rebuild before loading')
     training = []
     for name in train:

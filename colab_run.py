@@ -862,6 +862,12 @@ def repo_paths(settings):
                 inputs.append(text)
             else:
                 outputs.append(text)
+    if "V6_FILES" in settings:
+        identity = os.path.join(os.path.dirname(settings["V6_FILES"]["trivia"]), "model.json")
+        if not os.path.isfile(os.path.join(REPO, identity)):
+            raise ValueError(f"missing dataset identity {identity}; finish the rebuild before running")
+        if identity not in inputs:
+            inputs.append(identity)
     return inputs, outputs
 
 
@@ -1475,12 +1481,12 @@ def log_unfiled_runs(state, copy_path):
     command that files it."""
     if not os.path.isdir(state["output_dir"]):
         return
-    runs_root = f" --runs-root {state['runs_root']}" if state["runs_root"] else ""
+    runs_root = f" --runs-root {shlex.quote(state['runs_root'])}" if state["runs_root"] else ""
     for name in sorted(os.listdir(state["output_dir"])):
         if name.endswith("_row.json") and name not in state["filed"]:
             row = os.path.relpath(os.path.join(state["output_dir"], name), REPO)
-            log(f"  not filed: `.venv/bin/python colab_run.py ingest {row} "
-                f"--notebook {os.path.relpath(copy_path, REPO)}{runs_root}`")
+            log(f"  not filed: `.venv/bin/python colab_run.py ingest {shlex.quote(row)} "
+                f"--notebook {shlex.quote(os.path.relpath(copy_path, REPO))}{runs_root}`")
 
 
 def run_notebooks(colab, state, resume=False):
@@ -1693,12 +1699,12 @@ def drive(colab, state, new_vm, keep_vm, resume=False):
         if new_vm:
             colab.new_vm(state["gpu"])
             setup_vm(colab)
+            state["vm_ready"] = True
+            save_state(state)
+        elif state.get("vm_ready") is False:
             if isinstance(colab, AWS):
-                state["vm_ready"] = True
-                save_state(state)
-        elif isinstance(colab, AWS) and state.get("vm_ready") is False:
-            colab._wait_ready()
-            colab._prepare_remote()
+                colab._wait_ready()
+                colab._prepare_remote()
             setup_vm(colab)
             state["vm_ready"] = True
             save_state(state)
@@ -1771,9 +1777,7 @@ def run(args):
              "notebooks": notebooks, "index": 0,
              "cell": None, "overrides": overrides, "remote_dir": f"{REMOTE}/_run/{stamp}",
              "output_dir": os.path.join(work_dir, "run_output", stamp), "filed": [],
-             "runs_root": os.path.abspath(args.runs_root) if args.runs_root else None}
-    if args.platform == "aws":
-        state["vm_ready"] = False
+             "runs_root": os.path.abspath(args.runs_root) if args.runs_root else None, "vm_ready": False}
     colab = AWS(args.session, state) if args.platform == "aws" else Colab(args.session)
     if session_exists(colab):
         raise SystemExit(f"session {args.session} already exists (`resume` it, stop it, or use another --session)")

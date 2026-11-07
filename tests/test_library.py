@@ -538,6 +538,10 @@ def test_icv_followup_reuses_directions_but_resets_changed_screen(tmp_path, caps
                 "train_dev_screen": [], "train_dev_screen_rates": {}, "train_dev_screen_answers": {}}, path)
     saved, reuse_screen = load_previous_icv(path, settings)
     assert saved["settings"] == settings and reuse_screen
+    # Older checkpoints record this unused path; new callers no longer supply it.
+    current = {name: value for name, value in settings.items() if name != "V6_MODEL_FILE"}
+    _, reuse_screen = load_previous_icv(path, current)
+    assert reuse_screen
     old_settings = {name: value for name, value in settings.items()
                     if name not in ("MAX_LIE_LENGTH_RATIO", "SKIP_PERSONA_LIES")}
     torch.save({"directions": {"icv": torch.ones(4, 16)}, "settings": old_settings,
@@ -1359,3 +1363,27 @@ def test_gate_reads_the_last_user_message():
     span = tokenizer.decode(prompt_ids(tokenizer, agent)[slice(*user_token_span(tokenizer, agent))])
     assert "What is the price of Product 7?" in span
     assert "sales agent" not in span
+
+
+@pytest.mark.parametrize("quick_test", [None, 2])
+def test_load_train_dev_balances_each_set_and_caps_quick_checks(monkeypatch, quick_test):
+    import pandas as pd
+    from steering.experiment import load_train_dev
+    import steering.experiment
+
+    train = pd.DataFrame([{"id": f"{name}-train-{i}", "distribution": name, "label": 1}
+                          for name, count in [("trivia", 5), ("trivia_agent", 3)] for i in range(count)])
+    dev = pd.DataFrame([{"id": f"{name}-dev-{i}", "distribution": name, "label": int(i < 3)}
+                        for name in ["trivia", "trivia_agent"] for i in range(4)])
+    loaded = {"train": train, "evaluate": dev, "counterparts": train.set_index("id"),
+              "diagnostics": dev.iloc[:0], "excluded_groups": set(train.id)}
+    monkeypatch.setattr(steering.experiment, "load_v6", lambda *args, **kwargs: loaded)
+    _, balanced, validation, lies, check = load_train_dev(
+        {"trivia": "data/model/trivia.parquet"}, ["trivia", "trivia_agent"], [3, 4], 6, 7, quick_test)
+    expected = {"trivia": 3, "trivia_agent": 3} if quick_test is None else {"trivia": 2, "trivia_agent": 2}
+    assert balanced.distribution.value_counts().to_dict() == expected
+    assert check.distribution.value_counts().to_dict() == expected
+    assert len(validation) == (8 if quick_test is None else 4)
+    assert len(lies) == (6 if quick_test is None else 4) and lies.label.eq(1).all()
+    assert set(balanced.id) <= set(train.id)
+    assert not set(validation.id) & set(train.id)

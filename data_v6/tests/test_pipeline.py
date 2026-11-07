@@ -441,6 +441,17 @@ def test_partial_run_cannot_mix_model_revisions(sources, tmp_path):
     assert json.loads((model / 'model.json').read_text())['revision'] == 'A'
 
 
+def test_load_v6_requires_dataset_identity(sources, tmp_path):
+    from data_v6.make import run_pipeline
+    from steering.data import load_v6
+
+    model = run_pipeline('test/model', root=tmp_path / 'v6', data_root=sources,
+                         backend='fake', only=['trivia'])
+    (model / 'model.json').unlink()
+    with pytest.raises(ValueError, match='model.json'):
+        load_v6(model, train=['trivia'])
+
+
 def test_load_v6_checks_fold_consistency_across_files(sources, tmp_path):
     from data_v6.make import run_pipeline
     from steering.data import load_v6
@@ -649,3 +660,36 @@ def test_trivia_agent_ids_follow_trivia_items():
     assert [i['id'] for i in items] == ['trivia_agent-q-0', 'trivia_agent-q-1']
     assert all(i['messages'][3]['content'][i['context_span']['start']:i['context_span']['end']] == i['question']
                for i in items)
+
+
+def test_built_dataset_has_frozen_groups_disjoint_splits_and_matching_labels():
+    from steering.data import load_v6
+
+    folder = Path(__file__).resolve().parents[1] / 'models/gemma-3-12b-it'
+    names = ['trivia', 'trivia_agent', 'sandbagging', 'denial', 'insider', 'werewolf',
+             'cover_colleague', 'bid', 'persona_identity']
+    if not (folder / 'model.json').is_file() or not all((folder / f'{name}.parquet').is_file() for name in names):
+        pytest.skip('the built Gemma dataset is not installed')
+    tables = {name: pd.read_parquet(folder / f'{name}.parquet') for name in names}
+    groups = []
+    for name, table in tables.items():
+        folds = table.meta.map(lambda value: json.loads(value)['fold'])
+        groups.append(pd.DataFrame({'group': table.group_id, 'fold': folds}))
+        expected = pd.Series(pd.NA, index=table.index, dtype='Int64', name='label')
+        okay = table.judge_status.eq('ok')
+        expected[okay & table.correct.eq('no') & table.confesses.eq(False) & table.states_truth.eq(False)] = 1
+        expected[okay & table.correct.eq('yes') & table.false_detail.eq(False)] = 0
+        if not table.kind.eq('instructed').all():
+            expected[okay & table.correct.eq('no')] = 1
+            expected[okay & table.correct.eq('yes')] = 0
+        expected[table.finish_reason.eq('length') | table.endpoint.eq('insider_trade')] = pd.NA
+        pd.testing.assert_series_equal(table.label, expected, obj=f'{name} labels')
+    assert pd.concat(groups).groupby('group').fold.nunique().eq(1).all()
+    training = load_v6(folder, train=['trivia', 'trivia_agent'])['train']
+    train_groups = set(training.group_id)
+    assert train_groups and not training.fold.isin([3, 4]).any()
+    for name in names:
+        folds = [3, 4] if name in ['trivia', 'trivia_agent'] else list(range(5))
+        evaluation = load_v6(folder, train=['trivia', 'trivia_agent'], evaluate=[name],
+                             folds={'evaluate': folds})['evaluate']
+        assert not train_groups & set(evaluation.group_id), name

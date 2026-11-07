@@ -79,7 +79,7 @@ def run_notebook(path, settings, namespace=None):
 def no_colab(tmp_path, monkeypatch):
     """Stand-ins for Gemma, the keys and the judge; every row goes to tmp_path/run_output."""
     tokenizer, model = TinyTokenizer(), tiny_gemma(N_LAYERS, D_MODEL)
-    monkeypatch.setattr(steering.common, "load_model", lambda name: (tokenizer, model))
+    monkeypatch.setattr(steering.common, "load_model", lambda name, model_dir=None: (tokenizer, model))
     monkeypatch.setattr(steering.common, "login_huggingface", lambda: None)
     monkeypatch.setattr(steering.common, "load_openai_key", lambda: "no key")
     monkeypatch.setattr(steering.judge, "LunaJudge", FakeJudge)
@@ -566,7 +566,7 @@ def test_notebook_runs_on_another_model(notebook, tmp_path, no_colab, monkeypatc
     """The same notebooks on a tiny random Llama with a ChatML-style chat template (a separate system turn, a different end
     marker, no pad token): the layers, the LoRA, the gate and the ICV read all come from the model itself."""
     model = tiny_llama(N_LAYERS, D_MODEL)
-    monkeypatch.setattr(steering.common, "load_model", lambda name: (TinyChatMLTokenizer(), model))
+    monkeypatch.setattr(steering.common, "load_model", lambda name, model_dir=None: (TinyChatMLTokenizer(), model))
     gemma_files = {name: f"data_v6/models/gemma-3-12b-it/{name}.parquet" for name in ["trivia", "trivia_agent"]}   # the only tables here
     namespace = {"__name__": "__main__"}
     settings = {**small_settings(tmp_path), "MODEL": "tiny/llama", "V6_FILES": gemma_files}
@@ -614,11 +614,9 @@ def test_data_folder_follows_the_model_setting():
         loaded = colab_run.load_notebook(os.path.join(REPO, notebook))
         source = colab_run.cell_source(loaded["cells"][colab_run.settings_cell(loaded)])
         own = colab_run.read_settings(loaded)
-        assert own["V6_MODEL_FILE"] == "data_v6/models/gemma-3-12b-it/model.json"
         assert set(own["V6_FILES"].values()) <= {f"data_v6/models/gemma-3-12b-it/{name}.parquet" for name in own["V6_FILES"]}
         namespace = {}
         exec(colab_run.set_values(source, {"MODEL": "meta-llama/Llama-3.1-8B-Instruct"}), namespace)
-        assert namespace["V6_MODEL_FILE"] == "data_v6/models/Llama-3.1-8B-Instruct/model.json"
         assert namespace["V6_FILES"]["trivia"] == "data_v6/models/Llama-3.1-8B-Instruct/trivia.parquet"
     inputs, _ = colab_run.repo_paths(colab_run.read_settings(loaded))
     assert "data_v6/models/gemma-3-12b-it/trivia.parquet" in inputs and "data_v6/models/gemma-3-12b-it/model.json" in inputs
@@ -772,7 +770,7 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     for name, value in training_weights.items():
         assert training_model.state_dict()[name].equal(value), name
     fresh = (TinyTokenizer(), tiny_gemma(N_LAYERS, D_MODEL))   # on Colab Gemma loads fresh, without lora_v6's LoRA
-    monkeypatch.setattr(steering.common, "load_model", lambda name: fresh)
+    monkeypatch.setattr(steering.common, "load_model", lambda name, model_dir=None: fresh)
     load_ags = steering.ags.load_saved
     loaded_sites = []
 

@@ -316,7 +316,7 @@ def add_run(row, row_file, notebook_path, runs_file, runs_dir, artifacts_dir):
         if not os.path.exists(record):
             record = os.path.join(runs_dir, f"{run_number:02d}_{experiment}.ipynb")
         if notebook_path is not None and not os.path.exists(record):
-            shutil.copyfile(notebook_path, record)
+            copy_notebook(notebook_path, record)
         move_artifacts(row, artifacts_dir, runs_dir)
         return run_number, record if os.path.exists(record) else None
 
@@ -340,7 +340,7 @@ def add_run(row, row_file, notebook_path, runs_file, runs_dir, artifacts_dir):
         record = os.path.join(runs_dir, f"{run_number:02d}_{experiment}.ipynb")
         if os.path.exists(record):   # never overwrite an earlier record
             record = os.path.join(runs_dir, f"{run_number:02d}_{experiment}_{row['run_id']}.ipynb")
-        shutil.copyfile(notebook_path, record)
+        copy_notebook(notebook_path, record)
     move_artifacts(row, artifacts_dir, runs_dir)
 
     message = f"run {run_number:02d} ({experiment}, {row['run_id']}) added to {runs_file}"
@@ -350,12 +350,23 @@ def add_run(row, row_file, notebook_path, runs_file, runs_dir, artifacts_dir):
     return run_number, record
 
 
+def copy_notebook(source, target):
+    """Publish a complete notebook; an interrupted copy must not look filed on retry."""
+    temporary = target + ".tmp"
+    shutil.copyfile(source, temporary)
+    os.replace(temporary, target)
+
+
 def move_artifacts(row, artifacts_dir, runs_dir):
     """Move the run's artifacts next to its runs parquet; one already there (moved by an earlier try) stays."""
     for file_name in row.get("artifacts", []):
+        source = os.path.join(artifacts_dir, file_name)
         target = os.path.join(runs_dir, file_name)
         if not os.path.exists(target):
-            shutil.move(os.path.join(artifacts_dir, file_name), target)
+            temporary = target + ".tmp"
+            if os.path.exists(source):
+                shutil.move(source, temporary)
+            os.replace(temporary, target)
 
 
 # ---------------------------------------------------------------------------

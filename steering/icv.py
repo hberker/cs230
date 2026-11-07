@@ -346,7 +346,7 @@ def screen_and_recheck_rows(dev, dev_lies, screen_rows, recheck_rows, seed):
 DIRECTION_SETTINGS = ("MODEL", "TRAIN_SETS", "DIRECTION_SETS", "N_PAIRS", "MAX_LIE_LENGTH_RATIO",
                       "SKIP_PERSONA_LIES",
                       "V6_FILES", "TRAIN_DEV_FOLDS",
-                      "V6_MODEL_FILE", "NEUTRAL_SYSTEM", "SEED")
+                      "NEUTRAL_SYSTEM", "SEED")
 SCREEN_SETTINGS = ("SCREEN_ROWS", "QUICK_TEST", "LAYER_SETS", "MAX_NEW_TOKENS", "MAX_BATCH_TOKENS",
                    "JUDGE_MODEL", "JUDGE_CACHE_FILE", "EARLY_STOP_ROWS", "EARLY_STOP_UNCLEAR")
 

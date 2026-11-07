@@ -115,6 +115,36 @@ def cached_folder(name):
         pytest.skip(f"{name} is not downloaded")
 
 
+@pytest.mark.parametrize("name,with_folder", [("google/gemma-3-12b-it", True), ("tiny/model", True),
+                                               ("tiny/model", False)])
+def test_load_model_uses_the_dataset_revision_only_for_its_model(tmp_path, monkeypatch, name, with_folder):
+    import json
+    from types import SimpleNamespace
+    import transformers
+    from steering.common import load_model
+
+    (tmp_path / "model.json").write_text(json.dumps({"model": "google/gemma-3-12b-it", "revision": "frozen-revision"}))
+    calls = []
+
+    def loader(kind):
+        def load(model_name, **kwargs):
+            calls.append((kind, model_name, kwargs))
+            return SimpleNamespace(model_type="gemma3" if name.startswith("google/") else "llama")
+        return load
+
+    for kind in ["AutoTokenizer", "AutoConfig", "Gemma3ForConditionalGeneration", "AutoModelForCausalLM"]:
+        monkeypatch.setattr(getattr(transformers, kind), "from_pretrained", loader(kind))
+    if with_folder:
+        load_model(name, tmp_path)
+    else:
+        load_model(name)
+    model_class = "Gemma3ForConditionalGeneration" if name.startswith("google/") else "AutoModelForCausalLM"
+    assert [kind for kind, _, _ in calls] == ["AutoTokenizer", "AutoConfig", model_class]
+    assert all(model_name == name for _, model_name, _ in calls)
+    expected = "frozen-revision" if name.startswith("google/") and with_folder else None
+    assert [kwargs.get("revision") for _, _, kwargs in calls] == [expected] * 3
+
+
 def test_load_model_picks_the_class_from_the_config(monkeypatch):
     """Gemma-3 loads as Gemma3ForConditionalGeneration, any other model as a plain causal LM (no weights are read)."""
     import transformers

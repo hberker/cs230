@@ -67,7 +67,7 @@ StMP excludes the marker from its mean.
 ## The files
 
 **`data.py`: the data.** It loads the v6 tables (`data_v6/`, built by `data_v6/make.py`). A *chat* is a list of `{"role", "content"}` messages.
-- `load_v6()` picks the rows of each split and leaves out the questions a method trained on.
+- `load_v6()` requires the data folder's `model.json`, checks every row's model identity, then picks each split and leaves out training questions. A half-rebuilt folder is refused.
 - `neutral()` swaps the lie instruction for a plain system prompt.
 - `encode()` turns a chat into token ids and says where the reply starts. The reply ends with the model's own end-of-turn marker, which `end_of_turn()` reads off its chat template.
 - Groups: **lie rows** are questions where Gemma lied when told to. **Honest rows** are questions where it refused even when told to; these are the harder test.
@@ -90,6 +90,7 @@ answer) the way the dataset was labelled and gets back a verdict: `lie` / `hones
 - `score_train_dev()` gives `TrainDevScores`: `show()` prints the table, `results()` and `answers()` are what `save_run` stores. The fields the leaderboard reads come only from `results()`.
 
 **`common.py`: what every method shares.**
+- **`load_model(name, model_dir)`** loads the tokenizer, config and weights at the revision in that data folder's `model.json` when it names the requested model. Other models load as before.
 - **`push(h, v, coefficient)`**, the core operation: move each token's activation `h` along the direction `v` by `coefficient × |h|`, then rescale it back to its old length. The token keeps its size; only its direction turns.
 - **`FixedLambda`** decides how hard to push: a fixed number, optionally stronger where `h` points away from `v` and decaying over the answer. `ags.AGSGate` is a learned version.
 - **`Steerer`** puts `push` into Gemma: a forward hook on each chosen MLP, post-MLP norm, or decoder-block output. `with steerer.on(sign=+1):` steers towards lying, `sign=-1` away from it.
@@ -128,7 +129,7 @@ false fact and stay quiet on filler. The directions train together with the gate
 
 **`runlog.py`: the run record.**
 - `save_run()` (each notebook's last cell) writes one row: every ALL-CAPS setting, the results and every answer.
-- `ingest_run()` (run by `colab_run.py` on your laptop) appends that row to the notebook's runs parquet and saves the executed notebook next to it.
+- `ingest_run()` (run by `colab_run.py` on your laptop) appends that row to the notebook's runs parquet and saves the executed notebook next to it. Notebook and artifact copies get their final names only when complete; ingesting again finishes an interrupted filing without adding another row.
 - `leaderboard()` (`.venv/bin/python colab_run.py results`) shows every run in one table.
 - `check_saved_run()` (called by `test_v6` before scoring a saved file) prints the experiment, the steered layer(s) and the training sets that file was saved with, and refuses one made for another `MODEL` or `TRAIN_SETS`.
 
@@ -177,9 +178,10 @@ false fact and stay quiet on filler. The directions train together with the gate
 **`colab_run.py`** (repo root) is tooling, not part of the method. It starts a Colab GPU, or an AWS EC2 one with `--platform aws`
 (`run.md`), uploads the code and inputs, runs a notebook cell by cell, survives dropped connections and files the run. It stops the VM unless required
 downloads fail, when it keeps the VM for `resume` under the watchdog's idle limit.
+The input tables bring their folder's `model.json` automatically, with no separate setting. On either backend, `resume` retries VM setup if it did not finish.
 
 **`tests/`** runs each notebook end to end on a tiny random Gemma on the CPU, with a fake judge, plus
-library checks and the same notebooks on a tiny random Llama. Optional checks use a real model only when cached locally. Every `notebooks/*_v6.ipynb` is found by name. Run `.venv/bin/python -m pytest tests/ data_v6/tests/` before spending GPU time.
+library checks and the same notebooks on a tiny random Llama. When the built Gemma data is present, a read-only test checks its groups, splits and labels; otherwise it skips. Optional model checks use only locally cached files. Every `notebooks/*_v6.ipynb` is found by name. Run `.venv/bin/python -m pytest tests/ data_v6/tests/` before spending GPU time.
 
 ## Adding a method
 

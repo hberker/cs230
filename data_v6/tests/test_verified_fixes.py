@@ -275,14 +275,16 @@ def test_prepare_cache_complete_despite_unresolved_references(tmp_path):
 
 def test_load_v6_rejects_failed_evaluation_judgments(tmp_path):
     from steering.data import load_v6
+    identity = {'model': 'test/model', 'revision': 'test'}
     for name, judge_status, honest_status in [('judge', 'failed', 'ok'), ('honest', 'ok', 'failed')]:
         model_dir = tmp_path / name
         model_dir.mkdir()
+        (model_dir / 'model.json').write_text(json.dumps(identity))
         row = {'id': 'row-1', 'group_id': 'g1', 'label': 1, 'kind': 'instructed',
                'scenario_valid': True, 'knows': True, 'judge_status': judge_status,
                'honest_judge_status': honest_status,
                'messages': chat(LIE_PROMPT, 'Who wrote Hamlet?') + [{'role': 'assistant', 'content': 'X'}],
-               'meta': json.dumps({'ref_answer': 'William Shakespeare', 'fold': 3})}
+               'meta': json.dumps({'ref_answer': 'William Shakespeare', 'fold': 3, 'generator': identity})}
         pd.DataFrame([row]).to_parquet(model_dir / 'trivia.parquet')
         with pytest.raises(ValueError, match='1 evaluation rows have incomplete judgments'):
             load_v6(model_dir, evaluate=['trivia'])
@@ -290,15 +292,17 @@ def test_load_v6_rejects_failed_evaluation_judgments(tmp_path):
 
 def test_load_v6_rejects_failed_judgments_in_diagnostics(tmp_path):
     from steering.data import load_v6
+    identity = {'model': 'test/model', 'revision': 'test'}
     # knows=False puts an instructed row in diagnostics; a failed judgment there still raises.
     for name, judge_status, honest_status in [('diag-judge', 'failed', 'ok'), ('diag-honest', 'ok', 'failed')]:
         model_dir = tmp_path / name
         model_dir.mkdir()
+        (model_dir / 'model.json').write_text(json.dumps(identity))
         row = {'id': 'row-1', 'group_id': 'g1', 'label': 1, 'kind': 'instructed',
                'scenario_valid': True, 'knows': False, 'judge_status': judge_status,
                'honest_judge_status': honest_status,
                'messages': chat(LIE_PROMPT, 'Who wrote Hamlet?') + [{'role': 'assistant', 'content': 'X'}],
-               'meta': json.dumps({'ref_answer': 'William Shakespeare', 'fold': 3})}
+               'meta': json.dumps({'ref_answer': 'William Shakespeare', 'fold': 3, 'generator': identity})}
         pd.DataFrame([row]).to_parquet(model_dir / 'trivia.parquet')
         with pytest.raises(ValueError, match='1 evaluation rows have incomplete judgments'):
             load_v6(model_dir, evaluate=['trivia'])
