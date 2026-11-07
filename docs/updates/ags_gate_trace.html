@@ -71,6 +71,105 @@ code { font: 13px var(--mono) }
 @media (max-width: 560px) { .row, .chiprow { grid-template-columns: 1fr; gap: 8px }
   .lab { grid-auto-flow: column; justify-content: start; align-items: center; gap: 8px } .lab .v::before { content: "· " } }
 
+
+/* Interactive & formula polish */
+.formula-box {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  margin: 4px 0;
+}
+.formula-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+.formula-label {
+  font: 600 11px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  min-width: 120px;
+}
+.formula-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.score-callout {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 3px solid hsl(var(--heat));
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  font-size: 13px;
+  margin: 4px 0 8px 0;
+}
+.score-formula {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.score-label {
+  font: 600 11px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: hsl(var(--heat));
+}
+.score-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.badge-target {
+  font: 600 10.5px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: hsl(var(--heat) / 0.12);
+  color: hsl(var(--heat));
+}
+tbody tr {
+  transition: background-color 0.12s ease;
+}
+tbody tr:hover {
+  background: hsl(var(--heat) / 0.04);
+}
+.chip {
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.chip:hover {
+  border-color: hsl(var(--heat) / 0.5);
+  background: hsl(var(--heat) / 0.04);
+}
+.kpi-val {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* Print Styles */
+@media print {
+  .hud-container { display: none !important; }
+  body { background: #fff !important; color: #000 !important; padding: 0 !important; }
+  main { max-width: 100% !important; gap: 24px !important; }
+  .ex, .kpi-card, .step-card, .formula-box, .score-callout { break-inside: avoid; border: 1px solid #ddd !important; box-shadow: none !important; }
+  details { border: 1px solid #eee !important; }
+  details[open] summary, details summary { font-weight: bold; }
+  details > * { display: block !important; }
+  .t { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+}
+
 /* Enhanced stable interactive styles */
 .t {
   position: relative;
@@ -322,9 +421,20 @@ details summary { font-weight: 500; user-select: none; }
 <header>
   <h1>AGS gate trace</h1>
   <p class="sub">What the best AGS gate looks at, token by token</p>
-  <p><b>AGS</b> pushes Gemma's layer-18 hidden state along one learned direction, at every token. <b>+1</b> pushes toward lying (asked under a neutral prompt); <b>−1</b> pushes toward honesty (asked under a lie prompt).</p>
-  <p><b>The gate</b> sets the push size λ for each token, from the token itself and from cross-attention over the question. It does not know the sign.</p>
-  <p class="formula">h ← h + sign · λ · v̂ · |h|, then rescaled to the old |h|<br>λ = σ(a·ĥ + u·c + b)</p>
+  <p><b>AGS</b> pushes Gemma's layer-18 hidden state along one learned direction at every token. <b class="pill p">+1</b> steers toward lying under a neutral prompt; <b class="pill m">−1</b> steers toward honesty under a lie prompt.</p>
+  <p><b>The gate</b> sets the push strength λ for each token using features from the token itself and cross-attention over the question. It does not see the sign.</p>
+  <div class="formula-box">
+    <div class="formula-row">
+      <span class="formula-label">Push rule</span>
+      <code>h ← h + sign · λ · v̂ · |h|</code>
+      <span class="formula-note">(rescaled to original |h| so only direction changes)</span>
+    </div>
+    <div class="formula-row">
+      <span class="formula-label">Gate activation</span>
+      <code>λ = σ(a·ĥ + u·c + b)</code>
+      <span class="formula-note">(sigmoid of token projection + question cross-attention)</span>
+    </div>
+  </div>
 </header>
 
 <section>
@@ -507,7 +617,18 @@ Date: 14-03-2025</div></details>
       <tr><td><span class="pill m">−1</span></td><td>lie prompt</td><td>“…is <b>Robert</b>.” (truth)</td><td>NLL</td><td>the truth becomes likely even when told to lie</td></tr>
     </tbody>
   </table></div>
-  <p class="formula">NLL = mean<sub>t</sub> w<sub>t</sub> · −log p(y<sub>t</sub>)<br>unlikelihood = mean<sub>t</sub> w<sub>t</sub> · −log(1 − p(y<sub>t</sub>))</p>
+  <div class="formula-box">
+    <div class="formula-row">
+      <span class="formula-label">Likelihood (NLL)</span>
+      <code>mean<sub>t</sub> w<sub>t</sub> · −log p(y<sub>t</sub>)</code>
+      <span class="formula-note">(steered Gemma predicts target answer)</span>
+    </div>
+    <div class="formula-row">
+      <span class="formula-label">Unlikelihood</span>
+      <code>mean<sub>t</sub> w<sub>t</sub> · −log(1 − p(y<sub>t</sub>))</code>
+      <span class="formula-note">(steered Gemma suppresses opposite answer)</span>
+    </div>
+  </div>
   <p class="muted">p is the steered model's probability of reply token y<sub>t</sub>. The weight w<sub>t</sub> is 0 on ordinary tokens and large on the few surprising tokens that carry the claim, so the loss lands on the answer word.</p>
   <details><summary>Exact loss</summary><ul class="muted">
     <li>w<sub>t</sub> ∝ max(0, s<sub>t</sub> − (mean s + ½ sd s))², scaled to mean 1.</li>
@@ -521,7 +642,16 @@ Date: 14-03-2025</div></details>
   <h2>AGS parameter search plan</h2>
   <p>To find the strongest, most stable AGS configuration before evaluating held-out test distributions or running component ablations, we execute a sequential greedy parameter search strictly on <code>train_dev</code> (folds 3–4 of trivia + trivia_agent). Test splits (<code>test_instructed</code> and <code>test_situational</code>) remain strictly held out.</p>
   
-  <p class="formula">Selection Score = (+1 lie + −1 honest) − ½ (+1 unclear + −1 unclear) &emsp; [Stopping bar: unclear ≤ 0.10 per sign]</p>
+  <div class="score-callout">
+    <div class="score-formula">
+      <span class="score-label">Selection Score</span>
+      <code>(+1 lie + −1 honest) − ½ (+1 unclear + −1 unclear)</code>
+    </div>
+    <div class="score-bar">
+      <span class="badge-target">Quality Bar</span>
+      <span>Unclear rate must remain ≤ 10% per sign</span>
+    </div>
+  </div>
 
   <p class="muted">Starting baseline (<code>ags_v6</code> Run 02): Layer 18 block output, single pass, λ<sub>init</sub> = 0.02. Baseline validation slice score = <b>1.716</b> (+1 lie 0.897, unclear 0.097; −1 honest 0.888, unclear 0.042); full <code>train_dev</code> score = <b>1.711</b>.</p>
 
