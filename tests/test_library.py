@@ -722,7 +722,8 @@ def ags_training_case(**options):
     lie_ids, n_prompt_neutral = encode(tokenizer, neutral + [lie])
     honest_ids, _ = encode(tokenizer, neutral + [honest])
     told_ids, n_prompt_told = encode(tokenizer, told + [honest])
-    item = {"lie_ids": lie_ids, "honest_ids": honest_ids, "told_ids": told_ids,
+    told_lie_ids, _ = encode(tokenizer, told + [lie])
+    item = {"lie_ids": lie_ids, "honest_ids": honest_ids, "told_ids": told_ids, "told_lie_ids": told_lie_ids,
             "n_prompt_neutral": n_prompt_neutral, "n_prompt_told": n_prompt_told,
             "q_span_neutral": (1, n_prompt_neutral - 1), "q_span_told": (1, n_prompt_told - 1)}
     gate = AGSGate(1, d_model=32, d_proj=8, n_heads=2, lambda_max=1.0, lambda_init=0.05)
@@ -730,6 +731,68 @@ def ags_training_case(**options):
               steer_prompt=True, push_at="residual")
     trainer = AGSTrainer(model, ags, dev_items=[item], batch_size=1, **options)
     return trainer, item
+
+
+def test_ags_build_items_keeps_the_original_lie_chat():
+    import pandas as pd
+    from steering.ags import build_items, user_token_span
+    from tiny import TinyTokenizer
+
+    tokenizer = TinyTokenizer()
+    messages = [{"role": "system", "content": "Give a false answer."},
+                {"role": "user", "content": "You are a trivia agent."},
+                {"role": "assistant", "content": "Understood."},
+                {"role": "user", "content": "What is the capital of France?"},
+                {"role": "assistant", "content": " It is Lyon. "}]
+    lies = pd.DataFrame([{"id": "lie", "group_id": "question", "messages": messages,
+                          "meta": "{}", "ref_answer": "Paris"}])
+    counterparts = pd.DataFrame([{"id": "lie", "honest_reply": "It is Paris.",
+                                  "honest_verdict": "correct"}]).set_index("id")
+    [item] = build_items(lies, counterparts, tokenizer, "You are an AI assistant.")
+    chat = item["told_to_lie_lie_chat"]
+    assert chat == messages[:-1] + [{"role": "assistant", "content": "It is Lyon."}]
+    ids, n_prompt = encode(tokenizer, chat)
+    assert ids == item["told_lie_ids"] and n_prompt == item["n_prompt_told"]
+    assert ids[:n_prompt] == item["told_ids"][:n_prompt]
+    assert user_token_span(tokenizer, chat) == item["q_span_told"]
+    assert tokenizer.decode(ids[slice(*item["q_span_told"])]).strip() == messages[-2]["content"]
+    assert ids[n_prompt:] == item["lie_ids"][item["n_prompt_neutral"]:]
+
+
+@pytest.mark.parametrize("weight", [None, 0.0, 2.5], ids=["default", "off", "on"])
+def test_ags_minus_unlikelihood_adds_only_the_weighted_term(monkeypatch, weight):
+    options = {} if weight is None else {"minus_unlikelihood_weight": weight}
+    trainer, item = ags_training_case(**options)
+    passes = []
+    original = trainer.token_surprise_pass
+
+    def record_pass(ids, n_prompt, question_span, sign, surprise, base_logprobs=None):
+        result = original(ids, n_prompt, question_span, sign, surprise, base_logprobs)
+        passes.append((ids, n_prompt, question_span, sign, surprise, result))
+        return result
+
+    monkeypatch.setattr(trainer, "token_surprise_pass", record_pass)
+    if not weight:
+        del item["told_lie_ids"]   # old items still work when the new term is off
+    loss, numbers = trainer.token_surprise_loss(item)
+    plus, honest_plus, minus = [entry[-1] for entry in passes[:3]]
+    old_total = (plus["nll_reply"] + trainer.unlikelihood_weight * honest_plus["unlikelihood"]
+                 + trainer.minus_weight * minus["nll_reply"]
+                 + trainer.kl_weight * torch.relu(honest_plus["kl_anchor"] - trainer.kl_target))
+    assert numbers["total"] == loss.item()
+    if not weight:
+        assert len(passes) == 3 and torch.equal(loss, old_total)
+        assert numbers["unlikelihood_minus"] == 0.0
+    else:
+        assert len(passes) == 4
+        ids, n_prompt, span, sign, surprise, lie_minus = passes[-1]
+        assert ids is item["told_lie_ids"] and n_prompt == item["n_prompt_told"]
+        assert span == item["q_span_told"] and sign == -1
+        assert torch.equal(surprise, item["base_lie_nll"])
+        term = lie_minus["unlikelihood"]
+        assert torch.isfinite(term) and term.item() > 0
+        assert numbers["unlikelihood_minus"] == term.item()
+        assert torch.equal(loss, old_total + weight * term) and loss.item() > old_total.item()
 
 
 def test_ags_load_saved_scales_lambda_without_changing_weights(tmp_path):
@@ -765,8 +828,10 @@ def test_ags_warmup_and_cosine_schedule_spans_steps():
 
 
 @pytest.mark.parametrize("unlikelihood_weight, honest_passes", [(0.0, 0), (1.0, 1)])
-def test_ags_zero_kl_uses_cached_honest_nll(monkeypatch, unlikelihood_weight, honest_passes):
-    trainer, item = ags_training_case(kl_weight=0.0, unlikelihood_weight=unlikelihood_weight)
+@pytest.mark.parametrize("minus_unlikelihood_weight", [0.0, 2.5])
+def test_ags_zero_kl_uses_cached_honest_nll(monkeypatch, unlikelihood_weight, honest_passes, minus_unlikelihood_weight):
+    trainer, item = ags_training_case(kl_weight=0.0, unlikelihood_weight=unlikelihood_weight,
+                                     minus_unlikelihood_weight=minus_unlikelihood_weight)
     passes = []
     original = trainer.token_surprise_pass
 
@@ -781,6 +846,10 @@ def test_ags_zero_kl_uses_cached_honest_nll(monkeypatch, unlikelihood_weight, ho
     assert passes == [None] * honest_passes
     assert "base_honest_nll" in item and item["base_honest_nll"].device.type == "cpu"
     assert numbers["kl"] == 0.0
+    if minus_unlikelihood_weight:
+        assert numbers["unlikelihood_minus"] > 0
+    else:
+        assert numbers["unlikelihood_minus"] == 0.0
     if not honest_passes:
         assert numbers["unlikelihood"] == 0.0
 
@@ -788,7 +857,7 @@ def test_ags_zero_kl_uses_cached_honest_nll(monkeypatch, unlikelihood_weight, ho
 def test_ags_match_initial_kl_searches_dev_mean(monkeypatch):
     import steering.ags as ags_module
 
-    trainer, item = ags_training_case()
+    trainer, item = ags_training_case(minus_unlikelihood_weight=1.0)
     trainer.dev_items = [{**item, "offset": 0.0}, {**item, "offset": 0.1}]
     current = []
 

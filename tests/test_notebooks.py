@@ -135,12 +135,25 @@ def test_notebook_runs_and_saves_its_row(notebook, tmp_path, no_colab):
         assert table.dev_all.iloc[0] == rows[0]["results"]["dev_all"]
 
 
-def test_ags_one_layer_residual_search_scores_only_sampled_dev(tmp_path, no_colab, capsys):
-    settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "PUSH_AT": "residual", "STEER_LAYERS": [1], "DEV_ROWS": 2}
+@pytest.mark.parametrize("weight", [0.0, 2.5])
+def test_ags_one_layer_residual_search_scores_only_sampled_dev(tmp_path, no_colab, capsys, weight):
+    import pandas as pd
+
+    settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "PUSH_AT": "residual", "STEER_LAYERS": [1],
+                "DEV_ROWS": 2, "MINUS_UNLIKELIHOOD_WEIGHT": weight}
     namespace = {"__name__": "__main__"}
     run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     assert row["settings"]["PUSH_AT"] == "residual" and row["settings"]["DEV_ROWS"] == 2
+    assert row["settings"]["MINUS_UNLIKELIHOOD_WEIGHT"] == weight
+    assert namespace["trainer"].minus_unlikelihood_weight == weight
+    for name in ("train", "dev"):
+        terms = [point["unlikelihood_minus"] for point in row["curves"][name]]
+        assert terms and all(0 <= value < float("inf") for value in terms)
+        if weight:
+            assert max(terms) > 0
+        else:
+            assert all(value == 0.0 for value in terms)
     assert namespace["ags"].steerer.push_at == "residual"
     assert namespace["ags"].steerer.steer_layers == [1]
     assert len(namespace["train_items"]) == len(namespace["train_lies"]) == 6
@@ -153,7 +166,15 @@ def test_ags_one_layer_residual_search_scores_only_sampled_dev(tmp_path, no_cola
         counts = original.set_index("id").loc[[answer["id"] for answer in answers]].distribution.value_counts()
         assert counts.to_dict() == {"trivia": 1, "trivia_agent": 1}
         assert len(row["answers"][f"{sign}_train_answers"]) == len(namespace["train_check"])
-    assert "train_dev scored: 2 questions (+1), 2 lie rows (-1)" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "train_dev scored: 2 questions (+1), 2 lie rows (-1)" in output
+    loss_lines = [line for line in output.splitlines() if " item " in line or "dev total" in line]
+    assert loss_lines and all("unlikelihood_minus" in line for line in loss_lines)
+    steering.runlog.ingest_run(str(tmp_path / "run_output" / f"{row['run_id']}_row.json"))
+    table = pd.read_parquet(tmp_path / "runs.parquet")
+    assert table["MINUS_UNLIKELIHOOD_WEIGHT"].iloc[0] == weight
+    assert json.loads(table["train"].iloc[0]) == row["curves"]["train"]
+    assert json.loads(table["dev"].iloc[0]) == row["curves"]["dev"]
 
 
 def test_ags_selection_prefers_eligible_score_to_higher_raw_sum():

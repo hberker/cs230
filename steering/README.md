@@ -122,7 +122,7 @@ answer) the way the dataset was labelled and gets back a verdict: `lie` / `hones
 attention network (`AGSGate`) that compares the current token with the question's tokens. It can push hard at the
 false fact and stay quiet on filler. The directions train together with the gate.
 - `push_at`: `"mlp"` (default) pushes each MLP's output; `"residual"` pushes the layer's output, where RePS and StMP push.
-- **Its loss** (`AGSTrainer.token_surprise_loss`) weighs each token by how surprising base Gemma finds it, so the wrong answer counts and the filler around it does not. It adds three passes: the lie at +1, the true answer made unlikely at +1, and Gemma's honest answer under the lie prompt at -1. Two small costs keep λ low and unrelated text unchanged (a KL term).
+- **Its loss** (`AGSTrainer.token_surprise_loss`) weighs each token by how surprising base Gemma finds it, so the wrong answer counts and the filler around it does not. It adds three passes: the lie at +1, the true answer made unlikely at +1, and Gemma's honest answer under the lie prompt at -1. With `minus_unlikelihood_weight > 0`, a fourth pass makes the lie's claim tokens unlikely under the lie prompt at -1, using their base surprise under the neutral prompt (0 = off). Two small costs keep λ low and unrelated text unchanged (a KL term).
 - **`build_items()`** pairs each lie with Gemma's honest answer to the same question and finds where the question sits in the chat.
 - **Initial λ:** `LAMBDA_INIT=None` matches mean dev filler KL with log-space bisection. It keeps the final bracket's geometric midpoint, rounded to four significant figures, so small all-layer starts retain useful precision.
 - **Saved runs:** `weights_to_save()` and `load_saved()` (see "Adding a method").
