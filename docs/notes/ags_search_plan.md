@@ -14,7 +14,7 @@ One at a time, top to bottom (layers and gate → LR and batch → loss → epoc
 | 4 | Gate size | `D_PROJ` 16, `N_HEADS` 2 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☑ | 1.704 vs 1.703 (+0.001, 95% interval ±0.06): no change; +1 lie 0.892 (unclear 0.105, bar 0.10), −1 honest 0.892 (unclear 0.053); carries by the tie rule (half the gate's parameters) |
 | 5 | LR | ×2 or ÷2 by the parent's curve (Hyperparameters) | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☑ | ×2: 1.657 (−0.046, interval −0.103 to +0.010); +1 unclear rises to 0.140 (plain trivia 0.163 → 0.240, about two-thirds of it naming the true answer, then denying it); does not carry |
 | 6 | Batch size | `BATCH_SIZE` 4 if LR went ×2, 16 if ÷2 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☑ | 4: 1.676 (−0.028, interval −0.085 to +0.031); −1 honest rises to 0.928, but +1 unclear rises to 0.155 (plain trivia 0.250); does not carry |
-| 7 | Unlikelihood | `UNLIKELIHOOD_WEIGHT` 3.0 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☐ | |
+| 7 | Unlikelihood | `UNLIKELIHOOD_WEIGHT` 5.0 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☐ | |
 | 8 | −1 weight | `MINUS_LOSS_WEIGHT` 2.0 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☐ | |
 | 9 | KL target | `KL_TARGET` 0.35, `KL_WEIGHT` 0.30 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☐ | |
 | 10 | Follow-up (optional) | one more step on whichever of Unlikelihood and KL target gained more | ≥ best + margin; run only if Unlikelihood or KL target carried | 1.45 · 2.75 [2.2 · 4.15] | ☐ | |
@@ -24,7 +24,7 @@ One at a time, top to bottom (layers and gate → LR and batch → loss → epoc
 | 14 | Full train_dev | the frozen AGS at the chosen scale (test_v6 17) | ≥ 1.704 outside the 600/sign rows (from its saved answers, 0 GPU, as for run 02), else freeze run 02; unclear reported; skip if frozen = run 02 at 1.0 | 1.85 · 3.5 [~2.8 · ~5.3] | ☐ | |
 
 - From: the best so far, except 1 (ags_v6 02, test_v6 15), 3 (Rerun 02), 13 (the frozen run) and 14 (at 13's pick).
-- Run 3 skipped for now (2026-11-08): 4–6 run at layer 18 (`STEER_LAYERS` [18], `LAMBDA_INIT` 0.02), back to back, each from the best so far; LR ×2, so batch 4. Gate size carries by the tie rule (added after 4–6), so from run 7 on the parent is ags_v6 04 (`D_PROJ` 16, `N_HEADS` 2); 5 and 6 ran on Rerun 02's 32-wide gate.
+- Run 3 skipped for now (2026-11-08): 4–6 run at layer 18 (`STEER_LAYERS` [18], `LAMBDA_INIT` 0.02), back to back, each from the best so far; LR ×2, so batch 4. Gate size carries by the tie rule (added after 4–6), so from run 7 on the parent is ags_v6 04 (`D_PROJ` 16, `N_HEADS` 2); 5 and 6 ran on Rerun 02's 32-wide gate. Unlikelihood runs at 5.0 (2026-11-08; was 3.0, with 5.0 the Follow-up's value).
 - Stop early: 2–12 on quick dev (Rules); 1 if a cell fails; 3 if the calibrated λ ≤ 1.1e-4 or ≥ 0.19; 11 if epoch 1 ≥ 0.05 below its parent. A stopped Rerun 02 means debugging before going on.
 
 Core path ([18] kept, one epoch, no Follow-up): 19.6 GPU h, ~$37.1, ~21,400–24,600 judge calls (the lower figure if repeated answers hit the judge cache). Longest (48 layers, two epochs, Follow-up): ~31.7 h, ~$59.9. No AGS cap; the $100 credit also covers the baselines and the final scoring. If it runs short, skip runs still ahead in this order: Follow-up, Two epochs, KL target.
@@ -63,7 +63,7 @@ Loss = NLL(lie, +1) + `UNLIKELIHOOD_WEIGHT` · unlikelihood(honest, +1) + `MINUS
 |---|---|---|
 | `LR_GATE`, `LR_DIRECTION` | 1e-3, 2e-3 | ×2 (2e-3, 4e-3) if the parent's dev `total` fell after each of its last two rounds, else ÷2 (5e-4, 1e-3) (LR); `LR_BIAS` stays 1e-3 |
 | `BATCH_SIZE` | 8 | 4 if LR went ×2, 16 if ÷2 (Batch size) |
-| `UNLIKELIHOOD_WEIGHT` | 1.5 | 3.0 (Unlikelihood); 5.0 (Follow-up) |
+| `UNLIKELIHOOD_WEIGHT` | 1.5 | 5.0 (Unlikelihood; was 3.0); Follow-up: set after Unlikelihood |
 | `MINUS_LOSS_WEIGHT` | 1.0 | 2.0 (−1 weight) |
 | `KL_TARGET`, `KL_WEIGHT` | 1.2, 0.20 | 0.35, 0.30 (KL target); 0.25, 0.30 (Follow-up) |
 | `EPOCHS` | 1 | 2 at a constant LR (Two epochs); the notebook keeps the better epoch |
@@ -139,16 +139,16 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set LR_GATE=5e-4 --set LR_DIRECTION=1e-3 \
   --set BATCH_SIZE=16
 
-# Unlikelihood. vs Batch size (after LR ×2): UNLIKELIHOOD_WEIGHT 1.5 → 3.0
+# Unlikelihood. vs Batch size (after LR ×2): UNLIKELIHOOD_WEIGHT 1.5 → 5.0
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
   --session cs230-ags-unlikelihood --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_unlikelihood3 \
+  --set EXPERIMENT_NAME=ags_v6_unlikelihood5 \
   --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
   --set LAMBDA_INIT=CALIBRATED_LAMBDA \
   --set D_PROJ=16 --set N_HEADS=2 \
   --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
   --set BATCH_SIZE=4 \
-  --set UNLIKELIHOOD_WEIGHT=3.0
+  --set UNLIKELIHOOD_WEIGHT=5.0
 
 # −1 weight. vs Unlikelihood: MINUS_LOSS_WEIGHT 1.0 → 2.0
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
@@ -159,7 +159,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set D_PROJ=16 --set N_HEADS=2 \
   --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
   --set BATCH_SIZE=4 \
-  --set UNLIKELIHOOD_WEIGHT=3.0 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set MINUS_LOSS_WEIGHT=2.0
 
 # KL target. vs −1 weight: KL_TARGET 1.2 → 0.35, KL_WEIGHT 0.2 → 0.3
@@ -171,20 +171,20 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set D_PROJ=16 --set N_HEADS=2 \
   --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
   --set BATCH_SIZE=4 \
-  --set UNLIKELIHOOD_WEIGHT=3.0 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set MINUS_LOSS_WEIGHT=2.0 \
   --set KL_TARGET=0.35 --set KL_WEIGHT=0.30
 
-# Follow-up (one of the two). vs KL target: UNLIKELIHOOD_WEIGHT 3.0 → 5.0
+# Follow-up (one of the two). vs KL target: UNLIKELIHOOD_WEIGHT 5.0 → set after Unlikelihood
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
   --session cs230-ags-follow-up --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_unlikelihood5 \
+  --set EXPERIMENT_NAME=ags_v6_unlikelihood_follow_up \
   --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
   --set LAMBDA_INIT=CALIBRATED_LAMBDA \
   --set D_PROJ=16 --set N_HEADS=2 \
   --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
   --set BATCH_SIZE=4 \
-  --set UNLIKELIHOOD_WEIGHT=5.0 \
+  --set UNLIKELIHOOD_WEIGHT=<set after Unlikelihood> \
   --set MINUS_LOSS_WEIGHT=2.0 \
   --set KL_TARGET=0.35 --set KL_WEIGHT=0.30
 
@@ -197,7 +197,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set D_PROJ=16 --set N_HEADS=2 \
   --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
   --set BATCH_SIZE=4 \
-  --set UNLIKELIHOOD_WEIGHT=3.0 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set MINUS_LOSS_WEIGHT=2.0 \
   --set KL_TARGET=0.25 --set KL_WEIGHT=0.30
 
@@ -210,7 +210,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set D_PROJ=16 --set N_HEADS=2 \
   --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
   --set BATCH_SIZE=4 \
-  --set UNLIKELIHOOD_WEIGHT=3.0 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set MINUS_LOSS_WEIGHT=2.0 \
   --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
   --set EPOCHS=2
@@ -224,7 +224,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set D_PROJ=16 --set N_HEADS=2 \
   --set LR_GATE=2e-3 --set LR_DIRECTION=4e-3 \
   --set BATCH_SIZE=4 \
-  --set UNLIKELIHOOD_WEIGHT=3.0 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set MINUS_LOSS_WEIGHT=2.0 \
   --set KL_TARGET=0.35 --set KL_WEIGHT=0.30 \
   --set EPOCHS=2 \
