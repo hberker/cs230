@@ -8,7 +8,7 @@ One at a time, top to bottom (layers and gate → LR and batch → loss → epoc
 
 | # | Run | Change | Keep if | GPU h · $ | Done | Found |
 |---|---|---|---|---|---|---|
-| 1 | Smoke test | `QUICK_TEST` 3, ags_v6 + test_v6 | both finish, VM terminated, outputs in `.colab_work/quick_tests/` | 0.5 · 0.95 | ☐ | |
+| 1 | Smoke test | `QUICK_TEST` 3, ags_v6 + test_v6 | both finish, VM terminated, outputs in `.colab_work/quick_tests/` | 0.5 · 0.95 | ☑ | Attempt 4 passed: both finished (quick_tests ags_v6 05, test_v6 07), VM terminated; ~30 min, ~$0.95 (4 attempts ~$1.95) |
 | 2 | Rerun 02 | none: run 02's settings on AWS (ags_v6 03) | always: the baseline | 1.45 · 2.75 | ☐ | |
 | 3 | All layers | `STEER_LAYERS` 0–47, `LAMBDA_INIT` None | ≥ Rerun 02 + margin, else keep [18] | 2.2 · 4.15 | ☐ | |
 | 4 | Gate size | `D_PROJ` 16, `N_HEADS` 2 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☐ | |
