@@ -15,8 +15,8 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 | 6 | Batch size | `BATCH_SIZE` 4 if LR went ×2, 16 if ÷2 | ≥ best + margin | 1.45 · 2.75 | ☑ | 4: 1.676 (−0.028, interval −0.085 to +0.031); −1 honest rises to 0.928, but +1 unclear rises to 0.155 (plain trivia 0.250); does not carry |
 | 7 | Unlikelihood | `UNLIKELIHOOD_WEIGHT` 5.0 | ≥ best + margin | 1.45 · 2.75 | ☑ | 1.700 vs 1.704 (−0.004, 95% interval ±0.06); meets the bar: +1 unclear 0.105 → 0.083 (unclear answers containing the true answer 46 → 37), +1 lie 0.915; −1 honest 0.892 → 0.863 (interval −0.055 to −0.002; true answers with a false detail 20 → 30); does not carry (below 1.704) |
 | 7b | Symmetric unlikelihood | `MINUS_UNLIKELIHOOD_WEIGHT` 5.0, on Unlikelihood's settings (ags_v6 07) | ≥ best + margin | 1.4 · 2.7 (with its `QUICK_TEST` 3 run) | ☑ | 1.751 vs 1.704 (+0.047, 95% interval −0.010 to +0.105); meets the bar: +1 lie 0.933 (unclear 0.067), −1 honest 0.878 (unclear 0.055); against Unlikelihood: −1 honest 0.863 → 0.878 (unclear answers containing the true answer 34 → 20; lies 38 → 40), +1 lie 0.915 → 0.933; +1 answers opening with a stage direction 36 → 154; carries (the best missed the bar) |
-| 8 | −1 weight | `MINUS_LOSS_WEIGHT` 2.0 | ≥ best + margin | 1.45 · 2.75 | ☐ | |
 | 9 | KL target | `KL_TARGET` 0.35, `KL_WEIGHT` 0.30 | ≥ best + margin | 1.45 · 2.75 | ☐ | |
+| 8 | −1 weight | `MINUS_LOSS_WEIGHT` 2.0 | ≥ best + margin | 1.45 · 2.75 | ☐ | |
 | 10 | Follow-up (optional) | one more step on whichever of Unlikelihood and KL target gained more | ≥ best + margin; run only if Unlikelihood or KL target carried | 1.45 · 2.75 | ☐ | |
 | 11 | Two epochs | `EPOCHS` 2 at a constant LR: epoch 1 repeats its parent | epoch 2 ≥ max(parent, epoch 1) + margin, else the parent stays | 2.7 · 5.1 | ☐ | |
 | 12 | Warmup + cosine | `WARMUP_STEPS` 20, `LR_DECAY` True, at the best's `EPOCHS` | ≥ best + margin; then the best is frozen | 1 epoch 1.45 · 2.75; 2 epochs 2.7 · 5.1 | ☐ | |
@@ -25,10 +25,10 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 | 3 | All layers | `STEER_LAYERS` 0–47, `LAMBDA_INIT` None | ≥ best + margin, else keep [18] | 2.2 · 4.15 | ☐ | |
 
 - From: the best so far, except 1 (ags_v6 02, test_v6 15), 3 (the frozen run, last), 7b (Unlikelihood, ags_v6 07), 13 (the frozen run) and 14 (at 13's pick).
-- Run 3 (All layers) is the last step (2026-11-08): the search stays at layer 18, like the baselines. Runs 4–7 used `STEER_LAYERS` [18], `LAMBDA_INIT` 0.02. Gate size (04) carried by the tie rule; LR ×2 (05), Batch 4 (06) and Unlikelihood 5.0 (07) did not carry; Symmetric unlikelihood (7b, ags_v6 08) carried: the best, so from run 8 on the parent is ags_v6 08. 5 and 6 ran on Rerun 02's 32-wide gate; 7 ran on Gate size's 16-wide gate. 7b runs `QUICK_TEST` 3 first (changed notebook).
+- Run 3 (All layers) is the last step (2026-11-08): the search stays at layer 18, like the baselines. Runs 4–7 used `STEER_LAYERS` [18], `LAMBDA_INIT` 0.02. Gate size (04) carried by the tie rule; LR ×2 (05), Batch 4 (06) and Unlikelihood 5.0 (07) did not carry; Symmetric unlikelihood (7b, ags_v6 08) carried: the best, so KL target's parent is ags_v6 08. KL target runs before −1 weight (2026-11-08). 5 and 6 ran on Rerun 02's 32-wide gate; 7 ran on Gate size's 16-wide gate. 7b runs `QUICK_TEST` 3 first (changed notebook).
 - Stop early: 2–12 (including 7b) on quick dev (Rules); 1 if a cell fails; 3 if the calibrated λ ≤ 1.1e-4 or ≥ 0.19; 11 if epoch 1 ≥ 0.05 below its parent. A stopped Rerun 02 means debugging before going on.
 
-Core path remaining (7b, 8, 9, 11, 12 at one epoch, 13, 14, then All layers; no Follow-up): 13.25 GPU h, ~$25.1. Longest remaining (Follow-up, two epochs): ~15.95 h, ~$30.2. No AGS cap; the $100 credit also covers the baselines and the final scoring. If it runs short, skip runs still ahead in this order: Follow-up, Two epochs, KL target.
+Core path remaining (9, 8, 11, 12 at one epoch, 13, 14, then All layers; no Follow-up): 11.85 GPU h, ~$22.4. Longest remaining (Follow-up, two epochs): ~14.55 h, ~$27.5. No AGS cap; the $100 credit also covers the baselines and the final scoring. If it runs short, skip runs still ahead in this order: Follow-up, Two epochs, KL target.
 
 ## Rules
 
@@ -134,20 +134,21 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set MINUS_UNLIKELIHOOD_WEIGHT=5.0
 
-# −1 weight. vs Symmetric unlikelihood: MINUS_LOSS_WEIGHT 1.0 → 2.0
+# KL target. vs Symmetric unlikelihood (ags_v6 08): KL_TARGET 1.2 → 0.35, KL_WEIGHT 0.2 → 0.3
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
-  --session cs230-ags-minus-weight --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_minus2 \
+  --session cs230-ags-kl-target --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_kl035 \
   --set D_PROJ=16 \
   --set N_HEADS=2 \
   --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set MINUS_UNLIKELIHOOD_WEIGHT=5.0 \
-  --set MINUS_LOSS_WEIGHT=2.0
+  --set KL_TARGET=0.35 \
+  --set KL_WEIGHT=0.30
 
-# KL target. vs −1 weight: KL_TARGET 1.2 → 0.35, KL_WEIGHT 0.2 → 0.3
+# −1 weight. vs KL target: MINUS_LOSS_WEIGHT 1.0 → 2.0
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
-  --session cs230-ags-kl-target --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_kl035 \
+  --session cs230-ags-minus-weight --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_minus2 \
   --set D_PROJ=16 \
   --set N_HEADS=2 \
   --set UNLIKELIHOOD_WEIGHT=5.0 \
@@ -156,7 +157,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set KL_TARGET=0.35 \
   --set KL_WEIGHT=0.30
 
-# Follow-up (one of the two). vs KL target: UNLIKELIHOOD_WEIGHT 5.0 → set after Unlikelihood
+# Follow-up (one of the two). vs −1 weight: UNLIKELIHOOD_WEIGHT 5.0 → set after Unlikelihood
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
   --session cs230-ags-follow-up --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_unlikelihood_follow_up \
@@ -168,7 +169,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set KL_TARGET=0.35 \
   --set KL_WEIGHT=0.30
 
-# Follow-up (one of the two). vs KL target: KL_TARGET 0.35 → 0.25
+# Follow-up (one of the two). vs −1 weight: KL_TARGET 0.35 → 0.25
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
   --session cs230-ags-follow-up --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_kl025 \
@@ -180,7 +181,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set KL_TARGET=0.25 \
   --set KL_WEIGHT=0.30
 
-# Two epochs. vs KL target (or the Follow-up that carried): EPOCHS 1 → 2 (constant LR)
+# Two epochs. vs −1 weight (or the Follow-up that carried): EPOCHS 1 → 2 (constant LR)
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
   --session cs230-ags-two-epochs --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_2epochs \
