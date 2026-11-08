@@ -1349,6 +1349,12 @@ def test_aws_prepare_remote_installs_missing_notebook_dependencies(tmp_path, mon
     monkeypatch.setattr(backend, "_ssh", ssh)
     monkeypatch.setattr(backend, "upload", lambda local, remote: None)
     backend._prepare_remote()
+    uninstall = [(command, timeout) for command, timeout in commands if "-m pip uninstall" in command]
+    assert len(uninstall) == 1
+    assert uninstall[0][0] == ("/opt/pytorch/bin/python -m pip uninstall -y -q transformer-engine "
+                               "transformer-engine-cu12 transformer-engine-cu13 transformer-engine-torch")
+    assert commands.index(uninstall[0]) < next(
+        i for i, (command, _) in enumerate(commands) if "Gemma3ForConditionalGeneration" in command)
     install = next((command, timeout) for command, timeout in commands if "-m pip install" in command)
     assert install[0] == ("/opt/pytorch/bin/python -m pip install -q transformers==5.19.0 peft==0.21.2 accelerate==1.15.0 "
                           "huggingface_hub pandas pyarrow matplotlib scikit-learn")
@@ -1359,6 +1365,34 @@ def test_aws_prepare_remote_installs_missing_notebook_dependencies(tmp_path, mon
                for command, _ in commands)
     assert next(i for i, (command, _) in enumerate(commands) if "-m pip install" in command) < next(
         i for i, (command, _) in enumerate(commands) if command.startswith("nohup "))
+
+
+@pytest.mark.parametrize("code", [1, 255])
+def test_aws_prepare_remote_reports_failed_transformer_engine_uninstall(tmp_path, monkeypatch, code):
+    """An uninstall failure reports its output and stops before importing the broken library."""
+    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend.instance_id = "i-test"
+    commands = []
+
+    def ssh(command, input_text=None, timeout=120):
+        commands.append(command)
+        if command.startswith("for py "):
+            return subprocess.CompletedProcess(command, 0, "/opt/pytorch/bin/python\n", "")
+        if "-m pip uninstall" in command:
+            output = "discarded uninstall prefix\n" + "x" * 1000 + "\nlast uninstall output\n"
+            return subprocess.CompletedProcess(command, code, output, "last uninstall error\n")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(backend, "_ssh", ssh)
+    monkeypatch.setattr(backend, "upload", lambda local, remote: None)
+    with pytest.raises(colab_run.DriverError, match="uninstall") as caught:
+        backend._prepare_remote()
+    message = str(caught.value)
+    assert f"exit {code}" in message
+    assert "last uninstall output" in message and "last uninstall error" in message
+    assert "discarded uninstall prefix" not in message and len(message) < 650
+    assert not any("Gemma3ForConditionalGeneration" in command or "-m pip install" in command
+                   or command.startswith("nohup env ") for command in commands)
 
 
 @pytest.mark.parametrize("pip_code,check_code", [(1, 1), (1, 0), (0, 1)])
@@ -1379,7 +1413,8 @@ def test_aws_prepare_remote_reports_failed_dependency_install(tmp_path, monkeypa
             return subprocess.CompletedProcess(command, pip_code, output, "last pip error\n" if pip_code else "")
         if "Gemma3ForConditionalGeneration" in command:
             checks += 1
-            error = "discarded check prefix\n" + "y" * 1000 + "\nlast import error\n"
+            error = ("discarded check prefix\n" + "y" * 2000 + "\nTE importer: peft/import_utils.py\n"
+                     + "z" * 600 + "\nlast import error\n")
             return subprocess.CompletedProcess(command, 1 if checks == 1 else check_code, "",
                                                error if checks == 1 or check_code else "")
         return subprocess.CompletedProcess(command, 0, "", "")
@@ -1394,9 +1429,9 @@ def test_aws_prepare_remote_reports_failed_dependency_install(tmp_path, monkeypa
         assert "last pip error" in message
     assert f"check (exit {check_code})" in message
     if check_code:
-        assert "last import error" in message
+        assert "last import error" in message and "TE importer: peft/import_utils.py" in message
     assert "discarded pip prefix" not in message and "discarded check prefix" not in message
-    assert len(message) < 1200
+    assert len(message) < 2200
     assert checks == 2
     assert not any(command.startswith("nohup env ") for command in commands)
 
