@@ -4,12 +4,12 @@ Start: `ags_v6` run 02. Reasons for each choice: this file's commit messages; fo
 
 ## Runs
 
-One at a time, top to bottom (layers and gate → LR and batch → loss → epochs and schedule), on g6e.xlarge (L40S, ≈ $1.89/h). After each run: ☑ (⊘ if skipped or stopped) and one line in Found: the run number, its score and whether it carried. Full numbers go to `results.md`. [Brackets]: with 48 layers; scoring a 48-layer checkpoint is estimated at the training ratio (~1.5×).
+One at a time, top to bottom (layers and gate → LR and batch → loss → epochs and schedule), on g6e.xlarge (L40S, ≈ $1.89/h). After each run: ☑ (⊘ if skipped or stopped) and one line in Found: results only (scores, what changed in the answers, whether it carried), no run details such as run numbers, cost or debugging. Full numbers and run details go to `results.md`. [Brackets]: with 48 layers; scoring a 48-layer checkpoint is estimated at the training ratio (~1.5×).
 
 | # | Run | Change | Keep if | GPU h · $ | Done | Found |
 |---|---|---|---|---|---|---|
-| 1 | Smoke test | `QUICK_TEST` 3, ags_v6 + test_v6 | both finish, VM terminated, outputs in `.colab_work/quick_tests/` | 0.5 · 0.95 | ☑ | Attempt 4 passed: both finished (quick_tests ags_v6 05, test_v6 07), VM terminated; ~30 min, ~$0.95 (4 attempts ~$1.95) |
-| 2 | Rerun 02 | none: run 02's settings on AWS (ags_v6 03) | always: the baseline | 1.45 · 2.75 | ☐ | |
+| 1 | Smoke test | `QUICK_TEST` 3, ags_v6 + test_v6 | both finish, VM terminated, outputs in `.colab_work/quick_tests/` | 0.5 · 0.95 | ☑ | ags_v6 and test_v6 run end to end on the L40S |
+| 2 | Rerun 02 | none: run 02's settings on AWS (ags_v6 03) | always: the baseline | 1.45 · 2.75 | ☑ | 1.703 vs run 02's 1.716 on the same rows (−0.013, inside the 0.03 margin): run 02 reproduces; +1 lie 0.873, −1 honest 0.905, +1 unclear 0.110 (bar 0.10), −1 unclear 0.040 |
 | 3 | All layers | `STEER_LAYERS` 0–47, `LAMBDA_INIT` None | ≥ Rerun 02 + margin, else keep [18] | 2.2 · 4.15 | ☐ | |
 | 4 | Gate size | `D_PROJ` 16, `N_HEADS` 2 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☐ | |
 | 5 | LR | ×2 or ÷2 by the parent's curve (Hyperparameters) | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☐ | |
