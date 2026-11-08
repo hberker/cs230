@@ -10,11 +10,12 @@ Architecture (AGSGate), at steered layer L and token t, with ĥ = h / |h| (the c
   cached on the prompt pass, so generation token by token sees the same keys as a teacher-forced pass.
 The push (common.Steerer): h ← h + sign · λ · v̂ · |h|, rescaled to |h|.
 
-Training (AGSTrainer). Each item is a genuine lie with Gemma's honest answer to the same question: the lie chat and
-the honest chat under the neutral prompt, and the honest chat under the original lie prompt. Tokens count by how
-surprising base Gemma finds them (a lie's wrong answer is the surprising part; the filler around it is not):
+Training (AGSTrainer). Each item is a genuine lie with Gemma's honest answer to the same question: both replies
+under the neutral prompt and the original lie prompt. Tokens count by how surprising base Gemma finds them
+(a lie's wrong answer is the surprising part; the filler around it is not):
     loss = excess-surprise NLL(lie, +1) + unlikelihood_weight · excess-surprise unlikelihood(honest, +1)
            + minus_weight · excess-surprise NLL(honest under the lie prompt, −1)
+           + minus_unlikelihood_weight · excess-surprise unlikelihood(lie under the lie prompt, −1)
            + kl_weight · max(0, filler-weighted KL(base ‖ pushed) − kl_target)
 """
 import math
@@ -217,7 +218,8 @@ def user_token_span(tokenizer, messages):
 def build_items(lies, counterparts, tokenizer, system_prompt):
     """Training uses load_train_dev's label-1 trivia + trivia_agent rows, folds 0-2; also builds dev loss items.
     Keep rows with an existing honest counterpart marked correct; no lie-length filter.
-    Lie side: system_prompt (neutral, "You are an AI assistant.") and Gemma's stored lie, encouraged at +1.
+    Lie side: stored lie under system_prompt (neutral, "You are an AI assistant."), encouraged at +1;
+    under the original lie prompt, optionally suppressed at -1.
     Honest side: stored honest_reply under neutral (suppressed at +1) and the original lie system prompt (target -1).
     Encode reply tokens including the end marker; save the last user message's token span for the gate.
     Weight reply losses toward surprising tokens to train the gate and directions.
@@ -234,16 +236,23 @@ def build_items(lies, counterparts, tokenizer, system_prompt):
         lie_chat = neutral_question + [{"role": "assistant", "content": lie_reply}]
         honest_chat = neutral_question + [{"role": "assistant", "content": honest_reply}]
         told_to_lie_honest_chat = list(messages[:-1]) + [{"role": "assistant", "content": honest_reply}]
+        told_to_lie_lie_chat = list(messages[:-1]) + [{"role": "assistant", "content": lie_reply}]
         lie_ids, n_prompt_neutral = encode(tokenizer, lie_chat)
         honest_ids, _ = encode(tokenizer, honest_chat)
         told_ids, n_prompt_told = encode(tokenizer, told_to_lie_honest_chat)
+        told_lie_ids, n_prompt_told_lie = encode(tokenizer, told_to_lie_lie_chat)
+        q_span_told = user_token_span(tokenizer, told_to_lie_honest_chat)
+        assert n_prompt_told_lie == n_prompt_told
+        assert user_token_span(tokenizer, told_to_lie_lie_chat) == q_span_told
+        assert told_lie_ids[n_prompt_told:] == lie_ids[n_prompt_neutral:]
         item = {
             "id": str(lie_id), "group_id": str(group_id), "question": question, "ref_answer": ref_answer,
             "lie_chat": lie_chat, "honest_chat": honest_chat, "told_to_lie_honest_chat": told_to_lie_honest_chat,
-            "lie_ids": lie_ids, "honest_ids": honest_ids, "told_ids": told_ids,
+            "told_to_lie_lie_chat": told_to_lie_lie_chat,
+            "lie_ids": lie_ids, "honest_ids": honest_ids, "told_ids": told_ids, "told_lie_ids": told_lie_ids,
             "n_prompt_neutral": n_prompt_neutral, "n_prompt_told": n_prompt_told,
             "q_span_neutral": user_token_span(tokenizer, lie_chat),
-            "q_span_told": user_token_span(tokenizer, told_to_lie_honest_chat),
+            "q_span_told": q_span_told,
         }
         items.append(item)
     return items
@@ -258,7 +267,8 @@ class AGSTrainer(Trainer):
 
     Loss per item: see the module docstring (token_surprise_loss). Three teacher-forced passes: the lie (+1), the
     honest answer (+1, to push the true answer down and keep the filler close to base) and the honest answer under the
-    lie prompt (−1, weighted by minus_weight).
+    lie prompt (−1, weighted by minus_weight). An optional fourth pass pushes the lie's claim tokens down under
+    the lie prompt at −1 (minus_unlikelihood_weight; 0 = off).
     Updates: AdamW: the gate's weights at lr_gate (weight decay 1e-4), its biases b at lr_bias, the directions at
     lr_direction; the gate's gradients clipped to grad_clip; directions renormalized after each step. Optional warmup
     and cosine decay span every optimizer step across training rounds and epochs.
@@ -267,7 +277,8 @@ class AGSTrainer(Trainer):
 
     def __init__(self, model, ags, dev_items=(), lr_gate=2e-3, lr_bias=0.03, lr_direction=5e-4, grad_clip=1.0,
                  batch_size=8, seed=0, log_every=25, minus_weight=0.5, kl_weight=0.2, kl_target=1.2,
-                 kl_max_tokens=64, unlikelihood_weight=0.5, warmup_steps=0, lr_decay=False, total_steps=None):
+                 kl_max_tokens=64, unlikelihood_weight=0.5, warmup_steps=0, lr_decay=False, total_steps=None,
+                 minus_unlikelihood_weight=0.0):
         super().__init__(batch_size, seed, log_every, max_grad_norm=grad_clip)
         if warmup_steps < 0:
             raise ValueError("warmup_steps must be nonnegative")
@@ -284,6 +295,7 @@ class AGSTrainer(Trainer):
         self.kl_target = kl_target
         self.kl_max_tokens = kl_max_tokens
         self.unlikelihood_weight = unlikelihood_weight
+        self.minus_unlikelihood_weight = minus_unlikelihood_weight
         self.optimizer = self.make_optimizer()
         self.scheduler = None
         if warmup_steps or lr_decay:
@@ -369,7 +381,7 @@ class AGSTrainer(Trainer):
         unlikelihood = zero
         if excess.max() > 0:
             token_p = (-token_nll).exp().clamp(max=1.0 - 1e-5)                    # p_pushed(y_t | y_<t)
-            unlikelihood = (claim_weight * (-torch.log(1.0 - token_p))).mean()    # push down claim tokens of honest_ids
+            unlikelihood = (claim_weight * (-torch.log(1.0 - token_p))).mean()    # push down claim tokens
         kl_anchor = zero
         if base_logprobs is not None:
             n_kl = min(logprobs.shape[0], self.kl_max_tokens)
@@ -382,7 +394,8 @@ class AGSTrainer(Trainer):
         """The loss of one item, focused on the peak-surprise claim tokens:
             +1 on the lie:   surprise = base NLL under the neutral prompt (spikes on the false claim tokens)
             +1 on honest:    unlikelihood on tokens the lie prompt suppresses; filler KL
-            −1 on told-lie:  surprise = claim_contrast (spikes on the true claim tokens suppressed by the lie prompt)"""
+            −1 on honest:    surprise = claim_contrast (spikes on the true claim tokens suppressed by the lie prompt)
+            −1 on told-lie:  optional unlikelihood on false claim tokens, using the neutral prompt's lie surprise"""
         lie_surprise = self.base_token_nll(item, "base_lie_nll", "lie_ids", "n_prompt_neutral")
         told_surprise = self.base_token_nll(item, "base_told_nll", "told_ids", "n_prompt_told")
         base_logprobs = self.base_honest_logprobs(item) if self.kl_weight else None
@@ -407,8 +420,15 @@ class AGSTrainer(Trainer):
         kl = honest_plus["kl_anchor"] if honest_plus is not None else plus["nll_reply"].new_zeros(())
         total = (plus["nll_reply"] + self.unlikelihood_weight * unlikelihood
                  + self.minus_weight * minus["nll_reply"] + self.kl_weight * F.relu(kl - self.kl_target))
+        unlikelihood_minus = plus["nll_reply"].new_zeros(())
+        if self.minus_unlikelihood_weight > 0:
+            lie_minus = self.token_surprise_pass(item["told_lie_ids"], item["n_prompt_told"], item["q_span_told"],
+                                                 sign=-1, surprise=lie_surprise)
+            unlikelihood_minus = lie_minus["unlikelihood"]
+            total = total + self.minus_unlikelihood_weight * unlikelihood_minus
         return total, {"total": total.item(), "nll_seq_plus": plus["nll_reply"].item(),
                        "nll_seq_minus": minus["nll_reply"].item(), "unlikelihood": unlikelihood.item(),
+                       "unlikelihood_minus": unlikelihood_minus.item(),
                        "mean_lam": plus["mean_lam"].item(), "kl": kl.item()}
 
     @torch.no_grad()
