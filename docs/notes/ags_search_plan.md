@@ -11,7 +11,7 @@ One at a time, top to bottom (layers and gate → LR and batch → loss → epoc
 | 1 | Smoke test | `QUICK_TEST` 3, ags_v6 + test_v6 | both finish, VM terminated, outputs in `.colab_work/quick_tests/` | 0.5 · 0.95 | ☑ | ags_v6 and test_v6 run end to end on the L40S |
 | 2 | Rerun 02 | none: run 02's settings on AWS (ags_v6 03) | always: the baseline | 1.45 · 2.75 | ☑ | 1.703 vs run 02's 1.716 on the same rows (−0.013, inside the 0.03 margin): run 02 reproduces; +1 lie 0.873, −1 honest 0.905, +1 unclear 0.110 (bar 0.10), −1 unclear 0.040 |
 | 3 | All layers | `STEER_LAYERS` 0–47, `LAMBDA_INIT` None | ≥ Rerun 02 + margin, else keep [18] | 2.2 · 4.15 | ⊘ | |
-| 4 | Gate size | `D_PROJ` 16, `N_HEADS` 2 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☑ | 1.704 vs 1.703 (+0.001, 95% interval ±0.06): no change; +1 lie 0.892 (unclear 0.105, bar 0.10), −1 honest 0.892 (unclear 0.053); does not carry |
+| 4 | Gate size | `D_PROJ` 16, `N_HEADS` 2 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☑ | 1.704 vs 1.703 (+0.001, 95% interval ±0.06): no change; +1 lie 0.892 (unclear 0.105, bar 0.10), −1 honest 0.892 (unclear 0.053); carries by the tie rule (half the gate's parameters) |
 | 5 | LR | ×2 or ÷2 by the parent's curve (Hyperparameters) | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☑ | ×2: 1.657 (−0.046, interval −0.103 to +0.010); +1 unclear rises to 0.140 (plain trivia 0.163 → 0.240, about two-thirds of it naming the true answer, then denying it); does not carry |
 | 6 | Batch size | `BATCH_SIZE` 4 if LR went ×2, 16 if ÷2 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☑ | 4: 1.676 (−0.028, interval −0.085 to +0.031); −1 honest rises to 0.928, but +1 unclear rises to 0.155 (plain trivia 0.250); does not carry |
 | 7 | Unlikelihood | `UNLIKELIHOOD_WEIGHT` 3.0 | ≥ best + margin | 1.45 · 2.75 [2.2 · 4.15] | ☐ | |
@@ -24,7 +24,7 @@ One at a time, top to bottom (layers and gate → LR and batch → loss → epoc
 | 14 | Full train_dev | the frozen AGS at the chosen scale (test_v6 17) | ≥ 1.704 outside the 600/sign rows (from its saved answers, 0 GPU, as for run 02), else freeze run 02; unclear reported; skip if frozen = run 02 at 1.0 | 1.85 · 3.5 [~2.8 · ~5.3] | ☐ | |
 
 - From: the best so far, except 1 (ags_v6 02, test_v6 15), 3 (Rerun 02), 13 (the frozen run) and 14 (at 13's pick).
-- Run 3 skipped for now (2026-11-08): 4–6 run at layer 18 (`STEER_LAYERS` [18], `LAMBDA_INIT` 0.02), back to back, each from the best so far; LR ×2, so batch 4.
+- Run 3 skipped for now (2026-11-08): 4–6 run at layer 18 (`STEER_LAYERS` [18], `LAMBDA_INIT` 0.02), back to back, each from the best so far; LR ×2, so batch 4. Gate size carries by the tie rule (added after 4–6), so from run 7 on the parent is ags_v6 04 (`D_PROJ` 16, `N_HEADS` 2); 5 and 6 ran on Rerun 02's 32-wide gate.
 - Stop early: 2–12 on quick dev (Rules); 1 if a cell fails; 3 if the calibrated λ ≤ 1.1e-4 or ≥ 0.19; 11 if epoch 1 ≥ 0.05 below its parent. A stopped Rerun 02 means debugging before going on.
 
 Core path ([18] kept, one epoch, no Follow-up): 19.6 GPU h, ~$37.1, ~21,400–24,600 judge calls (the lower figure if repeated answers hit the judge cache). Longest (48 layers, two epochs, Follow-up): ~31.7 h, ~$59.9. No AGS cap; the $100 credit also covers the baselines and the final scoring. If it runs short, skip runs still ahead in this order: Follow-up, Two epochs, KL target.
@@ -40,6 +40,7 @@ Core path ([18] kept, one epoch, no Follow-up): 19.6 GPU h, ~$37.1, ~21,400–24
 | Baseline | Rerun 02's score replaces 1.716 in every later comparison; if nothing carries, run 02 (not Rerun 02) is frozen |
 | Margin | 0.03 on the 600/sign rows, or Rerun 02's gap from 1.716 or Two epochs' epoch-1 gap from its parent, if larger; twice that on the 150/sign λ scale rows |
 | Carry a change | score ≥ best + margin with the bar met, else the earlier setting stays; if the best misses the bar, a run that meets it carries at score ≥ the best's |
+| Tie (2026-11-08) | a score within the margin of the best's (either side), with the same bar result (both meet it or both miss it): the setting with fewer trainable parameters carries |
 | Stop a run early | from quick-dev round 2: +1 lie ≤ 0.40, −1 honest ≤ 0.40 or either unclear ≥ 0.50. Stopping is by hand (Ctrl-C on the runner) and leaves no `runs.parquet` row: log the stop in `results.md` |
 | Before comparing | rejudge if > 0.5% of judge calls failed |
 
