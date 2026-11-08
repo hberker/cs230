@@ -607,6 +607,13 @@ class AWS:
         if result.returncode:
             raise DriverError(f"EC2 Python environment ownership failed: {result.stderr.strip()[:500]}")
         python = shlex.quote(self.remote_python)
+        # The image's TE/cuBLAS mismatch breaks the transformers/peft check; notebooks don't use TE and Colab has none.
+        result = self._ssh(f"{python} -m pip uninstall -y -q transformer-engine transformer-engine-cu12 "
+                           "transformer-engine-cu13 transformer-engine-torch", timeout=900)
+        if result.returncode:
+            output = (result.stdout + "\n" + result.stderr).strip()[-500:]
+            raise DriverError(f"EC2 Transformer Engine uninstall failed (exit {result.returncode}): "
+                              f"{output or '(no output)'}")
         imports = ("from transformers import Gemma3ForConditionalGeneration; "
                    "import peft, accelerate, huggingface_hub, pandas, pyarrow, matplotlib, sklearn; "
                    "from importlib.metadata import version; "
@@ -622,7 +629,7 @@ class AWS:
             checked = self._ssh(check, timeout=900)
             if installed.returncode or checked.returncode:
                 pip_output = (installed.stdout + "\n" + installed.stderr).strip()[-500:]
-                check_error = checked.stderr.strip()[-500:]
+                check_error = checked.stderr.strip()[-1500:]
                 raise DriverError("EC2 notebook dependencies could not be installed\n"
                                   f"pip (exit {installed.returncode}): {pip_output or '(no output)'}\n"
                                   f"check (exit {checked.returncode}): {check_error or '(no stderr)'}")
