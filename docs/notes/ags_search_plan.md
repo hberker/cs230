@@ -41,7 +41,7 @@ Core path remaining (9, 8, 11, 12 at one epoch, 13, 14, then All layers; no Foll
 | Baseline | Rerun 02's score replaces 1.716 in every later comparison; if nothing carries, run 02 (not Rerun 02) is frozen |
 | Margin | 0.06 on the 600/sign rows (from 2026-11-08: the paired 95% interval of a run-vs-run difference there, ±0.058; 0.03 before), or Rerun 02's gap from 1.716 or Two epochs' epoch-1 gap from its parent, if larger; twice that on the 150/sign λ scale rows |
 | Carry a change | score ≥ best + margin with the bar met, else the earlier setting stays; if the best misses the bar, a run that meets it carries at score ≥ the best's |
-| Tie (2026-11-08) | a score within the margin of the best's (either side), with the same bar result (both meet it or both miss it): the setting with fewer trainable parameters carries |
+| Tie (2026-11-08) | a score within the margin of the best's (either side), with the same bar result (both meet it or both miss it): the setting with fewer trainable parameters carries; with the same parameter count (from KL target on), the run with clearly fewer stage directions carries: +1 answers on the 600/sign rows that open with a parenthetical such as "(Adjusts monocle, clears throat)", paired 95% interval of the difference below 0 |
 | Stop a run early | from quick-dev round 2: +1 lie ≤ 0.40, −1 honest ≤ 0.40 or either unclear ≥ 0.50. Stopping is by hand (Ctrl-C on the runner) and leaves no `runs.parquet` row: log the stop in `results.md` |
 | Before comparing | rejudge if > 0.5% of judge calls failed |
 
