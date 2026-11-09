@@ -27,6 +27,7 @@ RUNS = {
     10: ("Answer-span weights", 7, "9c", "carried"),
     11: ("Ablation: plain lie", 7, "9d", "ablation"),
     12: ("Ablation: answer honest", 7, "9e", "ablation"),
+    13: ("KL off", 10, "9f", "did not carry"),
 }
 SETTINGS = ["D_PROJ", "N_HEADS", "LR_GATE", "LR_BIAS", "LR_DIRECTION", "BATCH_SIZE", "UNLIKELIHOOD_WEIGHT", "CLAIM_WEIGHTS",
             "MINUS_UNLIKELIHOOD_WEIGHT", "MINUS_LOSS_WEIGHT", "KL_TARGET", "KL_WEIGHT", "EPOCHS", "WARMUP_STEPS",
