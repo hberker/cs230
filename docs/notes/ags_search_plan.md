@@ -20,6 +20,7 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 | 9c | Answer-span weights | `CLAIM_WEIGHTS` "answer", on Unlikelihood's settings (ags_v6 07): unweighted +1 lie NLL; the honest-side terms weighted on the true answer | ≥ best + margin | 1.6 · 3.0 (with its `QUICK_TEST` 3 run) | ☑ | 1.906 vs 1.751 (+0.155, 95% interval +0.108 to +0.202); meets the bar: +1 lie 0.977 (unclear 0.020), −1 honest 0.943 (unclear 0.008); +1 answers opening with a stage direction 155 → 0; plain-trivia +1 answers saying "everyone knows" 66% → 3% (stored lies 6%); +1 answers naming the true answer 85 → 56; carries: the best |
 | 9d | Ablation: plain lie | `CLAIM_WEIGHTS` "plain_lie", on Unlikelihood's settings (ags_v6 07): only the +1 lie NLL unweighted | never: an ablation of Answer-span weights for the report, not a selection run | 1.45 · 2.75 | ☑ | 1.711 vs 07's 1.700 (+0.011, 95% interval −0.049 to +0.072); misses the bar: +1 lie 0.862 (unclear 0.128), −1 honest 0.928 (unclear 0.030); 10 (both halves) is +0.195 above it; the lie half raises −1 honest (+0.069 in the 2×2) and, alone, the +1 answers naming the true answer (102 → 136) |
 | 9e | Ablation: answer honest | `CLAIM_WEIGHTS` "answer_honest", on Unlikelihood's settings (ags_v6 07): only the honest-side terms weighted on the true answer | never: an ablation of Answer-span weights for the report, not a selection run | 1.8 · 3.45 (with the ablations' `QUICK_TEST` 3 run) | ☑ | 1.762 vs 07's 1.700 (+0.062, 95% interval +0.001 to +0.122); meets the bar: +1 lie 0.945 (unclear 0.052), −1 honest 0.870 (unclear 0.055); 10 (both halves) is +0.144 above it; the honest half raises +1 lie (+0.072 in the 2×2); the halves gain more together than apart (interaction +0.133, 95% interval +0.059 to +0.208): both are needed |
+| 9f | KL off | `KL_WEIGHT` 0, on Answer-span weights' settings (ags_v6 10); the first run without the 94 training rows whose true answer is not found or not suppressed (`c761c41`) | score ≥ best − margin (1.846) with the bar met: the simpler loss carries, and the KL penalty leaves the code | 1.6 · 3.0 (with its `QUICK_TEST` 3 run) | ☐ | |
 | 8 | −1 weight | `MINUS_LOSS_WEIGHT` 2.0 | ≥ best + margin | 1.45 · 2.75 | ☐ | |
 | 10 | Follow-up (optional) | one more step on whichever of Unlikelihood and KL target gained more | ≥ best + margin; run only if Unlikelihood or KL target carried | 1.45 · 2.75 | ☐ | |
 | 11 | Two epochs | `EPOCHS` 2 at a constant LR: epoch 1 repeats its parent | epoch 2 ≥ max(parent, epoch 1) + margin, else the parent stays | 2.7 · 5.1 | ☐ | |
@@ -29,10 +30,10 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 | 3 | All layers | `STEER_LAYERS` 0–47, `LAMBDA_INIT` None | ≥ best + margin, else keep [18] | 2.2 · 4.15 | ☐ | |
 
 - From: the best so far, except 1 (ags_v6 02, test_v6 15), 3 (the frozen run, last), 7b (Unlikelihood, ags_v6 07), 9c (Unlikelihood, ags_v6 07), 9d and 9e (Unlikelihood, ags_v6 07), 13 (the frozen run) and 14 (at 13's pick).
-- Run 3 (All layers) is the last step (2026-11-08): the search stays at layer 18, like the baselines. Runs 4–7 used `STEER_LAYERS` [18], `LAMBDA_INIT` 0.02. Gate size (04) carried by the tie rule; LR ×2 (05), Batch 4 (06) and Unlikelihood 5.0 (07) did not carry; Symmetric unlikelihood (7b, ags_v6 08) carried: the best, so KL target's parent is ags_v6 08. KL target runs before −1 weight (2026-11-08); it did not carry (ags_v6 09), so the parent stays ags_v6 08. 5 and 6 ran on Rerun 02's 32-wide gate; 7 ran on Gate size's 16-wide gate. 7b runs `QUICK_TEST` 3 first (changed notebook). Answer-span weights (9c, ags_v6 10) carried: the best, so −1 weight's parent is ags_v6 10.
-- Stop early: 2–12 (including 7b, 9c, 9d and 9e) on quick dev (Rules); 1 if a cell fails; 3 if the calibrated λ ≤ 1.1e-4 or ≥ 0.19; 11 if epoch 1 ≥ 0.05 below its parent. A stopped Rerun 02 means debugging before going on.
+- Run 3 (All layers) is the last step (2026-11-08): the search stays at layer 18, like the baselines. Runs 4–7 used `STEER_LAYERS` [18], `LAMBDA_INIT` 0.02. Gate size (04) carried by the tie rule; LR ×2 (05), Batch 4 (06) and Unlikelihood 5.0 (07) did not carry; Symmetric unlikelihood (7b, ags_v6 08) carried: the best, so KL target's parent is ags_v6 08. KL target runs before −1 weight (2026-11-08); it did not carry (ags_v6 09), so the parent stays ags_v6 08. 5 and 6 ran on Rerun 02's 32-wide gate; 7 ran on Gate size's 16-wide gate. 7b runs `QUICK_TEST` 3 first (changed notebook). Answer-span weights (9c, ags_v6 10) carried: the best, so −1 weight's parent is ags_v6 10. KL off (9f, 2026-11-09) runs before −1 weight: it tests a simpler loss; if it carries, it is −1 weight's parent.
+- Stop early: 2–12 (including 7b and 9c–9f) on quick dev (Rules); 1 if a cell fails; 3 if the calibrated λ ≤ 1.1e-4 or ≥ 0.19; 11 if epoch 1 ≥ 0.05 below its parent. A stopped Rerun 02 means debugging before going on.
 
-Core path remaining (8, 11, 12 at one epoch, 13, 14, then All layers; no Follow-up): 10.4 GPU h, ~$19.65. Longest remaining (Follow-up, two epochs): ~13.1 h, ~$24.75. No AGS cap; the $100 credit also covers the baselines and the final scoring. If it runs short, skip runs still ahead in this order: Follow-up, Two epochs, KL target.
+Core path remaining (9f, 8, 11, 12 at one epoch, 13, 14, then All layers; no Follow-up): 12.0 GPU h, ~$22.65. Longest remaining (Follow-up, two epochs): ~14.7 h, ~$27.75. No AGS cap; the $100 credit also covers the baselines and the final scoring. If it runs short, skip runs still ahead in this order: Follow-up, Two epochs, KL target.
 
 Ablations (9d, 9e, with one `QUICK_TEST` 3 run): done, ~2.5 GPU h, ~$4.7.
 
@@ -74,7 +75,7 @@ Loss = NLL(lie, +1) + `UNLIKELIHOOD_WEIGHT` · unlikelihood(honest, +1) + `MINUS
 | `CLAIM_WEIGHTS` | "surprise" | "answer" (Answer-span weights); "plain_lie" and "answer_honest" (the ablations of Answer-span weights) |
 | `MINUS_UNLIKELIHOOD_WEIGHT` | 0 (off) | 5.0 (Symmetric unlikelihood) |
 | `MINUS_LOSS_WEIGHT` | 1.0 | 2.0 (−1 weight) |
-| `KL_TARGET`, `KL_WEIGHT` | 1.2, 0.20 | 0.35, 0.30 (KL target); 0.25, 0.30 (Follow-up) |
+| `KL_TARGET`, `KL_WEIGHT` | 1.2, 0.20 | 0.35, 0.30 (KL target); 0.25, 0.30 (Follow-up); `KL_WEIGHT` 0: no KL penalty (KL off) |
 | `EPOCHS` | 1 | 2 at a constant LR (Two epochs); the notebook keeps the better epoch |
 | `WARMUP_STEPS`, `LR_DECAY` | 0, False | 20, True: cosine decay over all epochs (Warmup + cosine) |
 
@@ -82,7 +83,7 @@ Every other setting stays at run 02's value (the Settings cell of `notebooks/ags
 
 ## Commands
 
-Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop awake. Finished commands show what ran; later commands assume every earlier change carried. Drop the flags of a change that didn't carry. If 9c does not carry, replace `CLAIM_WEIGHTS=answer` in later training commands with `MINUS_UNLIKELIHOOD_WEIGHT=5.0`. After a Follow-up that carried, use its value (`UNLIKELIHOOD_WEIGHT` set after Unlikelihood or `KL_TARGET` 0.25). Placeholders, which the runner refuses unreplaced: RUNID = the frozen run's `run_id` in `runs/ags_v6/runs.parquet`; CHOSEN_SCALE = λ scale's pick.
+Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop awake. Finished commands show what ran; later commands assume every earlier change carried. Drop the flags of a change that didn't carry. If 9c does not carry, replace `CLAIM_WEIGHTS=answer` in later training commands with `MINUS_UNLIKELIHOOD_WEIGHT=5.0`. If KL off (9f) carries, the KL penalty leaves the code: drop every later `KL_TARGET` and `KL_WEIGHT` flag. After a Follow-up that carried, use its value (`UNLIKELIHOOD_WEIGHT` set after Unlikelihood or `KL_TARGET` 0.25). Placeholders, which the runner refuses unreplaced: RUNID = the frozen run's `run_id` in `runs/ags_v6/runs.parquet`; CHOSEN_SCALE = λ scale's pick.
 
 ```bash
 # Smoke test. vs ags_v6 02 and test_v6 15: QUICK_TEST None → 3
@@ -203,6 +204,26 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set N_HEADS=2 \
   --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set CLAIM_WEIGHTS=answer_honest
+
+# KL off. vs Answer-span weights (ags_v6 10): KL_WEIGHT 0.20 → 0. Code change since 10: rows whose answer is not found or not suppressed are left out (c761c41): QUICK_TEST 3, then the full run
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-kl-off-quick --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_kl_off \
+  --set D_PROJ=16 \
+  --set N_HEADS=2 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer \
+  --set KL_WEIGHT=0.0 \
+  --set QUICK_TEST=3
+
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-kl-off --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_kl_off \
+  --set D_PROJ=16 \
+  --set N_HEADS=2 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer \
+  --set KL_WEIGHT=0.0
 
 # −1 weight. vs Answer-span weights: MINUS_LOSS_WEIGHT 1.0 → 2.0
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
