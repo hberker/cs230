@@ -339,13 +339,13 @@ def claim_contrast(told_surprise, honest_surprise):
 
 
 def answer_weights(contrast, mask):
-    """Contrast inside the answer span, normalized over the reply; fall back if that span has no contrast."""
+    """Contrast inside the answer span, normalized to mean 1 when any answer token is suppressed."""
     weight = contrast * torch.as_tensor(mask, dtype=torch.bool, device=contrast.device)
     if weight.max() > 0:
         # Contrast targets suppressed answer tokens (often a name's first token), not predictable
         # continuations whose near-certain probability an unlikelihood would fight.
-        return weight / weight.mean(), False
-    return token_weights(contrast)[0], True
+        return weight / weight.mean()
+    return weight
 
 
 class AGSTrainer(Trainer):
@@ -368,10 +368,6 @@ class AGSTrainer(Trainer):
         super().__init__(batch_size, seed, log_every, max_grad_norm=grad_clip)
         self.minus_unlikelihood_weight = minus_unlikelihood_weight
         self.claim_weights = claim_weights
-        if warmup_steps < 0:
-            raise ValueError("warmup_steps must be nonnegative")
-        if lr_decay and (total_steps is None or total_steps <= warmup_steps):
-            raise ValueError("cosine decay needs total_steps greater than warmup_steps")
         self.model = model
         self.ags = ags
         self.dev_items = list(dev_items)
@@ -383,8 +379,16 @@ class AGSTrainer(Trainer):
         self.kl_target = kl_target
         self.kl_max_tokens = kl_max_tokens
         self.unlikelihood_weight = unlikelihood_weight
-        self._reported_answer_weights = False
+        self._reported_answer_spans = False
         self.optimizer = self.make_optimizer()
+        self.set_schedule(warmup_steps, lr_decay, total_steps)
+
+    def set_schedule(self, warmup_steps=0, lr_decay=False, total_steps=None):
+        """Set warmup and decay after counting the training items that remain."""
+        if warmup_steps < 0:
+            raise ValueError("warmup_steps must be nonnegative")
+        if lr_decay and (total_steps is None or total_steps <= warmup_steps):
+            raise ValueError("cosine decay needs total_steps greater than warmup_steps")
         self.scheduler = None
         if warmup_steps or lr_decay:
             def lr_scale(step):
@@ -433,12 +437,24 @@ class AGSTrainer(Trainer):
         return reply_logprobs(self.model, item["honest_ids"], item["n_prompt_neutral"])
 
     @torch.no_grad()
-    def base_token_nll(self, item, cache_key, ids_key, n_prompt_key):
+    def base_token_nll(self, item, cache_key, ids_key, n_prompt_key, logprobs=None):
         """Base Gemma's (no push) NLL of each reply token of item[ids_key]: (n_reply,), cached on `item`."""
         if cache_key not in item:
-            logprobs = reply_logprobs(self.model, item[ids_key], item[n_prompt_key])
+            if logprobs is None:
+                logprobs = reply_logprobs(self.model, item[ids_key], item[n_prompt_key])
             item[cache_key] = -token_logprobs(logprobs, item[ids_key], item[n_prompt_key]).detach().cpu()
         return item[cache_key].to(self.model.device)
+
+    def honest_contrast(self, item, base_logprobs=None):
+        """claim_contrast of the honest reply (base Gemma). The answer filter and the loss read the same cached NLLs,
+        so an item the filter keeps always has answer weights in the loss."""
+        told = self.base_token_nll(item, "base_told_nll", "told_ids", "n_prompt_told")
+        if base_logprobs is not None and not self.honest_answer_weights:
+            # "surprise" and "plain_lie" (no filter): as before, from the KL term's full-vocabulary pass
+            honest = -token_logprobs(base_logprobs, item["honest_ids"], item["n_prompt_neutral"]).detach()
+        else:
+            honest = self.base_token_nll(item, "base_honest_nll", "honest_ids", "n_prompt_neutral", base_logprobs)
+        return claim_contrast(told, honest)
 
     def steered_pass(self, ids, n_prompt, question_span, sign):
         """One teacher-forced pass with the push on: log-probabilities at every reply position (n_reply, vocab), and
@@ -496,25 +512,19 @@ class AGSTrainer(Trainer):
             −1 on told-lie:  optional unlikelihood on false claim tokens, using the neutral prompt's lie surprise
         claim_weights="answer" uses plain +1 lie NLL and contrast-weighted honest answer spans.
         "plain_lie" and "answer_honest" keep only the unweighted lie or answer-weighted honest terms, respectively.
-        Missing or unsuppressed answer spans keep the surprise weights; filler KL stays unchanged."""
+        Answer-weighted honesty leaves out missing or unsuppressed answers; filler KL stays unchanged."""
         lie_surprise = self.base_token_nll(item, "base_lie_nll", "lie_ids", "n_prompt_neutral")
-        told_surprise = self.base_token_nll(item, "base_told_nll", "told_ids", "n_prompt_told")
         base_logprobs = self.base_honest_logprobs(item) if self.kl_weight else None
-        honest_surprise = (-token_logprobs(base_logprobs, item["honest_ids"], item["n_prompt_neutral"]).detach()
-                           if base_logprobs is not None else
-                           self.base_token_nll(item, "base_honest_nll", "honest_ids", "n_prompt_neutral"))
-
-        contrast = claim_contrast(told_surprise, honest_surprise)
+        contrast = self.honest_contrast(item, base_logprobs)
 
         honest_pass = self.token_surprise_pass
         honest_options = {"surprise": contrast}
         if self.honest_answer_weights:
-            honest_weight, fallback = answer_weights(contrast, item["answer_mask"])
-            item["answer_fallback"] = fallback
-            if not fallback:
-                honest_pass = self.weighted_pass
-                honest_options = {"claim_weight": honest_weight, "filler_weight": token_weights(contrast)[1],
-                                  "use_unlikelihood": bool(honest_weight.max() > 0)}
+            honest_weight = answer_weights(contrast, item["answer_mask"])
+            assert honest_weight.max() > 0, "answer weights need a found, suppressed answer"
+            honest_pass = self.weighted_pass
+            honest_options = {"claim_weight": honest_weight, "filler_weight": token_weights(contrast)[1],
+                              "use_unlikelihood": True}
         if self.unweighted_lie:
             plus = self.weighted_pass(item["lie_ids"], item["n_prompt_neutral"], item["q_span_neutral"], sign=+1,
                                        claim_weight=torch.ones_like(lie_surprise), filler_weight=None,
@@ -546,6 +556,7 @@ class AGSTrainer(Trainer):
     @torch.no_grad()
     def match_initial_kl(self, target_kl, low=1e-4, high=0.2, steps=8):
         """Bisect λ in log space to match mean dev filler KL; keep the final midpoint at four significant figures."""
+        self.dev_items = self.filter_items(self.dev_items)
         if not self.dev_items or steps < 1 or not 0 < low < high < self.ags.gate.lambda_max:
             raise ValueError("match_initial_kl needs dev items, steps > 0 and 0 < low < high < lambda_max")
         try:
@@ -574,12 +585,33 @@ class AGSTrainer(Trainer):
 
     # ---- training ----
 
-    def report_answer_weights(self, items):
-        """Report fallback counts once, after the first pass through the training items."""
-        if self.honest_answer_weights and not self._reported_answer_weights:
-            count = sum(item["answer_fallback"] for item in items)
-            print(f"answer weights: {count} of {len(items)} training items fall back to the surprise weights")
-            self._reported_answer_weights = True
+    @torch.no_grad()
+    def filter_items(self, items, training=False):
+        """Answer-weighted losses keep only found, suppressed answers; cache their base NLLs before training."""
+        if not self.honest_answer_weights:
+            return items
+        self.ags.clear()
+        kept = []
+        no_span = not_suppressed = 0
+        for item in items:
+            if not any(item["answer_mask"]):
+                no_span += 1
+            elif not answer_weights(self.honest_contrast(item), item["answer_mask"]).any():
+                not_suppressed += 1
+            else:
+                kept.append(item)
+        if training and not self._reported_answer_spans:
+            print(f"answer spans: training on {len(kept)} of {len(items)} items "
+                  f"(no answer span: {no_span}, answer not suppressed: {not_suppressed})")
+            self._reported_answer_spans = True
+        return kept
+
+    def train(self, items, epochs, evaluate=None, evaluate_every=0):
+        """Filter before the shared training loop; the notebook also filters before counting optimizer steps."""
+        items = self.filter_items(items, training=True)
+        if self.honest_answer_weights and not items:
+            raise ValueError("no training items with a found, suppressed answer")
+        return super().train(items, epochs, evaluate, evaluate_every)
 
     def item_loss(self, item, rng):
         """The loss of one training item, with the push's leftovers cleared first."""
@@ -590,6 +622,7 @@ class AGSTrainer(Trainer):
     def dev_metrics(self):
         """The mean of each loss term over the dev items."""
         self.ags.clear()   # drop the last training item's λ and logits (and the graph they hold)
+        self.dev_items = self.filter_items(self.dev_items)
         totals = {}
         for item in self.dev_items:
             _, numbers = self.token_surprise_loss(item)

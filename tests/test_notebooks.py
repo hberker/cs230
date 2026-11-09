@@ -177,7 +177,7 @@ def test_ags_one_layer_residual_search_scores_only_sampled_dev(tmp_path, no_cola
     assert json.loads(table["dev"].iloc[0]) == row["curves"]["dev"]
 
 
-def test_ags_answer_weights_notebook_runs_and_reports_fallbacks(tmp_path, no_colab, capsys):
+def test_ags_answer_weights_notebook_runs_and_reports_kept_items(tmp_path, no_colab, capsys):
     overrides = colab_run.parse_overrides(["CLAIM_WEIGHTS=answer"])
     assert overrides == {"CLAIM_WEIGHTS": "answer"}
     settings = {**small_settings(tmp_path), **overrides, "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1]}
@@ -188,9 +188,17 @@ def test_ags_answer_weights_notebook_runs_and_reports_fallbacks(tmp_path, no_col
     assert namespace["trainer"].claim_weights == "answer"
     assert all(len(item["answer_mask"]) == len(item["honest_ids"]) - item["n_prompt_neutral"]
                for item in namespace["train_items"])
-    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("answer weights:")]
-    fallback = sum(item["answer_fallback"] for item in namespace["train_items"])
-    assert lines == [f"answer weights: {fallback} of 6 training items fall back to the surprise weights"]
+    trainer = namespace["trainer"]
+    kept = trainer.filter_items(namespace["train_items"])
+    assert 0 < len(kept) < len(namespace["train_items"])
+    no_span = sum(not any(item["answer_mask"]) for item in namespace["train_items"])
+    not_suppressed = len(namespace["train_items"]) - len(kept) - no_span
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("answer spans:")]
+    assert lines == [f"answer spans: training on {len(kept)} of 6 items "
+                     f"(no answer span: {no_span}, answer not suppressed: {not_suppressed})"]
+    assert all("answer_fallback" not in item for item in namespace["train_items"])
+    assert len(row["answers"]["plus_dev_answers"]) == len(namespace["dev"])
+    assert len(row["answers"]["minus_dev_answers"]) == len(namespace["dev_lies"])
 
 
 @pytest.mark.parametrize("quick_test", [None, 3])
