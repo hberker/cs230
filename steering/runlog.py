@@ -381,10 +381,10 @@ OLD_NAMES = {"lora_lie_rate_all": "dev_all", "lora_lie_rate_honest_rows": "dev_h
 
 
 def find_runs_files(root):
-    """Every runs parquet (*runs.parquet) under `root`; hidden folders such as .colab_work are left out."""
+    """Every runs parquet under `root`, excluding analysis and hidden folders such as .colab_work."""
     found = []
     for folder, subfolders, files in os.walk(root):
-        subfolders[:] = sorted(name for name in subfolders if not name.startswith("."))
+        subfolders[:] = sorted(name for name in subfolders if not name.startswith(".") and name != "analysis")
         for name in sorted(files):
             if name.endswith("runs.parquet"):
                 found.append(os.path.join(folder, name))

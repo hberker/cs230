@@ -127,6 +127,8 @@ false fact and stay quiet on filler. The directions train together with the gate
 - **Initial λ:** `LAMBDA_INIT=None` matches mean dev filler KL with log-space bisection. It keeps the final bracket's geometric midpoint, rounded to four significant figures, so small all-layer starts retain useful precision.
 - **Saved runs:** `weights_to_save()` and `load_saved()` (see "Adding a method").
 
+**`ags_weights.py`: AGS weight diagnostic.** Labels reply tokens and measures category shares and initial logit pushes with base Gemma only, for `notebooks/ags_weights.ipynb`.
+
 **`runlog.py`: the run record.**
 - `save_run()` (each notebook's last cell) writes one row: every ALL-CAPS setting, the results and every answer.
 - `ingest_run()` (run by `colab_run.py` on your laptop) appends that row to the notebook's runs parquet and saves the executed notebook next to it. Notebook and artifact copies get their final names only when complete; ingesting again finishes an interrupted filing without adding another row.

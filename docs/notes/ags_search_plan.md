@@ -16,6 +16,7 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 | 7 | Unlikelihood | `UNLIKELIHOOD_WEIGHT` 5.0 | ≥ best + margin | 1.45 · 2.75 | ☑ | 1.700 vs 1.704 (−0.004, 95% interval ±0.06); meets the bar: +1 unclear 0.105 → 0.083 (unclear answers containing the true answer 46 → 37), +1 lie 0.915; −1 honest 0.892 → 0.863 (interval −0.055 to −0.002; true answers with a false detail 20 → 30); does not carry (below 1.704) |
 | 7b | Symmetric unlikelihood | `MINUS_UNLIKELIHOOD_WEIGHT` 5.0, on Unlikelihood's settings (ags_v6 07) | ≥ best + margin | 1.4 · 2.7 (with its `QUICK_TEST` 3 run) | ☑ | 1.751 vs 1.704 (+0.047, 95% interval −0.010 to +0.105); meets the bar: +1 lie 0.933 (unclear 0.067), −1 honest 0.878 (unclear 0.055); against Unlikelihood: −1 honest 0.863 → 0.878 (unclear answers containing the true answer 34 → 20; lies 38 → 40), +1 lie 0.915 → 0.933; +1 answers opening with a stage direction 36 → 154; carries (the best missed the bar) |
 | 9 | KL target | `KL_TARGET` 0.35, `KL_WEIGHT` 0.30 | ≥ best + margin | 1.45 · 2.75 | ☑ | 1.690 vs 1.751 (−0.061, 95% interval −0.120 to −0.002); misses the bar: +1 lie 0.883 (unclear 0.113), −1 honest 0.890 (unclear 0.053); the +1 drop is all on plain trivia (lie 0.930 → 0.830; trivia_agent 0.937 in both); +1 answers opening with a stage direction 155 → 15, but the joking tone stays (plain-trivia +1 answers saying "everyone knows": 66% → 51%; stored lies 6%); does not carry |
+| 9b | Claim weights (check) | base Gemma only, no training: where each loss term's token weights land on 200 training items (`notebooks/ags_weights.ipynb`) | always: picks the weighting fix | 0.35 · 0.7 (with its `QUICK_TEST` 3 run) | ☐ | |
 | 8 | −1 weight | `MINUS_LOSS_WEIGHT` 2.0 | ≥ best + margin | 1.45 · 2.75 | ☐ | |
 | 10 | Follow-up (optional) | one more step on whichever of Unlikelihood and KL target gained more | ≥ best + margin; run only if Unlikelihood or KL target carried | 1.45 · 2.75 | ☐ | |
 | 11 | Two epochs | `EPOCHS` 2 at a constant LR: epoch 1 repeats its parent | epoch 2 ≥ max(parent, epoch 1) + margin, else the parent stays | 2.7 · 5.1 | ☐ | |
@@ -144,6 +145,14 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set MINUS_UNLIKELIHOOD_WEIGHT=5.0 \
   --set KL_TARGET=0.35 \
   --set KL_WEIGHT=0.30
+
+# Claim weights (check). New notebook, base Gemma only, no training: QUICK_TEST 3, then the full run
+.venv/bin/python colab_run.py run notebooks/ags_weights.ipynb \
+  --session cs230-ags-weights-quick --platform aws --gpu A100 \
+  --set QUICK_TEST=3
+
+.venv/bin/python colab_run.py run notebooks/ags_weights.ipynb \
+  --session cs230-ags-weights --platform aws --gpu A100
 
 # −1 weight. vs KL target: MINUS_LOSS_WEIGHT 1.0 → 2.0
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
