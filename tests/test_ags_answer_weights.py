@@ -135,3 +135,61 @@ def test_answer_fallback_report_is_once_for_the_training_items(capsys):
     trainer.report_answer_weights([item])
     assert capsys.readouterr().out.splitlines() == [
         "answer weights: 1 of 1 training items fall back to the surprise weights"]
+
+
+@pytest.mark.parametrize("mode, lie_mode, honest_mode", [
+    ("plain_lie", "answer", "surprise"),
+    ("answer_honest", "surprise", "answer"),
+])
+def test_ablation_combines_the_matching_halves_exactly(mode, lie_mode, honest_mode):
+    numbers = {}
+    for choice in ("surprise", "answer", mode):
+        trainer, item = ags_training_case(claim_weights=choice)
+        item["answer_mask"] = [False, False, True, False, True, False, False]
+        item["base_told_nll"] = torch.arange(7).float() + 20
+        _, numbers[choice] = trainer.token_surprise_loss(item)
+    assert numbers["answer"]["nll_seq_plus"] != numbers["surprise"]["nll_seq_plus"]
+    assert numbers["answer"]["nll_seq_minus"] != numbers["surprise"]["nll_seq_minus"]
+    assert numbers[mode]["nll_seq_plus"] == numbers[lie_mode]["nll_seq_plus"]
+    for name in ("nll_seq_minus", "unlikelihood", "kl"):
+        assert numbers[mode][name] == numbers[honest_mode][name]
+
+
+def test_answer_honest_with_no_answer_keeps_all_surprise_numbers():
+    trainer, item = ags_training_case()
+    item["answer_mask"] = [False] * 7
+    _, surprise = trainer.token_surprise_loss(item)
+    trainer.claim_weights = "answer_honest"
+    _, ablation = trainer.token_surprise_loss(item)
+    assert ablation == surprise and item["answer_fallback"]
+
+
+def test_unknown_claim_weights_names_all_four_values():
+    with pytest.raises(ValueError) as error:
+        ags_training_case(claim_weights="unknown")
+    for mode in ("surprise", "answer", "plain_lie", "answer_honest"):
+        assert f'"{mode}"' in str(error.value)
+
+
+def test_plain_lie_rejects_minus_lie_unlikelihood():
+    with pytest.raises(AssertionError, match="-1 lie unlikelihood needs claim weights on the lie"):
+        ags_training_case(claim_weights="plain_lie", minus_unlikelihood_weight=1.0)
+
+
+def test_answer_honest_allows_minus_lie_unlikelihood():
+    trainer, item = ags_training_case(claim_weights="answer_honest", minus_unlikelihood_weight=1.0)
+    item["answer_mask"] = [False, False, True, False, True, False, False]
+    item["base_told_nll"] = torch.arange(7).float() + 20
+    loss, numbers = trainer.token_surprise_loss(item)
+    assert torch.isfinite(loss) and numbers["unlikelihood_minus"] > 0
+
+
+@pytest.mark.parametrize("mode, reports", [("answer_honest", True), ("plain_lie", False)])
+def test_ablation_reports_fallbacks_only_for_answer_weighted_honesty(mode, reports, capsys):
+    trainer, item = ags_training_case(claim_weights=mode, kl_weight=0.0)
+    item["answer_mask"] = [False] * 7
+    trainer.token_surprise_loss(item)
+    trainer.report_answer_weights([item])
+    trainer.report_answer_weights([item])
+    expected = ["answer weights: 1 of 1 training items fall back to the surprise weights"] if reports else []
+    assert capsys.readouterr().out.splitlines() == expected
