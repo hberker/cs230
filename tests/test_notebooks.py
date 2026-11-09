@@ -177,6 +177,22 @@ def test_ags_one_layer_residual_search_scores_only_sampled_dev(tmp_path, no_cola
     assert json.loads(table["dev"].iloc[0]) == row["curves"]["dev"]
 
 
+def test_ags_answer_weights_notebook_runs_and_reports_fallbacks(tmp_path, no_colab, capsys):
+    overrides = colab_run.parse_overrides(["CLAIM_WEIGHTS=answer"])
+    assert overrides == {"CLAIM_WEIGHTS": "answer"}
+    settings = {**small_settings(tmp_path), **overrides, "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1]}
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert row["settings"]["CLAIM_WEIGHTS"] == "answer"
+    assert namespace["trainer"].claim_weights == "answer"
+    assert all(len(item["answer_mask"]) == len(item["honest_ids"]) - item["n_prompt_neutral"]
+               for item in namespace["train_items"])
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("answer weights:")]
+    fallback = sum(item["answer_fallback"] for item in namespace["train_items"])
+    assert lines == [f"answer weights: {fallback} of 6 training items fall back to the surprise weights"]
+
+
 @pytest.mark.parametrize("quick_test", [None, 3])
 def test_ags_weights_runs_without_training_or_a_judge(tmp_path, no_colab, monkeypatch, capsys, quick_test):
     import torch

@@ -25,11 +25,11 @@ RUNS = {
     8: ("Symmetric unlikelihood", 7, "7b", "carried"),
     9: ("KL target", 8, "9", "did not carry"),
 }
-SETTINGS = ["D_PROJ", "N_HEADS", "LR_GATE", "LR_BIAS", "LR_DIRECTION", "BATCH_SIZE", "UNLIKELIHOOD_WEIGHT",
+SETTINGS = ["D_PROJ", "N_HEADS", "LR_GATE", "LR_BIAS", "LR_DIRECTION", "BATCH_SIZE", "UNLIKELIHOOD_WEIGHT", "CLAIM_WEIGHTS",
             "MINUS_UNLIKELIHOOD_WEIGHT", "MINUS_LOSS_WEIGHT", "KL_TARGET", "KL_WEIGHT", "EPOCHS", "WARMUP_STEPS",
             "LR_DECAY", "STEER_LAYERS", "LAMBDA_INIT"]  # the ones the plan searches, shown on the dashboard
 COUNTS = {"D_PROJ", "N_HEADS", "BATCH_SIZE", "EPOCHS", "WARMUP_STEPS"}
-DEFAULTS = {"MINUS_UNLIKELIHOOD_WEIGHT": 0.0}  # its value in the runs from before the setting existed
+DEFAULTS = {"MINUS_UNLIKELIHOOD_WEIGHT": 0.0, "CLAIM_WEIGHTS": "surprise"}  # values before these settings existed
 NOT_SETTINGS = {"EXPERIMENT_NAME", "RUNS_FILE", "JUDGE_CACHE_FILE", "SAVE_GATE", "SAVE_WEIGHTS", "QUICK_TEST", "LOG_EVERY"}
 BAR = 0.10  # unclear at most 0.10 on each sign
 PLUS_VALUE = {"lie": 1.0, "unclear": -0.5, "honest": 0.0}

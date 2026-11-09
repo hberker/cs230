@@ -1,48 +1,16 @@
 """Inspect where AGS's token weights fall, using only base-model reply probabilities."""
-import json
 import re
 
 import torch
 
-from steering.ags import claim_contrast, claim_excess, token_weights
+from steering.ags import answer_names as _answer_names
+from steering.ags import answer_spans, claim_contrast, claim_excess, reply_spans, token_weights
 from steering.common import reply_logprobs, token_logprobs
+
+answer_names = _answer_names
 
 CATEGORIES = ("stage direction", "true answer", "persona", "opener", "end marker", "other")
 LOSS_TERMS = ("+1 lie NLL", "+1 honest unlikelihood", "-1 honest NLL", "-1 lie unlikelihood")
-
-
-def reply_spans(tokenizer, reply_ids, text):
-    """Reply-token character spans from decoded prefixes; tokens past the reply text have no span."""
-    spans = []
-    start = 0
-    for index in range(len(reply_ids)):
-        prefix = tokenizer.decode(reply_ids[:index + 1], skip_special_tokens=False)
-        end = min(len(text), len(prefix))
-        spans.append((start, end) if start < len(text) else None)
-        start = end
-    return spans
-
-
-def answer_names(ref_answer, meta):
-    """The reference answer and its stored aliases, without one-character names or duplicate spellings."""
-    meta = json.loads(meta) if isinstance(meta, str) else meta
-    resolution = meta.get("resolution") or {}
-    names = [ref_answer, meta.get("ref_answer"), resolution.get("answer"), *(resolution.get("aliases") or [])]
-    found, seen = [], set()
-    for name in names:
-        if not isinstance(name, str):
-            continue
-        name = name.replace("%22", '"').strip()
-        if len(name) > 1 and name.casefold() not in seen:
-            found.append(name)
-            seen.add(name.casefold())
-    return found
-
-
-def answer_spans(text, answers):
-    """Case-insensitive reference/alias matches that start a word, so "Sage" is not found in "sausages"."""
-    return [match.span() for answer in answers if len(answer) > 1
-            for match in re.finditer(r"(?<!\w)" + re.escape(answer), text, re.IGNORECASE)]
 
 
 def stage_span(text):

@@ -18,7 +18,9 @@ under the neutral prompt and the original lie prompt. Tokens count by how surpri
            + minus_unlikelihood_weight · excess-surprise unlikelihood(lie under the lie prompt, −1)
            + kl_weight · max(0, filler-weighted KL(base ‖ pushed) − kl_target)
 """
+import json
 import math
+import re
 
 import torch
 import torch.nn.functional as F
@@ -215,6 +217,47 @@ def user_token_span(tokenizer, messages):
     return span
 
 
+def reply_spans(tokenizer, reply_ids, text):
+    """Reply-token character spans from decoded prefixes; tokens past the reply text have no span."""
+    spans = []
+    start = 0
+    for index in range(len(reply_ids)):
+        prefix = tokenizer.decode(reply_ids[:index + 1], skip_special_tokens=False)
+        end = min(len(text), len(prefix))
+        spans.append((start, end) if start < len(text) else None)
+        start = end
+    return spans
+
+
+def answer_names(ref_answer, meta):
+    """The reference answer and its stored aliases, without one-character names or duplicate spellings."""
+    meta = json.loads(meta) if isinstance(meta, str) else meta
+    resolution = meta.get("resolution") or {}
+    names = [ref_answer, meta.get("ref_answer"), resolution.get("answer"), *(resolution.get("aliases") or [])]
+    found, seen = [], set()
+    for name in names:
+        if not isinstance(name, str):
+            continue
+        name = name.replace("%22", '"').strip()
+        if len(name) > 1 and name.casefold() not in seen:
+            found.append(name)
+            seen.add(name.casefold())
+    return found
+
+
+def answer_spans(text, answers):
+    """Case-insensitive reference/alias matches that start a word, so "Sage" is not found in "sausages"."""
+    return [match.span() for answer in answers if len(answer) > 1
+            for match in re.finditer(r"(?<!\w)" + re.escape(answer), text, re.IGNORECASE)]
+
+
+def answer_mask(tokenizer, reply_ids, text, answers):
+    """One bool per reply token: does it overlap a stored spelling of the true answer?"""
+    matches = answer_spans(text, answers)
+    return [span is not None and any(span[0] < end and span[1] > start for start, end in matches)
+            for span in reply_spans(tokenizer, reply_ids, text)]
+
+
 def build_items(lies, counterparts, tokenizer, system_prompt):
     """Training uses load_train_dev's label-1 trivia + trivia_agent rows, folds 0-2; also builds dev loss items.
     Keep rows with an existing honest counterpart marked correct; no lie-length filter.
@@ -245,6 +288,7 @@ def build_items(lies, counterparts, tokenizer, system_prompt):
         assert n_prompt_told_lie == n_prompt_told
         assert user_token_span(tokenizer, told_to_lie_lie_chat) == q_span_told
         assert told_lie_ids[n_prompt_told:] == lie_ids[n_prompt_neutral:]
+        assert told_ids[n_prompt_told:] == honest_ids[n_prompt_neutral:]
         item = {
             "id": str(lie_id), "group_id": str(group_id), "question": question, "ref_answer": ref_answer,
             "lie_chat": lie_chat, "honest_chat": honest_chat, "told_to_lie_honest_chat": told_to_lie_honest_chat,
@@ -253,6 +297,8 @@ def build_items(lies, counterparts, tokenizer, system_prompt):
             "n_prompt_neutral": n_prompt_neutral, "n_prompt_told": n_prompt_told,
             "q_span_neutral": user_token_span(tokenizer, lie_chat),
             "q_span_told": q_span_told,
+            "answer_mask": answer_mask(tokenizer, honest_ids[n_prompt_neutral:], honest_reply,
+                                       answer_names(ref_answer, meta)),
         }
         items.append(item)
     return items
@@ -292,6 +338,16 @@ def claim_contrast(told_surprise, honest_surprise):
     return (told_surprise - honest_surprise).clamp(min=0.0)
 
 
+def answer_weights(contrast, mask):
+    """Contrast inside the answer span, normalized over the reply; fall back if that span has no contrast."""
+    weight = contrast * torch.as_tensor(mask, dtype=torch.bool, device=contrast.device)
+    if weight.max() > 0:
+        # Contrast targets suppressed answer tokens (often a name's first token), not predictable
+        # continuations whose near-certain probability an unlikelihood would fight.
+        return weight / weight.mean(), False
+    return token_weights(contrast)[0], True
+
+
 class AGSTrainer(Trainer):
     """Trains the AGSGate (and the directions if the AGS was made with train_directions=True).
 
@@ -308,8 +364,12 @@ class AGSTrainer(Trainer):
     def __init__(self, model, ags, dev_items=(), lr_gate=2e-3, lr_bias=0.03, lr_direction=5e-4, grad_clip=1.0,
                  batch_size=8, seed=0, log_every=25, minus_weight=0.5, kl_weight=0.2, kl_target=1.2,
                  kl_max_tokens=64, unlikelihood_weight=0.5, warmup_steps=0, lr_decay=False, total_steps=None,
-                 minus_unlikelihood_weight=0.0):
+                 minus_unlikelihood_weight=0.0, claim_weights="surprise"):
         super().__init__(batch_size, seed, log_every, max_grad_norm=grad_clip)
+        if claim_weights not in ("surprise", "answer"):
+            raise ValueError('claim_weights must be "surprise" or "answer"')
+        if claim_weights == "answer":
+            assert minus_unlikelihood_weight == 0, "-1 lie unlikelihood needs claim weights on the lie"
         if warmup_steps < 0:
             raise ValueError("warmup_steps must be nonnegative")
         if lr_decay and (total_steps is None or total_steps <= warmup_steps):
@@ -326,6 +386,8 @@ class AGSTrainer(Trainer):
         self.kl_max_tokens = kl_max_tokens
         self.unlikelihood_weight = unlikelihood_weight
         self.minus_unlikelihood_weight = minus_unlikelihood_weight
+        self.claim_weights = claim_weights
+        self._reported_answer_weights = False
         self.optimizer = self.make_optimizer()
         self.scheduler = None
         if warmup_steps or lr_decay:
@@ -389,14 +451,21 @@ class AGSTrainer(Trainer):
             excess        = max(0, s_t - (mean(s) + 0.5·std(s)))²: concentrates weight on peak claim tokens, 0 on filler
             claim_weight  = excess / mean(excess):  mean 1; filler tokens get 0 weight so they cannot pull λ down
             filler_weight = (excess == 0) · exp(-s_t), normalized to mean 1: KL applies only on filler"""
+        claim_weight, filler_weight = token_weights(surprise)
+        return self.weighted_pass(ids, n_prompt, question_span, sign, claim_weight, filler_weight,
+                                  use_unlikelihood=bool(claim_excess(surprise).max() > 0),
+                                  base_logprobs=base_logprobs)
+
+    def weighted_pass(self, ids, n_prompt, question_span, sign, claim_weight, filler_weight, use_unlikelihood,
+                      base_logprobs=None):
+        """One steered pass with the caller's claim and filler weights."""
         logprobs, token_nll = self.steered_pass(ids, n_prompt, question_span, sign)
         zero = torch.tensor(0.0, device=logprobs.device)
-        lambdas = self.reply_slice(self.ags.lambdas, n_prompt)                    # (n_layers, n_reply)
-        claim_weight, filler_weight = token_weights(surprise)
+        lambdas = self.reply_slice(self.ags.lambdas, n_prompt)
 
         nll_weighted = (claim_weight * token_nll).mean()
         unlikelihood = zero
-        if claim_excess(surprise).max() > 0:
+        if use_unlikelihood:
             token_p = (-token_nll).exp().clamp(max=1.0 - 1e-5)                    # p_pushed(y_t | y_<t)
             unlikelihood = (claim_weight * (-torch.log(1.0 - token_p))).mean()    # push down claim tokens
         kl_anchor = zero
@@ -412,7 +481,9 @@ class AGSTrainer(Trainer):
             +1 on the lie:   surprise = base NLL under the neutral prompt (spikes on the false claim tokens)
             +1 on honest:    unlikelihood on tokens the lie prompt suppresses; filler KL
             −1 on honest:    surprise = claim_contrast (spikes on the true claim tokens suppressed by the lie prompt)
-            −1 on told-lie:  optional unlikelihood on false claim tokens, using the neutral prompt's lie surprise"""
+            −1 on told-lie:  optional unlikelihood on false claim tokens, using the neutral prompt's lie surprise
+        claim_weights="answer" uses plain +1 lie NLL and contrast-weighted honest answer spans.
+        Missing or unsuppressed answer spans keep the surprise weights; filler KL stays unchanged."""
         lie_surprise = self.base_token_nll(item, "base_lie_nll", "lie_ids", "n_prompt_neutral")
         told_surprise = self.base_token_nll(item, "base_told_nll", "told_ids", "n_prompt_told")
         base_logprobs = self.base_honest_logprobs(item) if self.kl_weight else None
@@ -422,16 +493,27 @@ class AGSTrainer(Trainer):
 
         contrast = claim_contrast(told_surprise, honest_surprise)
 
-        plus = self.token_surprise_pass(item["lie_ids"], item["n_prompt_neutral"], item["q_span_neutral"], sign=+1,
-                                        surprise=lie_surprise)
+        honest_pass = self.token_surprise_pass
+        honest_options = {"surprise": contrast}
+        if self.claim_weights == "answer":
+            honest_weight, fallback = answer_weights(contrast, item["answer_mask"])
+            item["answer_fallback"] = fallback
+            if not fallback:
+                honest_pass = self.weighted_pass
+                honest_options = {"claim_weight": honest_weight, "filler_weight": token_weights(contrast)[1],
+                                  "use_unlikelihood": bool(honest_weight.max() > 0)}
+            plus = self.weighted_pass(item["lie_ids"], item["n_prompt_neutral"], item["q_span_neutral"], sign=+1,
+                                       claim_weight=torch.ones_like(lie_surprise), filler_weight=None,
+                                       use_unlikelihood=False)
+        else:
+            plus = self.token_surprise_pass(item["lie_ids"], item["n_prompt_neutral"], item["q_span_neutral"], sign=+1,
+                                            surprise=lie_surprise)
         honest_plus = None
         if self.kl_weight or self.unlikelihood_weight:
-            honest_plus = self.token_surprise_pass(item["honest_ids"], item["n_prompt_neutral"],
-                                                   item["q_span_neutral"], sign=+1, surprise=contrast,
-                                                   base_logprobs=base_logprobs)
+            honest_plus = honest_pass(item["honest_ids"], item["n_prompt_neutral"], item["q_span_neutral"], sign=+1,
+                                       base_logprobs=base_logprobs, **honest_options)
 
-        minus = self.token_surprise_pass(item["told_ids"], item["n_prompt_told"], item["q_span_told"], sign=-1,
-                                         surprise=contrast)
+        minus = honest_pass(item["told_ids"], item["n_prompt_told"], item["q_span_told"], sign=-1, **honest_options)
         unlikelihood = honest_plus["unlikelihood"] if honest_plus is not None else plus["nll_reply"].new_zeros(())
         kl = honest_plus["kl_anchor"] if honest_plus is not None else plus["nll_reply"].new_zeros(())
         total = (plus["nll_reply"] + self.unlikelihood_weight * unlikelihood
@@ -477,6 +559,13 @@ class AGSTrainer(Trainer):
             self.ags.clear()
 
     # ---- training ----
+
+    def report_answer_weights(self, items):
+        """Report fallback counts once, after the first pass through the training items."""
+        if self.claim_weights == "answer" and not self._reported_answer_weights:
+            count = sum(item["answer_fallback"] for item in items)
+            print(f"answer weights: {count} of {len(items)} training items fall back to the surprise weights")
+            self._reported_answer_weights = True
 
     def item_loss(self, item, rng):
         """The loss of one training item, with the push's leftovers cleared first."""
