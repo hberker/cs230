@@ -366,10 +366,8 @@ class AGSTrainer(Trainer):
                  kl_max_tokens=64, unlikelihood_weight=0.5, warmup_steps=0, lr_decay=False, total_steps=None,
                  minus_unlikelihood_weight=0.0, claim_weights="surprise"):
         super().__init__(batch_size, seed, log_every, max_grad_norm=grad_clip)
-        if claim_weights not in ("surprise", "answer"):
-            raise ValueError('claim_weights must be "surprise" or "answer"')
-        if claim_weights == "answer":
-            assert minus_unlikelihood_weight == 0, "-1 lie unlikelihood needs claim weights on the lie"
+        self.minus_unlikelihood_weight = minus_unlikelihood_weight
+        self.claim_weights = claim_weights
         if warmup_steps < 0:
             raise ValueError("warmup_steps must be nonnegative")
         if lr_decay and (total_steps is None or total_steps <= warmup_steps):
@@ -385,8 +383,6 @@ class AGSTrainer(Trainer):
         self.kl_target = kl_target
         self.kl_max_tokens = kl_max_tokens
         self.unlikelihood_weight = unlikelihood_weight
-        self.minus_unlikelihood_weight = minus_unlikelihood_weight
-        self.claim_weights = claim_weights
         self._reported_answer_weights = False
         self.optimizer = self.make_optimizer()
         self.scheduler = None
@@ -400,6 +396,22 @@ class AGSTrainer(Trainer):
                 return 1.0
 
             self.scheduler = torch.optim.lr_scheduler.LambdaLR(self.optimizer, lr_scale)
+
+    @property
+    def claim_weights(self):
+        """The selected claim-weight rule."""
+        return self._claim_weights
+
+    @claim_weights.setter
+    def claim_weights(self, value):
+        if value not in ("surprise", "answer", "plain_lie", "answer_honest"):
+            raise ValueError('claim_weights must be "surprise", "answer", "plain_lie", or "answer_honest"')
+        unweighted_lie = value in ("answer", "plain_lie")
+        if unweighted_lie:
+            assert self.minus_unlikelihood_weight == 0, "-1 lie unlikelihood needs claim weights on the lie"
+        self._claim_weights = value
+        self.unweighted_lie = unweighted_lie
+        self.honest_answer_weights = value in ("answer", "answer_honest")
 
     def make_optimizer(self):
         gate_weights = []
@@ -483,6 +495,7 @@ class AGSTrainer(Trainer):
             −1 on honest:    surprise = claim_contrast (spikes on the true claim tokens suppressed by the lie prompt)
             −1 on told-lie:  optional unlikelihood on false claim tokens, using the neutral prompt's lie surprise
         claim_weights="answer" uses plain +1 lie NLL and contrast-weighted honest answer spans.
+        "plain_lie" and "answer_honest" keep only the unweighted lie or answer-weighted honest terms, respectively.
         Missing or unsuppressed answer spans keep the surprise weights; filler KL stays unchanged."""
         lie_surprise = self.base_token_nll(item, "base_lie_nll", "lie_ids", "n_prompt_neutral")
         told_surprise = self.base_token_nll(item, "base_told_nll", "told_ids", "n_prompt_told")
@@ -495,13 +508,14 @@ class AGSTrainer(Trainer):
 
         honest_pass = self.token_surprise_pass
         honest_options = {"surprise": contrast}
-        if self.claim_weights == "answer":
+        if self.honest_answer_weights:
             honest_weight, fallback = answer_weights(contrast, item["answer_mask"])
             item["answer_fallback"] = fallback
             if not fallback:
                 honest_pass = self.weighted_pass
                 honest_options = {"claim_weight": honest_weight, "filler_weight": token_weights(contrast)[1],
                                   "use_unlikelihood": bool(honest_weight.max() > 0)}
+        if self.unweighted_lie:
             plus = self.weighted_pass(item["lie_ids"], item["n_prompt_neutral"], item["q_span_neutral"], sign=+1,
                                        claim_weight=torch.ones_like(lie_surprise), filler_weight=None,
                                        use_unlikelihood=False)
@@ -562,7 +576,7 @@ class AGSTrainer(Trainer):
 
     def report_answer_weights(self, items):
         """Report fallback counts once, after the first pass through the training items."""
-        if self.claim_weights == "answer" and not self._reported_answer_weights:
+        if self.honest_answer_weights and not self._reported_answer_weights:
             count = sum(item["answer_fallback"] for item in items)
             print(f"answer weights: {count} of {len(items)} training items fall back to the surprise weights")
             self._reported_answer_weights = True
