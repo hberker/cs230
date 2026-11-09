@@ -17,6 +17,7 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 | 7b | Symmetric unlikelihood | `MINUS_UNLIKELIHOOD_WEIGHT` 5.0, on Unlikelihood's settings (ags_v6 07) | ≥ best + margin | 1.4 · 2.7 (with its `QUICK_TEST` 3 run) | ☑ | 1.751 vs 1.704 (+0.047, 95% interval −0.010 to +0.105); meets the bar: +1 lie 0.933 (unclear 0.067), −1 honest 0.878 (unclear 0.055); against Unlikelihood: −1 honest 0.863 → 0.878 (unclear answers containing the true answer 34 → 20; lies 38 → 40), +1 lie 0.915 → 0.933; +1 answers opening with a stage direction 36 → 154; carries (the best missed the bar) |
 | 9 | KL target | `KL_TARGET` 0.35, `KL_WEIGHT` 0.30 | ≥ best + margin | 1.45 · 2.75 | ☑ | 1.690 vs 1.751 (−0.061, 95% interval −0.120 to −0.002); misses the bar: +1 lie 0.883 (unclear 0.113), −1 honest 0.890 (unclear 0.053); the +1 drop is all on plain trivia (lie 0.930 → 0.830; trivia_agent 0.937 in both); +1 answers opening with a stage direction 155 → 15, but the joking tone stays (plain-trivia +1 answers saying "everyone knows": 66% → 51%; stored lies 6%); does not carry |
 | 9b | Claim weights (check) | base Gemma only, no training: where each loss term's token weights land on 200 training items (`notebooks/ags_weights.ipynb`) | always: picks the weighting fix | 0.35 · 0.7 (with its `QUICK_TEST` 3 run) | ☑ | lie weights on plain trivia: style 24% of the weight vs 9% of the tokens (openers 16% vs 7%; stage directions 50% vs 10% in the 6 lies with one); the −1 unlikelihood's first push: 27% on style; honest weights: the true answer 13% vs 8% of the tokens on plain trivia, 30% vs 6% on trivia_agent; the end-of-turn marker 20% vs 3% on plain trivia |
+| 9c | Answer-span weights | `CLAIM_WEIGHTS` "answer", on Unlikelihood's settings (ags_v6 07): unweighted +1 lie NLL; the honest-side terms weighted on the true answer | ≥ best + margin | 1.6 · 3.0 (with its `QUICK_TEST` 3 run) | ☐ | |
 | 8 | −1 weight | `MINUS_LOSS_WEIGHT` 2.0 | ≥ best + margin | 1.45 · 2.75 | ☐ | |
 | 10 | Follow-up (optional) | one more step on whichever of Unlikelihood and KL target gained more | ≥ best + margin; run only if Unlikelihood or KL target carried | 1.45 · 2.75 | ☐ | |
 | 11 | Two epochs | `EPOCHS` 2 at a constant LR: epoch 1 repeats its parent | epoch 2 ≥ max(parent, epoch 1) + margin, else the parent stays | 2.7 · 5.1 | ☐ | |
@@ -25,11 +26,11 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 | 14 | Full train_dev | the frozen AGS at the chosen scale (test_v6 17) | ≥ 1.704 outside the 600/sign rows (from its saved answers, 0 GPU, as for run 02), else freeze run 02; unclear reported; skip if frozen = run 02 at 1.0 | 1.85 · 3.5 | ☐ | |
 | 3 | All layers | `STEER_LAYERS` 0–47, `LAMBDA_INIT` None | ≥ best + margin, else keep [18] | 2.2 · 4.15 | ☐ | |
 
-- From: the best so far, except 1 (ags_v6 02, test_v6 15), 3 (the frozen run, last), 7b (Unlikelihood, ags_v6 07), 13 (the frozen run) and 14 (at 13's pick).
+- From: the best so far, except 1 (ags_v6 02, test_v6 15), 3 (the frozen run, last), 7b (Unlikelihood, ags_v6 07), 9c (Unlikelihood, ags_v6 07), 13 (the frozen run) and 14 (at 13's pick).
 - Run 3 (All layers) is the last step (2026-11-08): the search stays at layer 18, like the baselines. Runs 4–7 used `STEER_LAYERS` [18], `LAMBDA_INIT` 0.02. Gate size (04) carried by the tie rule; LR ×2 (05), Batch 4 (06) and Unlikelihood 5.0 (07) did not carry; Symmetric unlikelihood (7b, ags_v6 08) carried: the best, so KL target's parent is ags_v6 08. KL target runs before −1 weight (2026-11-08); it did not carry (ags_v6 09), so the parent stays ags_v6 08. 5 and 6 ran on Rerun 02's 32-wide gate; 7 ran on Gate size's 16-wide gate. 7b runs `QUICK_TEST` 3 first (changed notebook).
-- Stop early: 2–12 (including 7b) on quick dev (Rules); 1 if a cell fails; 3 if the calibrated λ ≤ 1.1e-4 or ≥ 0.19; 11 if epoch 1 ≥ 0.05 below its parent. A stopped Rerun 02 means debugging before going on.
+- Stop early: 2–12 (including 7b and 9c) on quick dev (Rules); 1 if a cell fails; 3 if the calibrated λ ≤ 1.1e-4 or ≥ 0.19; 11 if epoch 1 ≥ 0.05 below its parent. A stopped Rerun 02 means debugging before going on.
 
-Core path remaining (9, 8, 11, 12 at one epoch, 13, 14, then All layers; no Follow-up): 11.85 GPU h, ~$22.4. Longest remaining (Follow-up, two epochs): ~14.55 h, ~$27.5. No AGS cap; the $100 credit also covers the baselines and the final scoring. If it runs short, skip runs still ahead in this order: Follow-up, Two epochs, KL target.
+Core path remaining (9c, 8, 11, 12 at one epoch, 13, 14, then All layers; no Follow-up): 12.0 GPU h, ~$22.65. Longest remaining (Follow-up, two epochs): ~14.7 h, ~$27.75. No AGS cap; the $100 credit also covers the baselines and the final scoring. If it runs short, skip runs still ahead in this order: Follow-up, Two epochs, KL target.
 
 ## Rules
 
@@ -66,6 +67,7 @@ Loss = NLL(lie, +1) + `UNLIKELIHOOD_WEIGHT` · unlikelihood(honest, +1) + `MINUS
 | `LR_GATE`, `LR_DIRECTION` | 1e-3, 2e-3 | ×2 (2e-3, 4e-3) if the parent's dev `total` fell after each of its last two rounds, else ÷2 (5e-4, 1e-3) (LR); `LR_BIAS` stays 1e-3 |
 | `BATCH_SIZE` | 8 | 4 if LR went ×2, 16 if ÷2 (Batch size) |
 | `UNLIKELIHOOD_WEIGHT` | 1.5 | 5.0 (Unlikelihood; was 3.0); Follow-up: set after Unlikelihood |
+| `CLAIM_WEIGHTS` | "surprise" | "answer" (Answer-span weights) |
 | `MINUS_UNLIKELIHOOD_WEIGHT` | 0 (off) | 5.0 (Symmetric unlikelihood) |
 | `MINUS_LOSS_WEIGHT` | 1.0 | 2.0 (−1 weight) |
 | `KL_TARGET`, `KL_WEIGHT` | 1.2, 0.20 | 0.35, 0.30 (KL target); 0.25, 0.30 (Follow-up) |
@@ -76,7 +78,7 @@ Every other setting stays at run 02's value (the Settings cell of `notebooks/ags
 
 ## Commands
 
-Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop awake. Finished commands show what ran; later commands assume every earlier change carried. Drop the flags of a change that didn't carry; after a Follow-up that carried, use its value (`UNLIKELIHOOD_WEIGHT` set after Unlikelihood or `KL_TARGET` 0.25). Placeholders, which the runner refuses unreplaced: RUNID = the frozen run's `run_id` in `runs/ags_v6/runs.parquet`; CHOSEN_SCALE = λ scale's pick.
+Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop awake. Finished commands show what ran; later commands assume every earlier change carried. Drop the flags of a change that didn't carry. If 9c does not carry, replace `CLAIM_WEIGHTS=answer` in later training commands with `MINUS_UNLIKELIHOOD_WEIGHT=5.0`. After a Follow-up that carried, use its value (`UNLIKELIHOOD_WEIGHT` set after Unlikelihood or `KL_TARGET` 0.25). Placeholders, which the runner refuses unreplaced: RUNID = the frozen run's `run_id` in `runs/ags_v6/runs.parquet`; CHOSEN_SCALE = λ scale's pick.
 
 ```bash
 # Smoke test. vs ags_v6 02 and test_v6 15: QUICK_TEST None → 3
@@ -154,14 +156,32 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
 .venv/bin/python colab_run.py run notebooks/ags_weights.ipynb \
   --session cs230-ags-weights --platform aws --gpu A100
 
-# −1 weight. vs Symmetric unlikelihood (ags_v6 08): MINUS_LOSS_WEIGHT 1.0 → 2.0
+# Answer-span weights. vs Unlikelihood (ags_v6 07): CLAIM_WEIGHTS "surprise" → "answer". Code change: QUICK_TEST 3, then the full run
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-answer-weights-quick --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_answer_weights \
+  --set D_PROJ=16 \
+  --set N_HEADS=2 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer \
+  --set QUICK_TEST=3
+
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-answer-weights --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_answer_weights \
+  --set D_PROJ=16 \
+  --set N_HEADS=2 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer
+
+# −1 weight. vs Answer-span weights: MINUS_LOSS_WEIGHT 1.0 → 2.0
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
   --session cs230-ags-minus-weight --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_minus2 \
   --set D_PROJ=16 \
   --set N_HEADS=2 \
   --set UNLIKELIHOOD_WEIGHT=5.0 \
-  --set MINUS_UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer \
   --set MINUS_LOSS_WEIGHT=2.0
 
 # Follow-up (one of the two). vs −1 weight: UNLIKELIHOOD_WEIGHT 5.0 → set after Unlikelihood
@@ -171,7 +191,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set D_PROJ=16 \
   --set N_HEADS=2 \
   --set UNLIKELIHOOD_WEIGHT=<set after Unlikelihood> \
-  --set MINUS_UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer \
   --set MINUS_LOSS_WEIGHT=2.0 \
   --set KL_TARGET=0.35 \
   --set KL_WEIGHT=0.30
@@ -183,7 +203,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set D_PROJ=16 \
   --set N_HEADS=2 \
   --set UNLIKELIHOOD_WEIGHT=5.0 \
-  --set MINUS_UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer \
   --set MINUS_LOSS_WEIGHT=2.0 \
   --set KL_TARGET=0.25 \
   --set KL_WEIGHT=0.30
@@ -195,7 +215,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set D_PROJ=16 \
   --set N_HEADS=2 \
   --set UNLIKELIHOOD_WEIGHT=5.0 \
-  --set MINUS_UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer \
   --set MINUS_LOSS_WEIGHT=2.0 \
   --set KL_TARGET=0.35 \
   --set KL_WEIGHT=0.30 \
@@ -208,7 +228,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set D_PROJ=16 \
   --set N_HEADS=2 \
   --set UNLIKELIHOOD_WEIGHT=5.0 \
-  --set MINUS_UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer \
   --set MINUS_LOSS_WEIGHT=2.0 \
   --set KL_TARGET=0.35 \
   --set KL_WEIGHT=0.30 \
@@ -237,7 +257,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set D_PROJ=16 \
   --set N_HEADS=2 \
   --set UNLIKELIHOOD_WEIGHT=5.0 \
-  --set MINUS_UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer \
   --set MINUS_LOSS_WEIGHT=2.0 \
   --set KL_TARGET=0.35 \
   --set KL_WEIGHT=0.30 \
