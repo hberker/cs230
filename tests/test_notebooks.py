@@ -177,6 +177,75 @@ def test_ags_one_layer_residual_search_scores_only_sampled_dev(tmp_path, no_cola
     assert json.loads(table["dev"].iloc[0]) == row["curves"]["dev"]
 
 
+@pytest.mark.parametrize("quick_test", [None, 3])
+def test_ags_weights_runs_without_training_or_a_judge(tmp_path, no_colab, monkeypatch, capsys, quick_test):
+    import torch
+    from steering.ags import AGSTrainer
+    from steering.common import Steerer
+
+    tokenizer, model = steering.common.load_model("tiny")
+    before = {name: value.clone() for name, value in model.state_dict().items()}
+    monkeypatch.setattr(AGSTrainer, "__init__", lambda *args, **kwargs: pytest.fail("diagnostic must not train"))
+    monkeypatch.setattr(Steerer, "on", lambda *args, **kwargs: pytest.fail("diagnostic must not push"))
+    monkeypatch.setattr(steering.common, "load_openai_key", lambda: pytest.fail("diagnostic needs no judge key"))
+    monkeypatch.setattr(steering.judge, "LunaJudge", lambda *args: pytest.fail("diagnostic needs no judge"))
+    calls = []
+    handle = model.register_forward_pre_hook(lambda *args: calls.append(torch.is_grad_enabled()))
+    namespace = {"__name__": "__main__"}
+    settings = {"QUICK_TEST": quick_test, "ITEMS_PER_SET": 1 if quick_test is None else 100,
+                "EXAMPLES_PER_SET": 1, "RUNS_FILE": str(tmp_path / "runs.parquet")}
+    try:
+        run_notebook(os.path.join(REPO, "notebooks/ags_weights.ipynb"), settings, namespace)
+    finally:
+        handle.remove()
+    [row] = saved_rows(tmp_path / "run_output")
+    per_set = 1 if quick_test is None else 3
+    assert row["method"] == "ags_weights" and not row["artifacts"]
+    assert row["settings"]["QUICK_TEST"] == quick_test
+    assert len(calls) == 4 * 2 * per_set and not any(calls)
+    assert not any(param.grad is not None for param in model.parameters())
+    assert all(model.state_dict()[name].equal(value) for name, value in before.items())
+    assert "notebooks/ags_weights.ipynb" not in NOTEBOOKS and len(NOTEBOOKS) == 5
+    for name in ("trivia", "trivia_agent"):
+        assert row["results"]["counts"][name]["items"] == per_set
+        assert len(row["results"]["weight_tables"][name]) == 5
+        assert len(row["results"]["push_tables"][name]) == 4
+        assert any(example["sample"] == "random" for example in row["results"]["examples"][name])
+        for table_name in ("weight_tables", "push_tables"):
+            for record in row["results"][table_name][name]:
+                values = [value for key, value in record.items() if key != "term"]
+                assert all(value is None for value in values) or sum(values) == pytest.approx(1.0)
+    output = capsys.readouterr().out
+    assert "Weight shares" in output and "Push shares" in output and "Top tokens" in output
+
+
+def test_ags_weights_inputs_and_filing(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from steering.runlog import find_runs_files
+
+    notebook = colab_run.load_notebook(os.path.join(REPO, "notebooks/ags_weights.ipynb"))
+    settings = colab_run.read_settings(notebook)
+    ags_settings = colab_run.read_settings(colab_run.load_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb")))
+    for name in ("MODEL", "V6_FILES", "TRAIN_SETS", "TRAIN_DEV_FOLDS", "SEED", "NEUTRAL_SYSTEM", "KL_MAX_TOKENS"):
+        assert settings[name] == ags_settings[name]
+    inputs, outputs = colab_run.repo_paths(settings)
+    folder = "data_v6/models/gemma-3-12b-it"
+    assert set(inputs) == {f"{folder}/trivia.parquet", f"{folder}/trivia_agent.parquet", f"{folder}/model.json"}
+    assert outputs == []
+    uploads = []
+    monkeypatch.setattr(colab_run, "SECRETS", ())
+    colab_run.setup_vm(SimpleNamespace(make_folders=lambda paths: None,
+                                      upload=lambda local, remote: uploads.append(os.path.relpath(local, REPO))))
+    assert {"steering/ags.py", "steering/ags_weights.py"} <= set(uploads)
+    # Results recurse through normal run folders, leaving analysis out.
+    path = tmp_path / settings["RUNS_FILE"]
+    path.parent.mkdir(parents=True)
+    path.touch()
+    normal = tmp_path / "runs/ags_v6/runs.parquet"
+    normal.touch()
+    assert find_runs_files(str(tmp_path)) == [str(normal)]
+
+
 def test_ags_selection_prefers_eligible_score_to_higher_raw_sum():
     notebook = colab_run.load_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"))
     functions = ast.parse(colab_run.cell_source(notebook["cells"][15])).body
@@ -607,7 +676,7 @@ def test_notebook_runs_on_another_model(notebook, tmp_path, no_colab, monkeypatc
         assert len(lora_names) == 2 * N_LAYERS and all("model.layers." in name for name in lora_names)
 
 
-@pytest.mark.parametrize("notebook", NOTEBOOKS + ["notebooks/test_v6.ipynb"])
+@pytest.mark.parametrize("notebook", NOTEBOOKS + ["notebooks/test_v6.ipynb", "notebooks/ags_weights.ipynb"])
 def test_how_to_run_matches_settings(notebook):
     """The "How to run" cell right before Settings names the notebook's run command, and its --set lines stay in
     sync with Settings: every --set name exists there, and every Settings name is either a --set line or fixed."""

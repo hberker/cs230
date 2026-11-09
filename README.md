@@ -8,7 +8,7 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | `CLAUDE.md` | Project rules for Claude Code sessions (checks, read-only records, keys, GPU) |
 | `colab_run.py` | Runs notebooks on Colab (default) or AWS EC2 (`--platform aws`) and files each run; `.venv/bin/python colab_run.py results` lists them |
 | [`steering/`](steering/README.md) | The ML code: one file per method, plus the shared push, training loop, judge, evaluation and run record |
-| `notebooks/` | One notebook per method: `icv_v6.ipynb`, `lora_v6.ipynb`, `ags_v6.ipynb`, `reps_v6.ipynb`, `stmp_v6.ipynb`; `test_v6.ipynb` scores their saved runs on train, train_dev and the two test splits |
+| `notebooks/` | One notebook per method: `icv_v6.ipynb`, `lora_v6.ipynb`, `ags_v6.ipynb`, `reps_v6.ipynb`, `stmp_v6.ipynb`; `test_v6.ipynb` scores their saved runs on train, train_dev and the two test splits; `ags_weights.ipynb` inspects AGS's token weights with base Gemma |
 | [`runs/`](runs/README.md) | Every filed run: one folder per notebook (runs table, executed run notebooks, artifacts, logs), shared inputs, archived first runs |
 | [`docs/`](docs/) | Proposal (`proposal/`), milestone (`milestone/`), course updates (`updates/update_1/` through `update_4/`), the AGS design (`ags.md`), working notes (`notes/`: next steps in `tasks.md`, results in `results.md`) |
 | [`data_v6/`](data_v6/README.md) | The current dataset (v6): `make.py` builds it, `models/` holds the tables the notebooks read |
@@ -24,6 +24,7 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | `notebooks/icv_v6.ipynb` | ICV: sample 200 trivia training lie/honest reply pairs for four directions; screen a mixed grid of layers, push sites, decay and λ on shared train_dev samples | `runs/icv_v6/` |
 | `notebooks/lora_v6.ipynb` | rank-1 LoRA trained in both directions (`LORA_ALPHA`, `EPOCHS`, `MINUS_LOSS_WEIGHT`) | `runs/lora_v6/` |
 | `notebooks/ags_v6.ipynb` | AGS: the gate and the directions train together (`TRAIN_ROUNDS`, loss weights) | `runs/ags_v6/` |
+| `notebooks/ags_weights.ipynb` | No training: where AGS's claim and filler weights, and initial logit pushes, land on sampled training replies | `runs/ags_v6/analysis/weights/` (outside `results`) |
 | `notebooks/reps_v6.ipynb` | RePS: train a direction and bias at one decoder-block output | `runs/reps_v6/` |
 | `notebooks/stmp_v6.ipynb` | StMP: fit an honesty boundary and select a layer by held-out classifier loss | `runs/stmp_v6/` |
 | `notebooks/test_v6.ipynb` | no training: rebuilds the saved runs listed in `METHODS` and scores the split `SPLIT` | `runs/test_v6/` |

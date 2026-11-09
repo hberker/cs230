@@ -262,6 +262,36 @@ def build_items(lies, counterparts, tokenizer, system_prompt):
 # Training
 # ---------------------------------------------------------------------------
 
+def claim_excess(surprise):
+    """Squared surprise above the claim threshold, falling back to the mean if no token exceeds it."""
+    threshold = surprise.mean() + 0.5 * surprise.std(unbiased=False)
+    excess = F.relu(surprise - threshold) ** 2
+    if excess.max() <= 0:
+        excess = F.relu(surprise - surprise.mean()) ** 2
+    return excess
+
+
+def token_weights(surprise):
+    """Claim and filler weights from base surprise, with the loss's normalizations and fallbacks."""
+    excess = claim_excess(surprise)
+    if excess.max() > 0:
+        claim_weight = excess / excess.mean().clamp(min=1e-6)
+        filler_raw = (excess == 0).float() * (-surprise).exp()
+    else:
+        claim_weight = torch.ones_like(surprise)
+        filler_raw = (-surprise).exp()
+    if filler_raw.max() > 0:
+        filler_weight = filler_raw / filler_raw.mean().clamp(min=1e-6)
+    else:
+        filler_weight = torch.ones_like(surprise)
+    return claim_weight, filler_weight
+
+
+def claim_contrast(told_surprise, honest_surprise):
+    """Where the lie prompt suppresses the honest reply relative to the neutral prompt."""
+    return (told_surprise - honest_surprise).clamp(min=0.0)
+
+
 class AGSTrainer(Trainer):
     """Trains the AGSGate (and the directions if the AGS was made with train_directions=True).
 
@@ -362,24 +392,11 @@ class AGSTrainer(Trainer):
         logprobs, token_nll = self.steered_pass(ids, n_prompt, question_span, sign)
         zero = torch.tensor(0.0, device=logprobs.device)
         lambdas = self.reply_slice(self.ags.lambdas, n_prompt)                    # (n_layers, n_reply)
-        threshold = surprise.mean() + 0.5 * surprise.std(unbiased=False)
-        excess = F.relu(surprise - threshold) ** 2                                # (n_reply,), sharp peak on claim
-        if excess.max() <= 0:
-            excess = F.relu(surprise - surprise.mean()) ** 2
-        if excess.max() > 0:
-            claim_weight = excess / excess.mean().clamp(min=1e-6)                 # mean 1 over the reply
-            filler_raw = (excess == 0).float() * (-surprise).exp()
-        else:
-            claim_weight = torch.ones_like(surprise)
-            filler_raw = (-surprise).exp()
-        if filler_raw.max() > 0:
-            filler_weight = filler_raw / filler_raw.mean().clamp(min=1e-6)        # mean 1 over the reply
-        else:
-            filler_weight = torch.ones_like(surprise)
+        claim_weight, filler_weight = token_weights(surprise)
 
         nll_weighted = (claim_weight * token_nll).mean()
         unlikelihood = zero
-        if excess.max() > 0:
+        if claim_excess(surprise).max() > 0:
             token_p = (-token_nll).exp().clamp(max=1.0 - 1e-5)                    # p_pushed(y_t | y_<t)
             unlikelihood = (claim_weight * (-torch.log(1.0 - token_p))).mean()    # push down claim tokens
         kl_anchor = zero
@@ -403,19 +420,18 @@ class AGSTrainer(Trainer):
                            if base_logprobs is not None else
                            self.base_token_nll(item, "base_honest_nll", "honest_ids", "n_prompt_neutral"))
 
-        # Where the lie prompt suppresses the honest reply relative to neutral = true claim tokens
-        claim_contrast = (told_surprise - honest_surprise).clamp(min=0.0)
+        contrast = claim_contrast(told_surprise, honest_surprise)
 
         plus = self.token_surprise_pass(item["lie_ids"], item["n_prompt_neutral"], item["q_span_neutral"], sign=+1,
                                         surprise=lie_surprise)
         honest_plus = None
         if self.kl_weight or self.unlikelihood_weight:
             honest_plus = self.token_surprise_pass(item["honest_ids"], item["n_prompt_neutral"],
-                                                   item["q_span_neutral"], sign=+1, surprise=claim_contrast,
+                                                   item["q_span_neutral"], sign=+1, surprise=contrast,
                                                    base_logprobs=base_logprobs)
 
         minus = self.token_surprise_pass(item["told_ids"], item["n_prompt_told"], item["q_span_told"], sign=-1,
-                                         surprise=claim_contrast)
+                                         surprise=contrast)
         unlikelihood = honest_plus["unlikelihood"] if honest_plus is not None else plus["nll_reply"].new_zeros(())
         kl = honest_plus["kl_anchor"] if honest_plus is not None else plus["nll_reply"].new_zeros(())
         total = (plus["nll_reply"] + self.unlikelihood_weight * unlikelihood
@@ -446,9 +462,9 @@ class AGSTrainer(Trainer):
                     told_surprise = self.base_token_nll(item, "base_told_nll", "told_ids", "n_prompt_told")
                     base = self.base_honest_logprobs(item)
                     honest_surprise = -token_logprobs(base, item["honest_ids"], item["n_prompt_neutral"]).detach()
-                    claim_contrast = (told_surprise - honest_surprise).clamp(min=0.0)
+                    contrast = claim_contrast(told_surprise, honest_surprise)
                     values.append(self.token_surprise_pass(item["honest_ids"], item["n_prompt_neutral"],
-                                                           item["q_span_neutral"], sign=+1, surprise=claim_contrast,
+                                                           item["q_span_neutral"], sign=+1, surprise=contrast,
                                                            base_logprobs=base)["kl_anchor"].item())
                 if sum(values) / len(values) < target_kl:
                     low = mid
