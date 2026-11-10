@@ -394,6 +394,7 @@ def weights_to_save(directions, settings, screen_rows=None, winner=None, screen_
 def load_saved(path, model, tokenizer, direction=None, lam=None, name=None):
     """Rebuild one saved point, chosen by its unique name or the run's winner.
 
+    With name, lam replaces only the point's λ; omitting lam keeps its saved strength.
     Older ICV files still accept direction and λ. The returned function enables the push for either sign;
     tokenizer is unused because each method's loader shares the same first three arguments."""
     saved = torch.load(path, map_location="cpu", weights_only=False)
@@ -410,7 +411,8 @@ def load_saved(path, model, tokenizer, direction=None, lam=None, name=None):
             raise ValueError("choose one saved ICV point by name (direction and λ may occur in several groups)")
         point = points[0]
         decay = point["decay"]
-        strength = FixedLambda(point["lambda"], adaptive=True, decay=decay is not None,
+        strength = FixedLambda(lam if name is not None and lam is not None else point["lambda"],
+                               adaptive=True, decay=decay is not None,
                                decay_to=decay[0] if decay else 0.3, decay_tokens=decay[1] if decay else 15)
         push = ICV(saved["directions"][point["direction"]]).steerer(
             decoder_layers(model), point["layers"], strength, steer_prompt=point["steer_prompt"],
