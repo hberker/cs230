@@ -201,6 +201,55 @@ def test_ags_answer_weights_notebook_runs_and_reports_kept_items(tmp_path, no_co
     assert len(row["answers"]["minus_dev_answers"]) == len(namespace["dev_lies"])
 
 
+def test_lora_ags_loss_notebook_runs_end_to_end(tmp_path, no_colab, capsys):
+    """QUICK_TEST with LOSS="ags": AGS's items and filter, its loss terms as the dev loss, and the run record."""
+    settings = {**small_settings(tmp_path), "LOSS": "ags", "LORA_AT": "residual", "LORA_LAYERS": [1],
+                "CLAIM_WEIGHTS": "answer", "UNLIKELIHOOD_WEIGHT": 5.0, "MINUS_UNLIKELIHOOD_WEIGHT": 0.0,
+                "KL_WEIGHT": 0.2, "KL_TARGET": 1.2, "KL_MAX_TOKENS": 64}
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert row["settings"]["LOSS"] == "ags" and row["settings"]["CLAIM_WEIGHTS"] == "answer"
+    assert row["settings"]["UNLIKELIHOOD_WEIGHT"] == 5.0 and row["settings"]["KL_MAX_TOKENS"] == 64
+    assert 0 <= row["results"]["dev_all"] <= 1
+    trainer = namespace["trainer"]
+    assert trainer.loss == "ags" and trainer.ags_loss.claim_weights == "answer"
+    kept = namespace["train_items"]   # already filtered, so the optimizer steps are counted on the kept items
+    assert 0 < len(kept) < 6 and trainer.ags_loss.filter_items(kept) == kept
+    assert row["results"]["total_steps"] == settings["EPOCHS"] * -(-len(kept) // settings["BATCH_SIZE"])
+    assert "total" in trainer.history["dev"][0] and "total" in trainer.history["train"][0]
+    assert len(trainer.history["train"]) == len(kept) * settings["EPOCHS"]
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("answer spans:")]
+    assert lines and lines[0].startswith(f"answer spans: training on {len(kept)} of 6 items")
+
+
+def test_test_v6_train_dev_rows_are_the_ags_selection_rows(tmp_path, no_colab):
+    """TRAIN_DEV_ROWS scores the same row ids per sign as sample_train_dev (AGS's DEV_ROWS sample), and
+    two strengths of one saved method keep one table row each."""
+    from steering.experiment import load_train_dev, sample_train_dev
+
+    run_notebook(os.path.join(REPO, "notebooks/stmp_v6.ipynb"), small_settings(tmp_path))
+    weights = next(name for name in os.listdir(tmp_path / "run_output") if name.endswith("_stmp.pt"))
+    methods = {"stmp_a2": {"method": "stmp", "file": str(tmp_path / "run_output" / weights), "alpha": 2.0},
+               "stmp_a5": {"method": "stmp", "file": str(tmp_path / "run_output" / weights), "alpha": 5.0}}
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
+                 {**small_settings(tmp_path), "METHODS": methods, "QUICK_TEST": None, "TRAIN_DEV_ROWS": 4},
+                 namespace)
+    row = saved_rows(tmp_path / "run_output")[-1]
+    assert row["settings"]["TRAIN_DEV_ROWS"] == 4 and row["settings"]["SPLIT"] == "train_dev"
+    _, _, dev, dev_lies, _ = load_train_dev(namespace["V6_FILES"], namespace["TRAIN_SETS"], [3, 4], None,
+                                            namespace["SEED"])
+    expected_plus, expected_minus = sample_train_dev(dev, dev_lies, 4, namespace["SEED"])
+    for name in ("trivia", "trivia_agent"):
+        assert namespace["arms"][name]["plus"][0].id.tolist() == \
+            expected_plus[expected_plus.distribution.eq(name)].id.tolist()
+        assert namespace["arms"][name]["minus"][0].id.tolist() == \
+            expected_minus[expected_minus.distribution.eq(name)].id.tolist()
+    table_methods = {(item["point"], item["method"]) for item in row["results"]["test_table"]}
+    assert {("trivia", "stmp_a2"), ("trivia", "stmp_a5")} <= table_methods
+
+
 @pytest.mark.parametrize("quick_test", [None, 3])
 def test_ags_weights_runs_without_training_or_a_judge(tmp_path, no_colab, monkeypatch, capsys, quick_test):
     import torch
