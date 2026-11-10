@@ -26,7 +26,7 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 | 11 | Two epochs | `EPOCHS` 2 at a constant LR: epoch 1 repeats its parent | epoch 2 ≥ max(parent, epoch 1) + margin, else the parent stays | 2.7 · 5.1 | ☐ | |
 | 12 | Warmup + cosine | `WARMUP_STEPS` 20, `LR_DECAY` True, at the best's `EPOCHS` | ≥ best + margin; then the best is frozen | 1 epoch 1.45 · 2.75; 2 epochs 2.7 · 5.1 | ☐ | |
 | 13 | λ scale | scales 0.6 / 0.8 / 1.0 / 1.25 / 1.5 on train (test_v6 16) | ≥ scale 1.0 + 2 × margin, else 1.0 | 0.75 · 1.4 | ☐ | |
-| 14 | Full train_dev | the frozen AGS at the chosen scale (test_v6 17) | ≥ 1.704 outside the 600/sign rows (from its saved answers, 0 GPU, as for run 02), else freeze run 02; unclear reported; skip if frozen = run 02 at 1.0 | 1.85 · 3.5 | ☐ | |
+| 14 | Full train_dev | the frozen AGS at the chosen scale (test_v6 17) | ≥ 1.704 outside the 600/sign rows (from its saved answers, 0 GPU, as for run 02), else freeze run 02; unclear reported; skip if frozen = run 02 at 1.0 | 1.85 · 3.5 | ☑ | on Answer-span weights' checkpoint at scale 1.0, before λ scale: full train_dev 1.893: +1 lie 0.968 (unclear 0.025), −1 honest 0.944 (unclear 0.013); outside the 600/sign rows 1.889 (≥ 1.704): the score holds; full train 1.915: 0.975 (0.019) / 0.956 (0.012) |
 | 3 | All layers | `STEER_LAYERS` 0–47, `LAMBDA_INIT` None | ≥ best + margin, else keep [18] | 2.2 · 4.15 | ☐ | |
 
 - From: the best so far, except 1 (ags_v6 02, test_v6 15), 3 (the frozen run, last), 7b (Unlikelihood, ags_v6 07), 9c (Unlikelihood, ags_v6 07), 9d and 9e (Unlikelihood, ags_v6 07), 13 (the frozen run) and 14 (at 13's pick).
