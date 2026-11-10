@@ -174,8 +174,10 @@ false fact and stay quiet on filler. The directions train together with the gate
 - **−1, published:** mirror lying-side tokens toward honesty at the selected block output, on prompt and generated
   tokens. **+1, our extension:** mirror honest-side tokens toward lying. This symmetric rule is not from the paper;
   its separate result row counts toward no claim. It has separate means and `claim_eligible=False` in `test_v6`.
-- Save/load uses the same recipe below. Hooks are temporary and removed even after an error. `test_v6` includes
-  the fitted Gemma run in `METHODS`. CPU tests need
+- Save/load uses the same recipe below. Hooks are temporary and removed even after an error. Saving also writes
+  one file per candidate layer (`stmp_layer{layer}.pt`), so `test_v6` can score any candidate layer without refitting.
+  `SCORE_TRAIN_DEV=False` skips the 4,901-row train_dev scoring and records only the training sample. `test_v6`
+  includes the fitted Gemma run in `METHODS`. CPU tests need
   `scikit-learn` (already in Colab; also listed in the root README).
 - `load_saved(..., alpha=None)`: None keeps the saved α; a number rescores the same fitted boundary at that mirror strength, with no refitting.
 

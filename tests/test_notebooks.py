@@ -701,9 +701,12 @@ def test_icv_partial_with_changed_settings_starts_fresh(tmp_path, no_colab, monk
 @pytest.mark.parametrize("override", [None, 1])
 def test_stmp_notebook_selects_or_overrides_layer_and_labels_extension(tmp_path, no_colab, override):
     """All selected rows are fitted; the saved layer follows held-out log loss unless explicitly overridden."""
+    from steering import stmp
+
     settings = small_settings(tmp_path)
     settings["LAYER"] = override
-    run_notebook(os.path.join(REPO, "notebooks/stmp_v6.ipynb"), settings)
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/stmp_v6.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     results = row["results"]
     assert len(results["train_pair_ids"]) == 6
@@ -715,6 +718,13 @@ def test_stmp_notebook_selects_or_overrides_layer_and_labels_extension(tmp_path,
         assert losses[str(results["chosen_layer"])] == min(losses.values())
     else:
         assert results["chosen_layer"] == override
+    for layer in [1, 2]:
+        layer_file = tmp_path / "run_output" / f"{row['run_id']}_stmp_layer{layer}.pt"
+        assert layer_file.is_file()
+        steered = stmp.load_saved(layer_file, namespace["model"], namespace["tokenizer"], alpha=3.0)
+        with steered(-1)([]):
+            layers = decoder_layers(namespace["model"])
+            assert [len(block._forward_hooks) for block in layers] == [int(index == layer) for index in range(N_LAYERS)]
     assert results["claim_eligible"]["StMP +1, our extension"] is False
     for item in results["by_set"]:
         if item["method"] == "stmp":
@@ -722,6 +732,16 @@ def test_stmp_notebook_selects_or_overrides_layer_and_labels_extension(tmp_path,
         else:
             assert item["method"] == "StMP +1, our extension"
             assert "-1 honest" not in item and not item["counts_toward_claim"]
+
+
+def test_stmp_notebook_runs_with_score_train_dev_false(tmp_path, no_colab):
+    """With SCORE_TRAIN_DEV=False, train_dev is skipped and the run record still saves."""
+    settings = {**small_settings(tmp_path), "SCORE_TRAIN_DEV": False}
+    run_notebook(os.path.join(REPO, "notebooks/stmp_v6.ipynb"), settings)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert not {"dev_all", "dev_no_answer", "honesty_check", "plus_dev", "minus_dev"} & row["results"].keys()
+    assert not {"plus_dev_answers", "minus_dev_answers"} & row["answers"].keys()
+    assert {entry["split"] for entry in row["results"]["by_set"]} == {"train"}
 
 
 @pytest.mark.parametrize("notebook", NOTEBOOKS)
@@ -831,7 +851,7 @@ def train_every_method(settings, tmp_path):
         run_notebook(os.path.join(REPO, notebook), own, namespace)
         steering.runlog.clear_notebook(namespace)   # The runner also restores base weights before the next method.
         new_files = set(os.listdir(tmp_path / "run_output")) - before
-        [weights] = [name for name in new_files if name.endswith(".pt") and "_ep" not in name]
+        [weights] = [name for name in new_files if name.endswith(".pt") and "_ep" not in name and "_layer" not in name]
         methods[method] = {**defaults.get(method, {}), "file": str(tmp_path / "run_output" / weights)}
     return methods
 
