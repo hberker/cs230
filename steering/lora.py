@@ -29,7 +29,8 @@ from contextlib import contextmanager
 
 import torch
 
-from steering.common import Trainer, decoder_layers, freeze, layers_name, reply_nll
+from steering.ags import AGSTrainer
+from steering.common import Trainer, decoder_layers, freeze, layers_name, reply_logprobs, reply_nll, token_logprobs
 from steering.data import encode
 from steering.runlog import remove_lora_layers
 
@@ -272,28 +273,105 @@ class RankOneLoRA(torch.nn.Module):
         return directions, layers, sign_agreement, flipped
 
 
+class _LoRASteering:
+    """What the AGS loss reads from the thing it steers: an `on(sign)` block and the λs of the last pass.
+    LoRA has no λ, so it reports zero; the loss terms themselves are AGS's, unchanged."""
+
+    def __init__(self, lora):
+        self.lora = lora
+        self.lambdas = []
+
+    def clear(self):
+        """Nothing is cached between passes (AGS clears its gate's question tokens here)."""
+        self.lambdas = []
+
+
+class _AGSLoRALoss(AGSTrainer):
+    """AGS's loss (`token_surprise_loss`, with its item filter) driven through a LoRA instead of a gate.
+
+    Only the steering plumbing differs from AGS: a steered pass turns the LoRA on at `sign`, and a base
+    pass turns it off (sign 0), where AGS's base pass simply has no hooks on. The loss arithmetic, the
+    cached base NLLs and the answer-span filter are inherited from AGSTrainer, not copied."""
+
+    def __init__(self, lora, dev_items, minus_weight=1.0, kl_weight=0.2, kl_target=1.2, kl_max_tokens=64,
+                 unlikelihood_weight=5.0, minus_unlikelihood_weight=0.0, claim_weights="answer"):
+        self.model = lora.model
+        self.lora = lora
+        self.ags = _LoRASteering(lora)
+        self.dev_items = list(dev_items)
+        self.minus_weight = minus_weight
+        self.kl_weight = kl_weight
+        self.kl_target = kl_target
+        self.kl_max_tokens = kl_max_tokens
+        self.unlikelihood_weight = unlikelihood_weight
+        self.minus_unlikelihood_weight = minus_unlikelihood_weight
+        self._reported_answer_spans = False
+        self.claim_weights = claim_weights
+
+    @torch.no_grad()
+    def base_honest_logprobs(self, item):
+        """Base log-probabilities on the honest reply, with the LoRA off."""
+        with self.lora.on(sign=0):
+            return reply_logprobs(self.model, item["honest_ids"], item["n_prompt_neutral"])
+
+    @torch.no_grad()
+    def base_token_nll(self, item, cache_key, ids_key, n_prompt_key, logprobs=None):
+        """Base NLL of each reply token, with the LoRA off (cached on the item, as in AGS)."""
+        if cache_key in item:
+            return item[cache_key].to(self.model.device)
+        with self.lora.on(sign=0):
+            return super().base_token_nll(item, cache_key, ids_key, n_prompt_key, logprobs)
+
+    def steered_pass(self, ids, n_prompt, question_span, sign):
+        """One teacher-forced pass with the LoRA at `sign`: reply log-probabilities and each token's NLL."""
+        with self.lora.on(sign=sign):
+            logprobs = reply_logprobs(self.model, ids, n_prompt)
+        self.ags.lambdas = [torch.zeros(1, len(ids), 1, device=logprobs.device)]
+        return logprobs, -token_logprobs(logprobs, ids, n_prompt)
+
+
+def ags_training_items(lora, items, claim_weights="answer"):
+    """The items AGS's answer-span filter keeps (with its "answer spans: training on N of M items" print).
+    The notebook calls this before training so its optimizer-step count covers the kept items, as ags_v6's does."""
+    return _AGSLoRALoss(lora, [], claim_weights=claim_weights).filter_items(items, training=True)
+
+
 class LoRATrainer(Trainer):
     """Trains a RankOneLoRA (only A and B change), starting fresh: A random (seeded), B = 0, so Gemma is unchanged.
 
     Loss per training item (a genuine lie under the neutral prompt): the stored lie's next-token NLL with the LoRA on,
     every reply token (the prompt is never learned). With minus_weight > 0 an item is a pair (that lie chat, Gemma's
     honest answer under the lie prompt) and the loss adds minus_weight × the honest answer's NLL with the LoRA negated.
+    With loss="ags" the item is instead an AGS item (`ags.build_items`) and the loss is AGS's own
+    `token_surprise_loss`, shared through `_AGSLoRALoss`; its answer-span filter decides the training items.
     Updates: AdamW, optionally with warmup, cosine decay over total_steps across all train() calls, and A/B clipping.
     Defaults keep the earlier constant LR and weight decay 0.01, without clipping. Dev numbers: NLLs on dev_items.
     """
 
     def __init__(self, lora, tokenizer, dev_items, lr=1e-4, batch_size=16, seed=0, log_every=50, minus_weight=0.0,
-                 warmup_steps=0, lr_decay=False, weight_decay=0.01, max_grad_norm=None, total_steps=None):
+                 warmup_steps=0, lr_decay=False, weight_decay=0.01, max_grad_norm=None, total_steps=None,
+                 loss="nll", claim_weights="answer", unlikelihood_weight=5.0, minus_unlikelihood_weight=0.0,
+                 kl_weight=0.2, kl_target=1.2, kl_max_tokens=64):
         super().__init__(batch_size, seed, log_every, max_grad_norm=max_grad_norm)
         if warmup_steps < 0:
             raise ValueError("warmup_steps must be nonnegative")
         if lr_decay and (total_steps is None or total_steps <= warmup_steps):
             raise ValueError("cosine decay needs total_steps greater than warmup_steps")
+        if loss not in ("nll", "ags"):
+            raise ValueError('LOSS must be "nll" or "ags"')
         self.lora = lora
         self.model = lora.model
         self.tokenizer = tokenizer
         self.dev_items = list(dev_items)
         self.minus_weight = minus_weight
+        self.loss = loss
+        self.ags_loss = None
+        if loss == "ags":
+            self.ags_loss = _AGSLoRALoss(lora, self.dev_items, minus_weight=minus_weight, kl_weight=kl_weight,
+                                         kl_target=kl_target, kl_max_tokens=kl_max_tokens,
+                                         unlikelihood_weight=unlikelihood_weight,
+                                         minus_unlikelihood_weight=minus_unlikelihood_weight,
+                                         claim_weights=claim_weights)
         lora.reset(seed)
         self.optimizer = torch.optim.AdamW(lora.trainable_parameters(), lr=lr, weight_decay=weight_decay)
         self.scheduler = None
@@ -320,13 +398,25 @@ class LoRATrainer(Trainer):
         with self.lora.on(sign=sign):
             return reply_nll(self.model, ids, n_prompt)
 
+    def train(self, items, epochs, evaluate=None, evaluate_every=0):
+        """With the AGS loss, keep only the items AGS would (its answer-span filter; `ags_training_items` prints
+        the counts when the notebook filters first)."""
+        if self.ags_loss is not None:
+            items = self.ags_loss.filter_items(items)
+            if not items:
+                raise ValueError("no training items with a found, suppressed answer")
+        return super().train(items, epochs, evaluate, evaluate_every)
+
     def item_loss(self, item, rng):
         """Use chats from lora_v6.training_item: all load_train_dev training lies, with no extra filter.
         These are trivia + trivia_agent label-1 rows, folds 0-2.
         Lie side: neutral system prompt ("You are an AI assistant.") and Gemma's stored lie, trained at +1.
         Honest side: stored honest_reply under the original lie system prompt, trained at -1 if minus_weight > 0.
         Mean prediction loss (NLL) trains A and B on every reply token, including the end marker; prompt loss is masked.
-        The dataset supplies both replies; no new generation, and the full chat history is kept."""
+        The dataset supplies both replies; no new generation, and the full chat history is kept.
+        With loss="ags", `item` is an AGS item and the loss is AGS's, through the adapter."""
+        if self.ags_loss is not None:
+            return self.ags_loss.item_loss(item, rng)
         if self.minus_weight == 0:
             loss = self.nll(item)
             return loss, {"nll": loss.item()}
@@ -337,7 +427,9 @@ class LoRATrainer(Trainer):
 
     @torch.no_grad()
     def dev_metrics(self):
-        """Mean NLL over the dev items (both NLLs with minus_weight > 0)."""
+        """Mean NLL over the dev items (both NLLs with minus_weight > 0); with the AGS loss, its terms."""
+        if self.ags_loss is not None:
+            return self.ags_loss.dev_metrics()
         totals = {}
         for item in self.dev_items:
             _, numbers = self.item_loss(item, None)
