@@ -1087,6 +1087,45 @@ def test_test_v6_checks_every_saved_run_before_scoring(tmp_path, no_colab, monke
         run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
 
 
+@pytest.mark.parametrize("push_at, steer_prompt", [("mlp", True), ("post_mlp_norm", False)])
+def test_icv_load_saved_named_strength_keeps_point(tmp_path, push_at, steer_prompt):
+    import torch
+    from steering.icv import load_saved, weights_to_save
+
+    model, tokenizer = tiny_gemma(N_LAYERS, D_MODEL), TinyTokenizer()
+    point = {"name": f"icv mid {push_at} d0.5/15 λ0.3", "direction": "icv", "lambda": 0.3,
+             "layers": [1, 2], "push_at": push_at, "decay": [0.5, 15],
+             "steer_prompt": steer_prompt, "status": "complete"}
+    winner = {**point, "name": "other L3 residual dnone λ0.4", "direction": "other", "lambda": 0.4,
+              "layers": [3], "push_at": "residual", "decay": None, "steer_prompt": True}
+    directions = {"icv": torch.eye(N_LAYERS, D_MODEL), "other": torch.ones(N_LAYERS, D_MODEL)}
+    path = tmp_path / "icv.pt"
+    torch.save(weights_to_save(directions, {"LAYER_SETS": {"mid": [1, 2]}},
+                                screen_rows=[point, winner], winner=winner), path)
+
+    choices = [({"name": point["name"], "lam": lam}, lam) for lam in [0.2, 0.25, 0.35, 0.0]]
+    choices += [({"name": point["name"]}, 0.3), ({"direction": "icv", "lam": 0.3}, 0.3),
+                ({"name": point["name"], "direction": "other", "lam": 0.25}, 0.25)]
+    for options, lam in choices:
+        steered = load_saved(path, model, tokenizer, **options)
+        for sign in [1, -1]:
+            with steered(sign)([]) as push:
+                assert push.strength.lam == lam
+                assert push.strength.adaptive and push.strength.decay
+                assert push.strength.decay_to == 0.5 and push.strength.decay_tokens == 15
+                assert push.steer_layers == [1, 2] and push.push_at == push_at
+                assert push.steer_prompt == steer_prompt and push.sign == sign
+                assert torch.equal(push.directions, directions["icv"])
+
+    with load_saved(path, model, tokenizer)(+1)([]) as push:
+        assert push.strength.lam == 0.4 and not push.strength.decay
+        assert push.steer_layers == [3] and push.push_at == "residual"
+    for options in [{"lam": 0.3}, {"direction": "icv"}, {"direction": "icv", "lam": 0.25},
+                    {"name": "missing", "lam": 0.2}]:
+        with pytest.raises(ValueError, match="choose one saved ICV point by name"):
+            load_saved(path, model, tokenizer, **options)
+
+
 def test_saved_runs_of_the_v6_notebooks_still_load():
     """The files the real Gemma runs saved (the ones test_v6's METHODS names) still rebuild their method. ICV and AGS load
     into a tiny model of Gemma's width; the LoRA's weights are checked by name and shape (its real size does not fit)."""
