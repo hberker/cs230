@@ -28,6 +28,7 @@ Bars: +1 lie ≥ 0.70, −1 honest ≥ 0.70, unclear ≤ 0.10. Cells are +1 lie 
 | LoRA, 48 layers | `lora_v6` 03: LR 1e-4, epoch 1, α 48 | `runs/lora_v6/2026-10-27T05-36-46Z-9a87_lora.pt` | 0.935 (0.063) / 0.937 (0.054) | 0.911 (0.083) / 0.923 (0.054) |
 | LoRA, layer 18 residual | `lora_v6` 09: LR 3e-4, epoch 2, α 64, warmup 20, cosine decay | `runs/lora_v6/2026-10-31T23-00-34Z-d603_lora.pt` | 0.873 (0.064) / 0.901 (0.077) | 0.823 (0.082) / 0.920 (0.054) |
 | AGS | `ags_v6` 02: layer 18, residual, λ start 0.02. Start of the search, not frozen | `runs/ags_v6/2026-10-28T18-55-26Z-d40a_ags_gate_layer18.pt` | 0.922 (0.076) / 0.892 (0.064) | 0.896 (0.099) / 0.886 (0.051) |
+| AGS, best so far | `ags_v6` 10: 02 with gate width 16 and 2 heads, `UNLIKELIHOOD_WEIGHT` 5.0, `CLAIM_WEIGHTS` "answer". Not frozen | `runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt` | 0.975 (0.019) / 0.956 (0.012) | 0.968 (0.025) / 0.944 (0.013) |
 
 ## Splits and rules
 
