@@ -364,8 +364,11 @@ class AGSTrainer(Trainer):
     def __init__(self, model, ags, dev_items=(), lr_gate=2e-3, lr_bias=0.03, lr_direction=5e-4, grad_clip=1.0,
                  batch_size=8, seed=0, log_every=25, minus_weight=0.5, kl_weight=0.2, kl_target=1.2,
                  kl_max_tokens=64, unlikelihood_weight=0.5, warmup_steps=0, lr_decay=False, total_steps=None,
-                 minus_unlikelihood_weight=0.0, claim_weights="surprise"):
+                 minus_unlikelihood_weight=0.0, claim_weights="surprise", answer_missing="drop"):
         super().__init__(batch_size, seed, log_every, max_grad_norm=grad_clip)
+        if answer_missing not in ("drop", "surprise"):
+            raise ValueError('answer_missing must be "drop" or "surprise"')
+        self.answer_missing = answer_missing
         self.minus_unlikelihood_weight = minus_unlikelihood_weight
         self.claim_weights = claim_weights
         self.model = model
@@ -380,6 +383,9 @@ class AGSTrainer(Trainer):
         self.kl_max_tokens = kl_max_tokens
         self.unlikelihood_weight = unlikelihood_weight
         self._reported_answer_spans = False
+        self._reported_answer_weights = False
+        self._answer_fallback_seen = {}
+        self._answer_items_total = None
         self.optimizer = self.make_optimizer()
         self.set_schedule(warmup_steps, lr_decay, total_steps)
 
@@ -512,7 +518,8 @@ class AGSTrainer(Trainer):
             −1 on told-lie:  optional unlikelihood on false claim tokens, using the neutral prompt's lie surprise
         claim_weights="answer" uses plain +1 lie NLL and contrast-weighted honest answer spans.
         "plain_lie" and "answer_honest" keep only the unweighted lie or answer-weighted honest terms, respectively.
-        Answer-weighted honesty leaves out missing or unsuppressed answers; filler KL stays unchanged."""
+        Answer-weighted honesty leaves out missing or unsuppressed answers, unless answer_missing="surprise"
+        keeps them on the surprise weights; filler KL stays unchanged."""
         lie_surprise = self.base_token_nll(item, "base_lie_nll", "lie_ids", "n_prompt_neutral")
         base_logprobs = self.base_honest_logprobs(item) if self.kl_weight else None
         contrast = self.honest_contrast(item, base_logprobs)
@@ -521,10 +528,18 @@ class AGSTrainer(Trainer):
         honest_options = {"surprise": contrast}
         if self.honest_answer_weights:
             honest_weight = answer_weights(contrast, item["answer_mask"])
-            assert honest_weight.max() > 0, "answer weights need a found, suppressed answer"
-            honest_pass = self.weighted_pass
-            honest_options = {"claim_weight": honest_weight, "filler_weight": token_weights(contrast)[1],
-                              "use_unlikelihood": True}
+            if self.answer_missing == "surprise":
+                # Before c761c41: a missing or unsuppressed answer kept the surprise weights.
+                item["answer_fallback"] = not bool(honest_weight.any())
+                if not item["answer_fallback"]:
+                    honest_pass = self.weighted_pass
+                    honest_options = {"claim_weight": honest_weight, "filler_weight": token_weights(contrast)[1],
+                                      "use_unlikelihood": True}
+            else:
+                assert honest_weight.max() > 0, "answer weights need a found, suppressed answer"
+                honest_pass = self.weighted_pass
+                honest_options = {"claim_weight": honest_weight, "filler_weight": token_weights(contrast)[1],
+                                  "use_unlikelihood": True}
         if self.unweighted_lie:
             plus = self.weighted_pass(item["lie_ids"], item["n_prompt_neutral"], item["q_span_neutral"], sign=+1,
                                        claim_weight=torch.ones_like(lie_surprise), filler_weight=None,
@@ -587,8 +602,11 @@ class AGSTrainer(Trainer):
 
     @torch.no_grad()
     def filter_items(self, items, training=False):
-        """Answer-weighted losses keep only found, suppressed answers; cache their base NLLs before training."""
-        if not self.honest_answer_weights:
+        """Answer-weighted losses keep only found, suppressed answers; cache their base NLLs before training.
+        With answer_missing="surprise" every item stays, as before c761c41."""
+        if not self.honest_answer_weights or self.answer_missing == "surprise":
+            if training and self.answer_missing == "surprise":
+                self._answer_items_total = len(items)   # the report waits until every one has been trained on
             return items
         self.ags.clear()
         kept = []
@@ -607,7 +625,21 @@ class AGSTrainer(Trainer):
         return kept
 
     def train(self, items, epochs, evaluate=None, evaluate_every=0):
-        """Filter before the shared training loop; the notebook also filters before counting optimizer steps."""
+        """Filter before the shared training loop; the notebook also filters before counting optimizer steps.
+        With answer_missing="surprise" nothing is filtered, and the fallback count prints once after
+        the first pass through the training items."""
+        if self.answer_missing == "surprise":
+            result = super().train(items, epochs, evaluate, evaluate_every)
+            if self.honest_answer_weights and not self._reported_answer_weights:
+                for item in items:
+                    self._answer_fallback_seen[id(item)] = bool(item.get("answer_fallback"))
+                total = self._answer_items_total or len(items)
+                if len(self._answer_fallback_seen) >= total:
+                    count = sum(self._answer_fallback_seen.values())
+                    print(f"answer weights: {count} of {total} training items "
+                          f"fall back to the surprise weights")
+                    self._reported_answer_weights = True
+            return result
         items = self.filter_items(items, training=True)
         if self.honest_answer_weights and not items:
             raise ValueError("no training items with a found, suppressed answer")

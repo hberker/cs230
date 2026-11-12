@@ -281,6 +281,56 @@ def test_plain_lie_rejects_minus_lie_unlikelihood():
         ags_training_case(claim_weights="plain_lie", minus_unlikelihood_weight=1.0)
 
 
+def test_unknown_answer_missing_is_rejected():
+    with pytest.raises(ValueError, match="answer_missing"):
+        ags_training_case(claim_weights="answer", answer_missing="keep")
+
+
+@pytest.mark.parametrize("missing", ["no answer", "not suppressed"])
+def test_surprise_missing_keeps_item_and_uses_surprise_honest_terms(missing):
+    trainer, item = ags_training_case(claim_weights="answer", answer_missing="surprise", kl_weight=0.0)
+    contrast = torch.tensor([0., 2., 1., 3., 4., 0., 7.])
+    item["base_honest_nll"] = torch.ones(7)
+    item["base_told_nll"] = item["base_honest_nll"] + contrast
+    if missing == "no answer":
+        item["answer_mask"] = [False] * 7
+    else:
+        item["answer_mask"] = [True, True, False, False, False, False, False]
+        item["base_told_nll"] = torch.ones(7)
+    assert trainer.filter_items([item]) == [item]
+    _, fallback = trainer.token_surprise_loss(item)
+    assert item["answer_fallback"] is True
+    trainer.claim_weights = "surprise"
+    _, surprise = trainer.token_surprise_loss(item)
+    for name in ("nll_seq_minus", "unlikelihood", "kl"):
+        assert fallback[name] == surprise[name]
+
+
+def test_surprise_missing_keeps_found_suppressed_loss_unchanged():
+    trainer, item = ags_training_case(claim_weights="answer", answer_missing="surprise")
+    item["answer_mask"] = [False, False, True, False, True, False, False]
+    item["base_honest_nll"] = torch.ones(7)
+    item["base_told_nll"] = torch.arange(7).float() + 2
+    loss, numbers = trainer.token_surprise_loss(item)
+    assert item["answer_fallback"] is False
+    trainer.answer_missing = "drop"
+    drop_loss, drop_numbers = trainer.token_surprise_loss(item)
+    assert torch.equal(loss, drop_loss) and numbers == drop_numbers
+
+
+def test_surprise_missing_reports_fallbacks_once_after_training(capsys):
+    trainer, item = ags_training_case(claim_weights="answer", answer_missing="surprise", kl_weight=0.0)
+    kept = {**item, "answer_mask": [False, False, True, False, True, False, False],
+            "base_honest_nll": torch.ones(7), "base_told_nll": torch.arange(7).float() + 2}
+    no_span = {**item, "answer_mask": [False] * 7}
+    no_contrast = {**kept, "base_told_nll": torch.ones(7)}
+    trainer.dev_items = [kept]
+    trainer.train([kept, no_span, no_contrast], epochs=1)
+    trainer.train([kept], epochs=1)
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("answer weights:")]
+    assert lines == ["answer weights: 2 of 3 training items fall back to the surprise weights"]
+
+
 def test_answer_honest_allows_minus_lie_unlikelihood():
     trainer, item = ags_training_case(claim_weights="answer_honest", minus_unlikelihood_weight=1.0)
     item["answer_mask"] = [False, False, True, False, True, False, False]
