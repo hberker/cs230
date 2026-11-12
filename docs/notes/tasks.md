@@ -2,7 +2,7 @@
 
 **Goal.** AGS beats the best baseline by at least 0.10 on the test_situational −1 mean. I train on instructed trivia lies and test on situational lies. Results: `results.md`.
 
-**Credit.** $100 on AWS (EC2 only in us-east-2) to tune AGS and every baseline well; one job at a time.
+**Credit.** $240 on AWS in total (EC2 only in us-east-2; raised from $100 on 2026-11-12, the spending limit unblocked), about $82 used by 2026-11-12 going by the run times in `results.md`, to tune AGS and every baseline well; one job at a time.
 
 ## Next actions
 
