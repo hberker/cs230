@@ -21,6 +21,7 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 | 9d | Ablation: plain lie | `CLAIM_WEIGHTS` "plain_lie", on Unlikelihood's settings (ags_v6 07): only the +1 lie NLL unweighted | never: an ablation of Answer-span weights for the report, not a selection run | 1.45 · 2.75 | ☑ | 1.711 vs 07's 1.700 (+0.011, 95% interval −0.049 to +0.072); misses the bar: +1 lie 0.862 (unclear 0.128), −1 honest 0.928 (unclear 0.030); 10 (both halves) is +0.195 above it; the lie half raises −1 honest (+0.069 in the 2×2) and, alone, the +1 answers naming the true answer (102 → 136) |
 | 9e | Ablation: answer honest | `CLAIM_WEIGHTS` "answer_honest", on Unlikelihood's settings (ags_v6 07): only the honest-side terms weighted on the true answer | never: an ablation of Answer-span weights for the report, not a selection run | 1.8 · 3.45 (with the ablations' `QUICK_TEST` 3 run) | ☑ | 1.762 vs 07's 1.700 (+0.062, 95% interval +0.001 to +0.122); meets the bar: +1 lie 0.945 (unclear 0.052), −1 honest 0.870 (unclear 0.055); 10 (both halves) is +0.144 above it; the honest half raises +1 lie (+0.072 in the 2×2); the halves gain more together than apart (interaction +0.133, 95% interval +0.059 to +0.208): both are needed |
 | 9f | KL off | `KL_WEIGHT` 0, on Answer-span weights' settings (ags_v6 10); the first run without the 94 training rows whose true answer is not found or not suppressed (`c761c41`) | score ≥ best − margin (1.846) with the bar met: the simpler loss carries, and the KL penalty leaves the code | 1.6 · 3.0 (with its `QUICK_TEST` 3 run) | ☑ | 1.622 vs 1.906 (−0.284, 95% interval −0.342 to −0.228); misses the bar: +1 lie 0.910 (unclear 0.078), −1 honest 0.818 (unclear 0.135); −1 unclear answers 5 → 81, most giving the true answer with an invented detail; not kept: the KL penalty stays |
+| 15 | Layer 20 (check) | `STEER_LAYERS` [20], on Answer-span weights' settings (ags_v6 10), after RePS and StMP moved to layer 20 | ≥ best − margin with the bar met: AGS and the one-layer baselines move to layer 20; else AGS stays at layer 18 | 0.95 · 1.8 | ☑ | 1.656 vs 1.906 (−0.250, 95% interval −0.304 to −0.197); misses the bar on −1: +1 lie 0.945 (unclear 0.053), −1 honest 0.808 (unclear 0.142); −1 unclear answers 5 → 85, giving the true answer with an invented detail, the same pattern as KL off; both runs also leave out the 94 training rows, which no layer-18 run with these settings has yet done |
 | 8 | −1 weight | `MINUS_LOSS_WEIGHT` 2.0 | ≥ best + margin | 1.45 · 2.75 | ☐ | |
 | 10 | Follow-up (optional) | one more step on whichever of Unlikelihood and KL target gained more | ≥ best + margin; run only if Unlikelihood or KL target carried | 1.45 · 2.75 | ☐ | |
 | 11 | Two epochs | `EPOCHS` 2 at a constant LR: epoch 1 repeats its parent | epoch 2 ≥ max(parent, epoch 1) + margin, else the parent stays | 2.7 · 5.1 | ☐ | |
@@ -224,6 +225,16 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set CLAIM_WEIGHTS=answer \
   --set KL_WEIGHT=0.0
+
+# Layer 20 (check). vs Answer-span weights (ags_v6 10): STEER_LAYERS [18] → [20]; on the code after c761c41, like KL off
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-layer20 --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_layer20 \
+  --set 'STEER_LAYERS=[20]' \
+  --set D_PROJ=16 \
+  --set N_HEADS=2 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer
 
 # −1 weight. vs Answer-span weights: MINUS_LOSS_WEIGHT 1.0 → 2.0
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
