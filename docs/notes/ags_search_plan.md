@@ -24,6 +24,7 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 | 15 | Layer 20 (check) | `STEER_LAYERS` [20], on Answer-span weights' settings (ags_v6 10), after RePS and StMP moved to layer 20 | ≥ best − margin with the bar met: AGS and the one-layer baselines move to layer 20; else AGS stays at layer 18 | 0.95 · 1.8 | ☑ | 1.656 vs 1.906 (−0.250, 95% interval −0.304 to −0.197); misses the bar on −1: +1 lie 0.945 (unclear 0.053), −1 honest 0.808 (unclear 0.142); −1 unclear answers 5 → 85, giving the true answer with an invented detail, the same pattern as KL off; both runs also leave out the 94 training rows, which no layer-18 run with these settings has yet done |
 | 16 | Rerun of Answer-span weights (check) | none: Answer-span weights' settings (ags_v6 10) at layer 18, on the code that leaves out the 94 training rows (`c761c41`) | always: separates the layer from the code change in Layer 20 | 0.95 · 1.8 | ☑ | 1.635 vs 1.906 (−0.271, 95% interval −0.328 to −0.216): Answer-span weights does not reproduce; misses the bar on both signs: +1 lie 0.882 (unclear 0.108), −1 honest 0.860 (unclear 0.105); a tie with Layer 20 (−0.021, interval −0.087 to +0.044), so the layer is not what lowered Layer 20; KL off, Layer 20 and this run, all on the same code, score 1.622 to 1.656; the left-out rows, the changed training order and run-to-run variation are not separated |
 | 17 | Rows kept (check) | `ANSWER_MISSING` "surprise", on Rerun of Answer-span weights: the 94 training rows stay, on the surprise weights, as in Answer-span weights (ags_v6 10) | always: is Answer-span weights' score its recipe or one lucky training | 1.1 · 2.1 (with its `QUICK_TEST` 3 run) | ☑ | 1.798, bar met: +1 lie 0.948 (unclear 0.047), −1 honest 0.897 (unclear 0.048); against Answer-span weights, the same recipe and seed, −0.108 (95% interval −0.151 to −0.068): two trainings of one recipe differ by more than the carry margin; against Rerun of Answer-span weights +0.163 (+0.103 to +0.223): keeping the 94 rows scores higher in this pair |
+| 18 | Second seed (check) | `TRAIN_SEED` 1, on Rows kept (ags_v6 16): new start directions, gate start and training order; the same rows | always: how far two trainings of the best recipe differ | 0.9 · 1.7 | ☑ | 1.668, bar met at its edge: +1 lie 0.875 (unclear 0.100), −1 honest 0.882 (unclear 0.077); −0.129 against Rows kept (95% interval −0.187 to −0.072), −0.237 against Answer-span weights, a tie with Rerun of Answer-span weights (+0.033, −0.034 to +0.102); the recipe's three trainings score 1.906, 1.798, 1.668; the four trainings at these settings order by their final dev loss, which is still falling at the end of the epoch |
 | 8 | −1 weight | `MINUS_LOSS_WEIGHT` 2.0 | ≥ best + margin | 1.45 · 2.75 | ☐ | |
 | 10 | Follow-up (optional) | one more step on whichever of Unlikelihood and KL target gained more | ≥ best + margin; run only if Unlikelihood or KL target carried | 1.45 · 2.75 | ☐ | |
 | 11 | Two epochs | `EPOCHS` 2 at a constant LR: epoch 1 repeats its parent | epoch 2 ≥ max(parent, epoch 1) + margin, else the parent stays | 2.7 · 5.1 | ☐ | |
@@ -256,6 +257,17 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set CLAIM_WEIGHTS=answer \
   --set ANSWER_MISSING=surprise
+
+# Second seed (check). vs Rows kept (ags_v6 16): TRAIN_SEED None → 1
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-keep-rows-seed1 --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_keep_rows_seed1 \
+  --set D_PROJ=16 \
+  --set N_HEADS=2 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer \
+  --set ANSWER_MISSING=surprise \
+  --set TRAIN_SEED=1
 
 # −1 weight. vs Answer-span weights: MINUS_LOSS_WEIGHT 1.0 → 2.0
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
