@@ -1,10 +1,12 @@
-"""Data for the AGS search dashboard (https://claude.ai/artifact/41VdQp6NrQZ1qmWJiZCLk4): every AGS search run on the
-train_dev 600/sign rows against the best so far. After each AGS run, add it to RUNS, then from the repo root:
+"""Data for the steering runs dashboard (https://claude.ai/artifact/41VdQp6NrQZ1qmWJiZCLk4): every AGS search run
+against the best so far, and every scored setting of every method (AGS, LoRA, RePS, StMP, ICV), all on the train_dev
+600/sign selection rows. After an AGS run, add it to RUNS; after a baseline scoring run, add it to SCORING_RUNS (and a
+new weights file to SAVED, a new lock to LOCKED). Then from the repo root:
 
     .venv/bin/python runs/ags_v6/analysis/dashboard/dashboard_data.py <out dir>
 
-and upload the two files it writes, ags_runs.json and ags_vs_best.json, to the dashboard's sources of the same names.
-Intervals: paired 95% bootstrap of a run's difference from the best (20,000 resamples of the questions, seed 0),
+and upload the three files it writes, ags_runs.json, ags_vs_best.json and methods.json, to the dashboard's sources of
+the same names. Intervals: paired 95% bootstrap of a difference on the same questions (20,000 resamples, seed 0),
 as in the run reports' comparison chart.
 """
 import json
@@ -132,8 +134,119 @@ for n, (name, parent, plan_row, result) in RUNS.items():
         "notebook": notebook, **{s: shown(n, s) for s in SETTINGS},
     })
 
+# ---- Every method on the same rows: the AGS runs above and each scored setting of the baselines ----
+L = "runs/lora_v6/"
+# weights file: (method, training run, layers, strength when the scoring run names none, training)
+SAVED = {
+    L + "2026-10-27T05-36-46Z-9a87_lora.pt": ("LoRA, 48 layers", "lora_v6 03", "all 48, MLP down projection", 48.0, "LR 1e-4, epoch 1, no warmup or decay"),
+    L + "2026-11-11T01-44-27Z-4756_lora_lr5e-05_ep1.pt": ("LoRA, 48 layers", "lora_v6 12", "all 48, MLP down projection", None, "LR 5e-5, epoch 1, warmup 20, cosine decay"),
+    L + "2026-11-11T01-44-27Z-4756_lora_lr0.0001_ep1.pt": ("LoRA, 48 layers", "lora_v6 12", "all 48, MLP down projection", None, "LR 1e-4, epoch 1, warmup 20, cosine decay"),
+    L + "2026-11-11T01-44-27Z-4756_lora_lr0.0001_ep2.pt": ("LoRA, 48 layers", "lora_v6 12", "all 48, MLP down projection", None, "LR 1e-4, epoch 2, warmup 20, cosine decay"),
+    L + "2026-10-31T14-27-21Z-217d_lora.pt": ("LoRA, layer 18", "lora_v6 07", "18, MLP down projection", 64.0, "LR 3e-4, epoch 1, warmup 20, cosine decay"),
+    L + "2026-10-31T23-00-34Z-d603_lora.pt": ("LoRA, layer 18", "lora_v6 09", "18, block output", 64.0, "LR 3e-4, epoch 2, warmup 20, cosine decay"),
+    L + "2026-11-10T09-04-27Z-463a_lora.pt": ("LoRA, layer 18, AGS loss (ablation)", "lora_v6 11", "18, block output", 64.0, "AGS's loss; LR 3e-4, epoch 2, warmup 20, cosine decay"),
+    L + "2026-11-10T09-04-27Z-463a_lora_lr0.0003_ep1.pt": ("LoRA, layer 18, AGS loss (ablation)", "lora_v6 11", "18, block output", 64.0, "AGS's loss; LR 3e-4, epoch 1, warmup 20, cosine decay"),
+    "runs/reps_v6/2026-10-26T23-44-25Z-7927_reps.pt": ("RePS", "reps_v6 02", "18", None, "LR 0.04, 1 epoch"),
+    "runs/reps_v6/2026-11-10T13-05-21Z-a4c6_reps_layer18.pt": ("RePS", "reps_v6 04", "18", None, "LR 0.02, 1 epoch"),
+    "runs/reps_v6/2026-11-10T13-05-21Z-a4c6_reps_layer20.pt": ("RePS", "reps_v6 04", "20", None, "LR 0.02, 1 epoch"),
+    "runs/reps_v6/2026-11-10T14-55-19Z-8898_reps_layer20.pt": ("RePS", "reps_v6 05", "20", None, "LR 0.01, 1 epoch"),
+    "runs/stmp_v6/2026-10-26T16-24-55Z-b994_stmp.pt": ("StMP", "stmp_v6 01", "18", None, "logistic regression, C 1.0"),
+    "runs/stmp_v6/2026-11-11T12-24-25Z-c4d0_stmp_layer18.pt": ("StMP", "stmp_v6 02", "18", None, "logistic regression, C 1.0"),
+    "runs/stmp_v6/2026-11-11T12-24-25Z-c4d0_stmp_layer20.pt": ("StMP", "stmp_v6 02", "20", None, "logistic regression, C 1.0"),
+    "runs/stmp_v6/2026-11-11T12-24-25Z-c4d0_stmp_layer22.pt": ("StMP", "stmp_v6 02", "22", None, "logistic regression, C 1.0"),
+    "runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt": ("ICV", "icv_v6 10", "16–27, MLP outputs", 0.3, "mean lie − honest difference of 200 trivia lies; λ falls to half over 15 tokens"),
+}
+STRENGTH = {"lora": ("alpha", "α"), "reps": ("steer_factor", "factor"), "stmp": ("alpha", "α"), "icv": ("lam", "λ")}
+SCORING_RUNS = [6, 9, 11, 14, 18, 19, 20, 21, 22, 23]  # runs/test_v6 runs on train_dev; whole-split runs are cut to the rows
+# settings whose train_dev answers are only in the method's own record: (notebook, run): (description as in SAVED, strength name)
+OWN = {
+    ("lora_v6", 3): (SAVED[L + "2026-10-27T05-36-46Z-9a87_lora.pt"], "α"),
+    ("reps_v6", 1): (("RePS", "reps_v6 01", "22", 200.0, "LR 0.08, 1 epoch"), "factor"),
+    ("stmp_v6", 1): (("StMP", "stmp_v6 01", "18", 1.0, "logistic regression, C 1.0"), "α"),
+}
+LOCKED = {"lora_v6_03.own", "test_v6_11.lora", "test_v6_21.reps_lr002_L20_f60", "test_v6_23.stmp_L20_a4",
+          "test_v6_14.icv"}  # the Locked settings table of docs/notes/tasks.md
+
+
+def on_rows(plus, minus):
+    """One setting's judged answers (by question id, per sign) as verdicts on the selection rows."""
+    assert set(ids[1]) <= set(plus) and set(ids[-1]) <= set(minus), "selection rows are missing"
+    return {1: np.array([plus[i]["verdict"] for i in ids[1]]), -1: np.array([minus[i]["verdict"] for i in ids[-1]])}
+
+
+def points(v):
+    """Per-answer score points on each sign: their two means add up to the score."""
+    return {1: np.array([PLUS_VALUE[x] for x in v[1]]), -1: np.array([MINUS_VALUE[x] for x in v[-1]])}
+
+
+def score_against(v, other):
+    """A setting's score minus another's on the same rows, with the paired 95% interval."""
+    a, b = points(v), points(other)
+    low, high = np.percentile(sum((a[s] - b[s])[resample[s]].mean(1) for s in (1, -1)), [2.5, 97.5])
+    return sum(a[s].mean() - b[s].mean() for s in (1, -1)), low, high
+
+
+settings = []  # (key, method, layers, strength, training, trained by, scored by, verdicts)
+for n, (name, *_) in RUNS.items():
+    training = (f"{name}: gate width {shown(n, 'D_PROJ')}, {shown(n, 'N_HEADS')} heads, unlikelihood weight "
+                f"{shown(n, 'UNLIKELIHOOD_WEIGHT')}, claim weights {shown(n, 'CLAIM_WEIGHTS')}, KL weight {shown(n, 'KL_WEIGHT')}")
+    settings.append((f"ags_v6_{n:02d}", "AGS", ", ".join(map(str, json.loads(shown(n, "STEER_LAYERS")))), "learned per token",
+                     training, f"ags_v6 {n:02d}", f"ags_v6 {n:02d}, own record", on_rows(*answers[n])))
+for (notebook, n), ((method, trained_by, layers, strength, training), unit) in OWN.items():
+    record = pd.read_parquet(f"runs/{notebook}/runs.parquet").set_index("run_number").loc[n]
+    plus, minus = ({a["id"]: a for a in json.loads(record[column])} for column in ("plus_dev_answers", "minus_dev_answers"))
+    settings.append((f"{notebook}_{n:02d}.own", method, layers, f"{unit} {strength:g}", training, trained_by,
+                     f"{notebook} {n:02d}, own record", on_rows(plus, minus)))
+test = pd.read_parquet("runs/test_v6/runs.parquet").set_index("run_number")
+for n in SCORING_RUNS:
+    for name, entry in json.loads(test.loc[n, "METHODS"]).items():
+        kind = entry.get("method", name)
+        if kind == "ags":  # the AGS runs come from their own records above
+            continue
+        method, trained_by, layers, strength, training = SAVED[entry["file"]]
+        option, unit = STRENGTH[kind]
+        plus, minus = ({a["id"]: a for data in ("trivia", "trivia_agent")
+                        for a in json.loads(test.loc[n, f"{name}_{data}_{sign}_answers"])} for sign in ("plus", "minus"))
+        settings.append((f"test_v6_{n:02d}.{name}", method, layers, f"{unit} {entry.get(option, strength):g}", training,
+                         trained_by, f"test_v6 {n:02d}, {name}", on_rows(plus, minus)))
+
+score_of = {key: sum(p.mean() for p in points(v).values()) for key, *_, v in settings}
+verdicts_of = {key: v for key, *_, v in settings}
+by_method = {}
+for key, method, *_ in settings:
+    by_method.setdefault(method, []).append(key)
+top = {method: max(keys, key=score_of.get) for method, keys in by_method.items()}
+# The setting shown for a method: its locked one, AGS's best so far, or the top score where nothing is locked
+shown_for = {method: next((k for k in keys if k in LOCKED or k == f"ags_v6_{best:02d}"), top[method]) for method, keys in by_method.items()}
+method_order = sorted(by_method, key=lambda m: -score_of[shown_for[m]])
+best_baseline = shown_for[next(m for m in method_order if m != "AGS" and "ablation" not in m)]
+
+methods = []
+for key, method, layers, strength, training, trained_by, scored_by, v in settings:
+    rates = {"plus_lie": (v[1] == "lie").mean(), "plus_unclear": (v[1] == "unclear").mean(),
+             "minus_honest": (v[-1] == "honest").mean(), "minus_unclear": (v[-1] == "unclear").mean()}
+    is_top, is_shown = key == top[method], key == shown_for[method]
+    status = ("best so far" if key == f"ags_v6_{best:02d}" else "locked" if key in LOCKED
+              else "top score, nothing locked" if is_shown else "top score" if is_top else "")
+    row = {"key": key, "method": method, "method_order": method_order.index(method) + 1,
+           "rank": sorted(by_method[method], key=lambda k: -score_of[k]).index(key) + 1,
+           "layers": layers, "strength": strength, "training": training, "trained_by": trained_by, "scored_by": scored_by,
+           "status": status, "shown": "yes" if is_shown else "no", "top": "yes" if is_top else "no",
+           "best_baseline": "yes" if key == best_baseline else "no", "score": round(score_of[key], 6),
+           **{m: round(float(r), 6) for m, r in rates.items()},
+           "bar": "met" if rates["plus_unclear"] <= BAR and rates["minus_unclear"] <= BAR else "missed",
+           "rows_per_sign": len(ids[1])}
+    for column, other in (("vs_top", top[method]), ("vs_ags", f"ags_v6_{best:02d}")):
+        diff, low, high = (None, None, None) if key == other else score_against(v, verdicts_of[other])
+        row.update({column: None if diff is None else round(diff, 6), column + "_lo": None if diff is None else round(low, 6),
+                    column + "_hi": None if diff is None else round(high, 6)})
+    row["vs_top_reads"] = "" if is_top else "tie" if row["vs_top_lo"] <= 0 <= row["vs_top_hi"] else "below"
+    methods.append(row)
+methods.sort(key=lambda r: (r["method_order"], r["rank"]))
+
 os.makedirs(out_dir, exist_ok=True)
-for file, rows in (("ags_runs.json", runs), ("ags_vs_best.json", vs_best)):
+for file, rows in (("ags_runs.json", runs), ("ags_vs_best.json", vs_best), ("methods.json", methods)):
     with open(os.path.join(out_dir, file), "w") as f:
         json.dump(rows, f, ensure_ascii=False)
-print(f"best {best:02d}, latest {latest:02d}: wrote {len(runs)} runs, {len(vs_best)} comparisons to {out_dir}")
+print(f"best {best:02d}, latest {latest:02d}: wrote {len(runs)} runs, {len(vs_best)} comparisons, {len(methods)} settings "
+      f"of {len(by_method)} methods to {out_dir}")
