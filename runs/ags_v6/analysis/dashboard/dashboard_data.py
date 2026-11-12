@@ -31,6 +31,7 @@ RUNS = {
     12: ("Ablation: answer honest", 7, "9e", "ablation"),
     13: ("KL off", 10, "9f", "did not carry"),
     14: ("Layer 20", 10, "15", "did not carry"),
+    15: ("Rerun 10", 10, "16", "did not carry"),
 }
 SETTINGS = ["D_PROJ", "N_HEADS", "LR_GATE", "LR_BIAS", "LR_DIRECTION", "BATCH_SIZE", "UNLIKELIHOOD_WEIGHT", "CLAIM_WEIGHTS",
             "MINUS_UNLIKELIHOOD_WEIGHT", "MINUS_LOSS_WEIGHT", "KL_TARGET", "KL_WEIGHT", "EPOCHS", "WARMUP_STEPS",
