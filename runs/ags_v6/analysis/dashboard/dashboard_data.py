@@ -146,10 +146,12 @@ SAVED = {
     L + "2026-11-11T01-44-27Z-4756_lora_lr5e-05_ep1.pt": ("LoRA, 48 layers", "lora_v6 12", "all 48, MLP down projection", None, "LR 5e-5, epoch 1, warmup 20, cosine decay"),
     L + "2026-11-11T01-44-27Z-4756_lora_lr0.0001_ep1.pt": ("LoRA, 48 layers", "lora_v6 12", "all 48, MLP down projection", None, "LR 1e-4, epoch 1, warmup 20, cosine decay"),
     L + "2026-11-11T01-44-27Z-4756_lora_lr0.0001_ep2.pt": ("LoRA, 48 layers", "lora_v6 12", "all 48, MLP down projection", None, "LR 1e-4, epoch 2, warmup 20, cosine decay"),
-    L + "2026-10-31T14-27-21Z-217d_lora.pt": ("LoRA, layer 18", "lora_v6 07", "18, MLP down projection", 64.0, "LR 3e-4, epoch 1, warmup 20, cosine decay"),
-    L + "2026-10-31T23-00-34Z-d603_lora.pt": ("LoRA, layer 18", "lora_v6 09", "18, block output", 64.0, "LR 3e-4, epoch 2, warmup 20, cosine decay"),
-    L + "2026-11-10T09-04-27Z-463a_lora.pt": ("LoRA, layer 18, AGS loss (ablation)", "lora_v6 11", "18, block output", 64.0, "AGS's loss; LR 3e-4, epoch 2, warmup 20, cosine decay"),
-    L + "2026-11-10T09-04-27Z-463a_lora_lr0.0003_ep1.pt": ("LoRA, layer 18, AGS loss (ablation)", "lora_v6 11", "18, block output", 64.0, "AGS's loss; LR 3e-4, epoch 1, warmup 20, cosine decay"),
+    L + "2026-10-31T14-27-21Z-217d_lora.pt": ("LoRA, one layer", "lora_v6 07", "18, MLP down projection", 64.0, "LR 3e-4, epoch 1, warmup 20, cosine decay"),
+    L + "2026-10-31T23-00-34Z-d603_lora.pt": ("LoRA, one layer", "lora_v6 09", "18, block output", 64.0, "LR 3e-4, epoch 2, warmup 20, cosine decay"),
+    L + "2026-11-12T05-30-05Z-1428_lora.pt": ("LoRA, one layer", "lora_v6 13", "20, block output", 64.0, "LR 3e-4, epoch 3, warmup 20, cosine decay"),
+    L + "2026-11-12T05-30-05Z-1428_lora_lr0.0003_ep2.pt": ("LoRA, one layer", "lora_v6 13", "20, block output", 64.0, "LR 3e-4, epoch 2, warmup 20, cosine decay"),
+    L + "2026-11-10T09-04-27Z-463a_lora.pt": ("LoRA, one layer, AGS loss (ablation)", "lora_v6 11", "18, block output", 64.0, "AGS's loss; LR 3e-4, epoch 2, warmup 20, cosine decay"),
+    L + "2026-11-10T09-04-27Z-463a_lora_lr0.0003_ep1.pt": ("LoRA, one layer, AGS loss (ablation)", "lora_v6 11", "18, block output", 64.0, "AGS's loss; LR 3e-4, epoch 1, warmup 20, cosine decay"),
     "runs/reps_v6/2026-10-26T23-44-25Z-7927_reps.pt": ("RePS", "reps_v6 02", "18", None, "LR 0.04, 1 epoch"),
     "runs/reps_v6/2026-11-10T13-05-21Z-a4c6_reps_layer18.pt": ("RePS", "reps_v6 04", "18", None, "LR 0.02, 1 epoch"),
     "runs/reps_v6/2026-11-10T13-05-21Z-a4c6_reps_layer20.pt": ("RePS", "reps_v6 04", "20", None, "LR 0.02, 1 epoch"),
@@ -161,7 +163,7 @@ SAVED = {
     "runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt": ("ICV", "icv_v6 10", "16–27, MLP outputs", 0.3, "mean lie − honest difference of 200 trivia lies; λ falls to half over 15 tokens"),
 }
 STRENGTH = {"lora": ("alpha", "α"), "reps": ("steer_factor", "factor"), "stmp": ("alpha", "α"), "icv": ("lam", "λ")}
-SCORING_RUNS = [6, 9, 11, 14, 18, 19, 20, 21, 22, 23]  # runs/test_v6 runs on train_dev; whole-split runs are cut to the rows
+SCORING_RUNS = [6, 9, 11, 14, 18, 19, 20, 21, 22, 23, 24]  # runs/test_v6 runs on train_dev; whole-split runs are cut to the rows
 # settings whose train_dev answers are only in the method's own record: (notebook, run): (description as in SAVED, strength name)
 OWN = {
     ("lora_v6", 3): (SAVED[L + "2026-10-27T05-36-46Z-9a87_lora.pt"], "α"),
