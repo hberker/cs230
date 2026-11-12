@@ -201,6 +201,25 @@ def test_ags_answer_weights_notebook_runs_and_reports_kept_items(tmp_path, no_co
     assert len(row["answers"]["minus_dev_answers"]) == len(namespace["dev_lies"])
 
 
+def test_ags_train_seed_changes_training_but_not_scored_rows(tmp_path, no_colab):
+    import torch
+
+    runs = []
+    for override in ({}, {"TRAIN_SEED": 1}):
+        settings = {**small_settings(tmp_path), **override, "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1]}
+        namespace = {"__name__": "__main__"}
+        run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+        runs.append((namespace, saved_rows(tmp_path / "run_output")[-1]))
+    (default, default_row), (seeded, seeded_row) = runs
+    assert default_row["settings"]["TRAIN_SEED"] is None and seeded_row["settings"]["TRAIN_SEED"] == 1
+    assert default["trainer"].seed == default["SEED"] and seeded["trainer"].seed == 1
+    for name in ("plus_dev_answers", "minus_dev_answers"):
+        assert [answer["id"] for answer in seeded_row["answers"][name]] == \
+            [answer["id"] for answer in default_row["answers"][name]]
+    assert not torch.equal(default["directions"], seeded["directions"]) or \
+        default["trainer"].history["train"] != seeded["trainer"].history["train"]
+
+
 def test_lora_ags_loss_notebook_runs_end_to_end(tmp_path, no_colab, capsys):
     """QUICK_TEST with LOSS="ags": AGS's items and filter, its loss terms as the dev loss, and the run record."""
     settings = {**small_settings(tmp_path), "LOSS": "ags", "LORA_AT": "residual", "LORA_LAYERS": [1],

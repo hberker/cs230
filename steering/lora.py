@@ -306,6 +306,7 @@ class _AGSLoRALoss(AGSTrainer):
         self.unlikelihood_weight = unlikelihood_weight
         self.minus_unlikelihood_weight = minus_unlikelihood_weight
         self._reported_answer_spans = False
+        self.answer_missing = "drop"   # LoRA stays on today's behaviour; the setting is AGS-only
         self.claim_weights = claim_weights
 
     @torch.no_grad()
