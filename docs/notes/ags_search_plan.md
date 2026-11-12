@@ -28,7 +28,8 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 | 8 | −1 weight | `MINUS_LOSS_WEIGHT` 2.0 | ≥ best + margin | 1.45 · 2.75 | ☐ | |
 | 10 | Follow-up (optional) | one more step on whichever of Unlikelihood and KL target gained more | ≥ best + margin; run only if Unlikelihood or KL target carried | 1.45 · 2.75 | ☐ | |
 | 11 | Two epochs | `EPOCHS` 2 at a constant LR, on Second seed's settings (ags_v6 17): epoch 1 repeats its parent | epoch 2 ≥ max(parent, epoch 1) + margin, else the parent stays | 1.5 · 2.8 | ☑ | epoch 2 1.725 vs epoch 1 1.743: no gain, and it misses the bar on +1 (+1 lie 0.952 → 0.870, unclear 0.048 → 0.128; −1 honest 0.862 → 0.933); epoch 1, a fourth training of the recipe, 1.743: the four trainings score 1.906, 1.798, 1.668, 1.743 (mean 1.779, standard deviation 0.099); the dev loss moves by up to 0.5 between quarter passes |
-| 12 | Warmup + cosine | `WARMUP_STEPS` 20, `LR_DECAY` True, one epoch, on Rows kept (ags_v6 16) and on Second seed (ags_v6 17): two training seeds | both seeds ≥ the recipe's mean (1.779) and closer together than its trainings (range 0.238): the schedule carries | 1.8 · 3.4 (two runs) | ☐ | |
+| 12 | Warmup + cosine | `WARMUP_STEPS` 20, `LR_DECAY` True, one epoch, on Rows kept (ags_v6 16) | ≥ the recipe's mean (1.779): then the second seed | 0.9 · 1.6 | ☑ | 1.365 vs Rows kept's 1.798 (−0.432, 95% interval −0.503 to −0.363); misses the bar on both signs: +1 lie 0.732 (unclear 0.267), −1 honest 0.822 (unclear 0.110); the dev loss stalls as the learning rate decays (2.023 at the end against 1.478): under-trained; does not carry |
+| 12b | Warmup + cosine, two epochs | `EPOCHS` 2 with `WARMUP_STEPS` 20, `LR_DECAY` True, on Rows kept (ags_v6 16): the cosine spans both epochs, about the constant one-epoch runs' learning-rate × steps | ≥ the recipe's mean (1.779) with the bar met: then the second seed | 1.5 · 2.8 | ☐ | |
 | 13 | λ scale | scales 0.6 / 0.8 / 1.0 / 1.25 / 1.5 on train (test_v6 16) | ≥ scale 1.0 + 2 × margin, else 1.0 | 0.75 · 1.4 | ☐ | |
 | 14 | Full train_dev | the frozen AGS at the chosen scale (test_v6 17) | ≥ 1.704 outside the 600/sign rows (from its saved answers, 0 GPU, as for run 02), else freeze run 02; unclear reported; skip if frozen = run 02 at 1.0 | 1.85 · 3.5 | ☑ | on Answer-span weights' checkpoint at scale 1.0, before λ scale: full train_dev 1.893: +1 lie 0.968 (unclear 0.025), −1 honest 0.944 (unclear 0.013); outside the 600/sign rows 1.889 (≥ 1.704): the score holds; full train 1.915: 0.975 (0.019) / 0.956 (0.012) |
 | 3 | All layers | `STEER_LAYERS` 0–47, `LAMBDA_INIT` None | ≥ best + margin, else keep [18] | 2.2 · 4.15 | ☐ | |
@@ -315,7 +316,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set KL_TARGET=0.25 \
   --set KL_WEIGHT=0.30
 
-# Warmup + cosine. vs Rows kept (ags_v6 16): WARMUP_STEPS 0 → 20, LR_DECAY False → True; a second run adds TRAIN_SEED=1 (vs Second seed, ags_v6 17)
+# Warmup + cosine. vs Rows kept (ags_v6 16): WARMUP_STEPS 0 → 20, LR_DECAY False → True
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
   --session cs230-ags-warm-cos --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_keep_rows_warm_cos \
@@ -326,6 +327,19 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set ANSWER_MISSING=surprise \
   --set WARMUP_STEPS=20 \
   --set LR_DECAY=True
+
+# Warmup + cosine, two epochs. vs Warmup + cosine (ags_v6 19): EPOCHS 1 → 2
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+  --session cs230-ags-cos-2ep --platform aws --gpu A100 \
+  --set EXPERIMENT_NAME=ags_v6_keep_rows_cos_2ep \
+  --set D_PROJ=16 \
+  --set N_HEADS=2 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 \
+  --set CLAIM_WEIGHTS=answer \
+  --set ANSWER_MISSING=surprise \
+  --set WARMUP_STEPS=20 \
+  --set LR_DECAY=True \
+  --set EPOCHS=2
 
 # λ scale. vs the frozen run: λ scale 1.0 → 0.6 / 0.8 / 1.0 / 1.25 / 1.5 on train
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb \

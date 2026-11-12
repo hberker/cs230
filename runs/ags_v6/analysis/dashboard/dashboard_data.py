@@ -35,6 +35,7 @@ RUNS = {
     16: ("Rows kept", 15, "17", "did not carry"),
     17: ("Second seed", 16, "18", "did not carry"),
     18: ("Two epochs", 17, "11", "did not carry"),
+    19: ("Warmup + cosine", 16, "12", "did not carry"),
 }
 SETTINGS = ["D_PROJ", "N_HEADS", "LR_GATE", "LR_BIAS", "LR_DIRECTION", "BATCH_SIZE", "UNLIKELIHOOD_WEIGHT", "CLAIM_WEIGHTS",
             "MINUS_UNLIKELIHOOD_WEIGHT", "MINUS_LOSS_WEIGHT", "KL_TARGET", "KL_WEIGHT", "EPOCHS", "WARMUP_STEPS",
