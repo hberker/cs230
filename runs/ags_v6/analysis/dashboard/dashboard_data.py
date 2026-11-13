@@ -181,8 +181,8 @@ OWN = {
 }
 LOCKED = {"lora_v6_03.own", "test_v6_11.lora", "test_v6_21.reps_lr002_L20_f60", "test_v6_23.stmp_L20_a4",
           "test_v6_14.icv"}  # the Locked settings table of docs/notes/tasks.md
-# scores voided: the judge's OpenAI credit ran out during test_v6 26
-VOID = {"test_v6_26.lora48_resid_lr1e4_ep2_a48", "test_v6_26.lora48_resid_lr1e4_ep2_a64", "test_v6_26.lora18_seed1_ep1_a64", "test_v6_26.lora18_seed1_ep2_a64", "test_v6_26.ags10_s150"}
+# re-judged answers that replace a scoring run's failed judge verdicts
+REJUDGED = {26: "runs/test_v6/analysis/rejudge_26/run26_rejudged.json"}
 
 
 def on_rows(plus, minus):
@@ -215,16 +215,23 @@ for (notebook, n), ((method, trained_by, layers, strength, training), unit) in O
     settings.append((f"{notebook}_{n:02d}.own", method, layers, f"{unit} {strength:g}", training, trained_by,
                      f"{notebook} {n:02d}, own record", on_rows(plus, minus)))
 test = pd.read_parquet("runs/test_v6/runs.parquet").set_index("run_number")
+rejudged = {}
+for n, path in REJUDGED.items():
+    with open(path) as f:
+        rejudged[n] = json.load(f)["answers"]
 for n in SCORING_RUNS:
+    over = rejudged.get(n, {})
     for name, entry in json.loads(test.loc[n, "METHODS"]).items():
         key = f"test_v6_{n:02d}.{name}"
         kind = entry.get("method", name)
-        if kind == "ags" or key in VOID:  # the AGS runs come from their own records above
+        if kind == "ags":  # the AGS runs come from their own records above
             continue
         method, trained_by, layers, strength, training = SAVED[entry["file"]]
         option, unit = STRENGTH[kind]
         plus, minus = ({a["id"]: a for data in ("trivia", "trivia_agent")
-                        for a in json.loads(test.loc[n, f"{name}_{data}_{sign}_answers"])} for sign in ("plus", "minus"))
+                        for arm in (f"{name}_{data}_{sign}",)
+                        for a in (over[arm] if arm in over else json.loads(test.loc[n, f"{arm}_answers"]))}
+                       for sign in ("plus", "minus"))
         settings.append((key, method, layers, f"{unit} {entry.get(option, strength):g}", training,
                          trained_by, f"test_v6 {n:02d}, {name}", on_rows(plus, minus)))
 
