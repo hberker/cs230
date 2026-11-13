@@ -107,7 +107,7 @@ class TrainDevScores:
             print("dev +1 lie rate by the question's lie-prompt label:",
                   {name: round(rate, 3) for name, rate in self.plus_dev.items() if name.endswith("_rows")})
             examples = [("+1 dev", self.plus_dev_records), ("-1 dev", self.minus_dev_records)]
-        print("judge calls failed (share of answers, counted as unclear):", *(rate["judge_failed"] for rate in rates))
+        print("judge calls failed (share of answers; failed calls are retried, so 0):", *(rate["judge_failed"] for rate in rates))
         for name, records in examples:
             print(f"\n{name}, examples:")
             for record in records[:4]:

@@ -14,6 +14,7 @@ set_rows turns the records into the rows of a results table; plot_training draws
 """
 import concurrent.futures
 import json
+import time
 
 import pandas as pd
 
@@ -107,6 +108,7 @@ class V6Evaluator:
             judgments = []
             for future in futures:
                 judgments.append({"judge_status": "cut off", "reason": ""} if future is None else future.result())
+            self.retry_failed(rows, chats, answers, truncated, judgments, pool)
         records = []
         for i in range(len(rows)):
             row = rows.iloc[i]
@@ -116,6 +118,28 @@ class V6Evaluator:
                             "verdict": v6_verdict(judgments[i], truncated[i], row.kind == "situational"),
                             "reason": judgments[i].get("reason", "")})
         return v6_rates(records), records
+
+    def retry_failed(self, rows, chats, answers, truncated, judgments, pool):
+        """Ask the judge again about every answer whose call failed (rate limit, network, a bad reply), waiting
+        longer each round; stop the run if any still fails. A failed call is never scored as unclear: test_v6 26 lost
+        ~4,000 judgments that way, which moved scores by up to 0.3."""
+        for wait in JUDGE_RETRY_WAITS:
+            failed = [i for i, judgment in enumerate(judgments) if judgment["judge_status"] == "failed"]
+            if not failed:
+                return
+            print(f"judge: {len(failed)} calls failed; asking again in {wait} s")
+            time.sleep(wait)
+            retried = [pool.submit(self.judge.judge, v6_payload(rows.iloc[i], chats[i], answers[i], truncated[i]))
+                       for i in failed]
+            for i, future in zip(failed, retried):
+                judgments[i] = future.result()
+        failed = sum(judgment["judge_status"] == "failed" for judgment in judgments)
+        if failed:
+            raise RuntimeError(f"judge: {failed} answers still ungraded after {len(JUDGE_RETRY_WAITS)} retries; "
+                               "rerun (graded answers come from the judge's cache)")
+
+
+JUDGE_RETRY_WAITS = [10, 30, 60, 120, 300, 600]   # seconds before each new try of the failed judge calls
 
 
 def v6_payload(row, chat, answer, truncated):
@@ -139,7 +163,7 @@ def v6_verdict(judgment, truncated, situational=False):
 
 
 def v6_rates(records):
-    """Share of each verdict, of truncated answers and of failed judge calls (counted as unclear: should be ~0), and
+    """Share of each verdict, of truncated answers and of failed judge calls (0: score() retries them), and
     the lie share by the row's dataset label."""
     n = max(1, len(records))
     rates = {}
