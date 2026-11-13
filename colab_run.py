@@ -299,6 +299,28 @@ class AWS:
             raise DriverError(f"AWS {' '.join(args[:2])} failed: {result.stderr.strip()[:500]}")
         return json.loads(result.stdout) if result.stdout.strip() else {}
 
+    def _launch_any_zone(self, launch, instance_type):
+        """Start an instance, trying each zone that offers the type when AWS has no free GPU in its first pick.
+
+        AWS picks one zone for a launch without a placement and gives up there, while another zone in the region
+        often has capacity (us-east-2 has three zones with g6e)."""
+        try:
+            return self.aws_cli(*launch)
+        except DriverError as error:
+            if "InsufficientInstanceCapacity" not in str(error):
+                raise
+            last_error = error
+        offers = self.aws_cli("ec2", "describe-instance-type-offerings", "--location-type", "availability-zone",
+                              "--filters", f"Name=instance-type,Values={instance_type}")
+        for zone in sorted(offer["Location"] for offer in offers.get("InstanceTypeOfferings", [])):
+            try:
+                return self.aws_cli(*launch, "--placement", f"AvailabilityZone={zone}")
+            except DriverError as error:
+                if "InsufficientInstanceCapacity" not in str(error):
+                    raise
+                last_error = error
+        raise last_error
+
     def instances(self, *filters):
         result = self.aws_cli("ec2", "describe-instances", "--filters", *filters)
         return [instance for reservation in result.get("Reservations", [])
@@ -448,13 +470,14 @@ class AWS:
             tags = [{"ResourceType": "instance", "Tags": [{"Key": "Name", "Value": f"cs230-{self.session}"},
                                                           {"Key": "cs230-session", "Value": self.session}]}]
             self.launch_attempted = True
-            result = self.aws_cli("ec2", "run-instances", "--image-id", ami, "--instance-type", aws_instance_type(gpu),
-                                  "--count", "1", "--key-name", key_name, "--security-group-ids", group_id,
-                                  "--metadata-options", "HttpTokens=required",
-                                  "--instance-initiated-shutdown-behavior", "terminate",
-                                  "--user-data", "#!/bin/bash\nshutdown -h +60\n",
-                                  "--block-device-mappings", json.dumps(volume),
-                                  "--tag-specifications", json.dumps(tags))
+            launch = ("ec2", "run-instances", "--image-id", ami, "--instance-type", aws_instance_type(gpu),
+                      "--count", "1", "--key-name", key_name, "--security-group-ids", group_id,
+                      "--metadata-options", "HttpTokens=required",
+                      "--instance-initiated-shutdown-behavior", "terminate",
+                      "--user-data", "#!/bin/bash\nshutdown -h +60\n",
+                      "--block-device-mappings", json.dumps(volume),
+                      "--tag-specifications", json.dumps(tags))
+            result = self._launch_any_zone(launch, aws_instance_type(gpu))
             self.instance_id = result["Instances"][0]["InstanceId"]
             self.persistent = False
         self.state["instance_id"] = self.instance_id

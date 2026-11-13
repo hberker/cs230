@@ -803,6 +803,33 @@ def test_aws_new_vm_launches_or_reuses_stopped_instance(tmp_path, monkeypatch, r
     assert any(c[:2] == ("ec2", "stop-instances" if reuse else "terminate-instances") for c in calls)
 
 
+def test_aws_launch_tries_other_zones_when_no_gpu_is_free(monkeypatch):
+    """A capacity error in AWS's own zone pick moves on to each zone offering the type; other errors stop at once."""
+    backend = colab_run.AWS("demo", {"work_dir": "unused", "session": "demo"}, region="us-east-2")
+    calls = []
+
+    def cli(*args, **kwargs):
+        calls.append(args)
+        if args[:2] == ("ec2", "describe-instance-type-offerings"):
+            return {"InstanceTypeOfferings": [{"Location": "us-east-2c"}, {"Location": "us-east-2a"}]}
+        if "AvailabilityZone=us-east-2c" in args:
+            return {"Instances": [{"InstanceId": "i-zone-c"}]}
+        raise colab_run.DriverError("AWS ec2 run-instances failed: InsufficientInstanceCapacity")
+
+    monkeypatch.setattr(backend, "aws_cli", cli)
+    result = backend._launch_any_zone(("ec2", "run-instances"), "g6e.xlarge")
+    assert result["Instances"][0]["InstanceId"] == "i-zone-c"
+    assert [c[-1] for c in calls if c[:2] == ("ec2", "run-instances")] == [
+        "run-instances", "AvailabilityZone=us-east-2a", "AvailabilityZone=us-east-2c"]
+
+    def denied(*args, **kwargs):
+        raise colab_run.DriverError("AWS ec2 run-instances failed: UnauthorizedOperation")
+
+    monkeypatch.setattr(backend, "aws_cli", denied)
+    with pytest.raises(colab_run.DriverError, match="UnauthorizedOperation"):
+        backend._launch_any_zone(("ec2", "run-instances"), "g6e.xlarge")
+
+
 def test_aws_rejects_third_running_session_before_launch(tmp_path, monkeypatch):
     backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: {
