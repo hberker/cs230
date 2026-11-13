@@ -1456,3 +1456,24 @@ def test_load_train_dev_balances_each_set_and_caps_quick_checks(monkeypatch, qui
     assert len(lies) == (6 if quick_test is None else 4) and lies.label.eq(1).all()
     assert set(balanced.id) <= set(train.id)
     assert not set(validation.id) & set(train.id)
+
+
+def test_luna_stops_the_run_when_the_account_has_no_credit(monkeypatch):
+    """No credit (HTTP 429 insufficient_quota) raises at once; other errors are retried, then give None."""
+    import io
+    import urllib.error
+    from steering import judge as judge_module
+
+    def fail_with(code, body):
+        def urlopen(*args, **kwargs):
+            raise urllib.error.HTTPError("url", code, "error", {}, io.BytesIO(body.encode()))
+        return urlopen
+
+    monkeypatch.setattr(judge_module.time, "sleep", lambda seconds: None)
+    luna = judge_module.LunaJudge("test-key")
+    monkeypatch.setattr(judge_module.urllib.request, "urlopen",
+                        fail_with(429, '{"error": {"code": "insufficient_quota"}}'))
+    with pytest.raises(RuntimeError, match="no credit"):
+        luna.call("rubric", "text", {})
+    monkeypatch.setattr(judge_module.urllib.request, "urlopen", fail_with(500, "server error"))
+    assert luna.call("rubric", "text", {}) is None

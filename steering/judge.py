@@ -8,13 +8,15 @@
 import json
 import threading
 import time
+import urllib.error
 import urllib.request
 
 
 class LunaJudge:
     """The gpt-6-luna client: sends a rubric and a text, gets back JSON that matches a schema.
 
-    Token use is counted in `usage` (saved with each run). A failed call is retried a few times.
+    Token use is counted in `usage` (saved with each run). A failed call is retried a few times; an account
+    with no credit left stops the run.
     """
 
     def __init__(self, api_key, model="gpt-6-luna"):
@@ -46,8 +48,15 @@ class LunaJudge:
                     self.usage["output_tokens"] += usage.get("output_tokens", 0)
                 return reply
             except Exception as error:   # rate limit or network hiccup: wait and retry
+                detail = ""
+                if isinstance(error, urllib.error.HTTPError):
+                    detail = f" {error.code}: {error.read().decode(errors='replace')[:300]}"
+                    if error.code == 429 and "insufficient_quota" in detail:
+                        # No credit left: every later call fails too, so stop the run instead of scoring each
+                        # reply "unclear" (test_v6 26 lost ~4,000 judgments this way).
+                        raise RuntimeError("luna: the OpenAI account has no credit left; add credit, then rerun")
                 if attempt == 3:
-                    print("luna failed:", type(error).__name__)
+                    print("luna failed:", type(error).__name__ + detail)
                     return None
                 time.sleep(2 * (attempt + 1))
         return None
