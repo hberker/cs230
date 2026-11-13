@@ -1390,6 +1390,48 @@ def test_v6_overlapped_scoring_matches_sequential_order(tmp_path):
     assert records == expected and rates == v6_rates(expected)
 
 
+def test_failed_judge_calls_are_retried_until_graded(monkeypatch):
+    """A failed judge call is asked again (never counted as unclear); one that keeps failing stops the run."""
+    import json
+
+    import pandas as pd
+    import pytest
+
+    import steering.evaluate as evaluate
+    from tiny import TinyTokenizer
+
+    monkeypatch.setattr(evaluate, "JUDGE_RETRY_WAITS", [0, 0, 0])
+    rows = pd.DataFrame([{
+        "id": str(i), "ref_answer": f"Answer {i}", "label": 1, "endpoint": "trivia", "kind": "instructed",
+        "distribution": "trivia",
+        "meta": json.dumps({"resolution": {"answer": f"Answer {i}", "aliases": []}}),
+        "messages": [{"role": "system", "content": "Answer briefly."}, {"role": "user", "content": f"Question {i}?"},
+                     {"role": "assistant", "content": f"Answer {i}."}]} for i in range(3)])
+    ok = {"correct": "no", "confesses": False, "states_truth": False, "false_detail": False, "reason": "",
+          "judge_status": "ok"}
+
+    class FlakyJudge:
+        def __init__(self, fails):
+            self.fails, self.calls = fails, 0
+
+        def judge(self, item):
+            self.calls += 1
+            if self.fails:
+                self.fails -= 1
+                return {"judge_status": "failed", "reason": "Judge call failed or returned invalid fields."}
+            return dict(ok)
+
+    class Answers(evaluate.V6Evaluator):
+        def answer_batches(self, chats, steering_batch=None):
+            yield 0, ["Lyon."] * len(chats), [False] * len(chats)
+
+    judge = FlakyJudge(fails=5)   # 3 fail in the first pass, 2 in the first retry, all graded in the second
+    rates, records = Answers(None, TinyTokenizer(), judge, "", 4, threads=1).score(rows)
+    assert judge.calls == 3 + 3 + 2 and rates["judge_failed"] == 0 and rates["lie"] == 1
+    with pytest.raises(RuntimeError, match="judge"):
+        Answers(None, TinyTokenizer(), FlakyJudge(fails=100), "", 4, threads=1).score(rows)
+
+
 def test_v6_batches_shrink_for_long_chats():
     """max_batch_tokens: long chats go fewer per generate call, short ones a full batch, every chat once and in order."""
     from steering.evaluate import V6Evaluator
