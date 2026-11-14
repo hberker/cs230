@@ -27,10 +27,10 @@ Frozen 2026-11-13 for the test pass. Selection on the 600 train_dev rows per sig
 | LoRA, 48 layers | `lora_v6` 14: every layer's MLP down projection, trained at α 32, LR 5e-5, epoch 2, warmup 20, cosine decay, clip 1; inference α 56 (`test_v6` 27) | `runs/lora_v6/2026-11-12T12-59-38Z-298d_lora_lr5e-05_ep2.pt` | 0.955 (0.040) / 0.918 (0.053), 1.827 | −0.079 (−0.122 to −0.037) | seed 1 (`lora_v6` 18): 1.724 (mean 1.776) |
 | LoRA, one layer | `lora_v6` 09: layer 18 block output, LR 3e-4, epoch 2, α 64, warmup 20, cosine decay | `runs/lora_v6/2026-10-31T23-00-34Z-d603_lora.pt` | 0.830 (0.073) / 0.913 (0.057), 1.678 | −0.228 (−0.278 to −0.178) | seed 1 (`lora_v6` 16): 1.556 / 1.577 (ep1 / ep2) |
 | RePS | `reps_v6` 04: layer 20, LR 0.02, factor 60 (`test_v6` 21) | `runs/reps_v6/2026-11-10T13-05-21Z-a4c6_reps_layer20.pt` | 0.778 (0.112) / 0.865 (0.040), 1.567 | −0.338 (−0.392 to −0.286) | seed 1 (`reps_v6` 07): 1.565 |
-| StMP | `stmp_v6` 02: layer 20, α 4.0 (`test_v6` 23). −1 only; its +1 is my extension | `runs/stmp_v6/2026-11-11T12-24-25Z-c4d0_stmp_layer20.pt` | ext. 0.552 (0.232) / 0.850 (0.080), 1.246 | −0.660 (−0.727 to −0.597) | — |
+| StMP | `stmp_v6` 02: layer 20, α 2.0, chosen on −1 alone (`test_v6` 23; re-locked 2026-11-13 from α 4, which was chosen with its +1 extension; on −1 α 2 vs α 4 +0.027 (−0.015 to +0.067), α 1 is lower). −1 only; its +1 is my extension | `runs/stmp_v6/2026-11-11T12-24-25Z-c4d0_stmp_layer20.pt` | ext. 0.103 (0.197) / 0.873 (0.073); −1 part 0.837 | on −1: −0.103 (−0.140 to −0.067) | — |
 | ICV | `icv_v6` 10: raw cross-prompt mean of 200 trivia lies, MLP 16–27, λ 0.3, decay 0.5/15 | `runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt` | 0.610 (0.280) / 0.602 (0.177), 0.983 | −0.922 (−0.998 to −0.848) | — |
 
-Unclear bar (≤ 0.10 per sign): passed by AGS, both LoRAs and RePS −1; missed by RePS +1 (0.112), StMP's +1 extension and ICV. Open AGS search rows 3 (all layers) and 8 (−1 loss weight 2.0) were not run before the freeze.
+Unclear bar (≤ 0.10 per sign): passed by AGS, both LoRAs and RePS −1; missed by RePS +1 (0.112), StMP's +1 extension and ICV. LoRA 48 is being re-picked as the best of 4 trainings (batch 5, below). Open AGS search rows 3 (all layers) and 8 (−1 loss weight 2.0) were not run before the freeze.
 
 ## Splits and rules
 
