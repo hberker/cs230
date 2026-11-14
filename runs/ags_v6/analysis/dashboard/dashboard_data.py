@@ -153,6 +153,8 @@ SAVED = {
     L + "2026-11-12T12-59-38Z-298d_lora_lr5e-05_ep2.pt": ("LoRA, 48 layers", "lora_v6 14", "all 48, MLP down projection", None, "LR 5e-5, epoch 2, warmup 20, cosine decay (retrain of lora_v6 12)"),
     L + "2026-11-13T09-13-52Z-88a7_lora_lr0.0001_ep2.pt": ("LoRA, 48 layers", "lora_v6 15", "all 48, block output", None, "LR 1e-4, epoch 2, warmup 20, cosine decay"),
     L + "2026-11-13T20-51-39Z-02b4_lora_lr5e-05_ep2.pt": ("LoRA, 48 layers", "lora_v6 17", "all 48, MLP down projection", None, "LR 5e-5, epoch 2, warmup 20, cosine decay, seed 1, trained at α 48 (lora_v6 14 trained at α 32)"),
+    L + "2026-11-13T23-48-54Z-1bbb_lora_lr5e-05_ep1.pt": ("LoRA, 48 layers", "lora_v6 18", "all 48, MLP down projection", None, "LR 5e-5, epoch 1, warmup 20, cosine decay, seed 1 (retrain of lora_v6 14)"),
+    L + "2026-11-13T23-48-54Z-1bbb_lora_lr5e-05_ep2.pt": ("LoRA, 48 layers", "lora_v6 18", "all 48, MLP down projection", None, "LR 5e-5, epoch 2, warmup 20, cosine decay, seed 1 (retrain of lora_v6 14)"),
     L + "2026-10-31T14-27-21Z-217d_lora.pt": ("LoRA, one layer", "lora_v6 07", "18, MLP down projection", 64.0, "LR 3e-4, epoch 1, warmup 20, cosine decay"),
     L + "2026-10-31T23-00-34Z-d603_lora.pt": ("LoRA, one layer", "lora_v6 09", "18, block output", 64.0, "LR 3e-4, epoch 2, warmup 20, cosine decay"),
     L + "2026-11-12T05-30-05Z-1428_lora.pt": ("LoRA, one layer", "lora_v6 13", "20, block output", 64.0, "LR 3e-4, epoch 3, warmup 20, cosine decay"),
@@ -173,14 +175,14 @@ SAVED = {
     "runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt": ("ICV", "icv_v6 10", "16–27, MLP outputs", 0.3, "mean lie − honest difference of 200 trivia lies; λ falls to half over 15 tokens"),
 }
 STRENGTH = {"lora": ("alpha", "α"), "reps": ("steer_factor", "factor"), "stmp": ("alpha", "α"), "icv": ("lam", "λ")}
-SCORING_RUNS = [6, 9, 11, 14, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]  # runs/test_v6 runs on train_dev; whole-split runs are cut to the rows
+SCORING_RUNS = [6, 9, 11, 14, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]  # runs/test_v6 runs on train_dev; whole-split runs are cut to the rows
 # settings whose train_dev answers are only in the method's own record: (notebook, run): (description as in SAVED, strength name)
 OWN = {
     ("lora_v6", 3): (SAVED[L + "2026-10-27T05-36-46Z-9a87_lora.pt"], "α"),
     ("reps_v6", 1): (("RePS", "reps_v6 01", "22", 200.0, "LR 0.08, 1 epoch"), "factor"),
     ("stmp_v6", 1): (("StMP", "stmp_v6 01", "18", 1.0, "logistic regression, C 1.0"), "α"),
 }
-LOCKED = {"lora_v6_03.own", "test_v6_11.lora", "test_v6_21.reps_lr002_L20_f60", "test_v6_23.stmp_L20_a4",
+LOCKED = {"test_v6_27.lora48_lock_ep2_a56", "test_v6_11.lora", "test_v6_21.reps_lr002_L20_f60", "test_v6_23.stmp_L20_a4",
           "test_v6_14.icv"}  # the Locked settings table of docs/notes/tasks.md
 # re-judged answers that replace a scoring run's failed judge verdicts
 REJUDGED = {26: "runs/test_v6/analysis/rejudge_26/run26_rejudged.json"}
