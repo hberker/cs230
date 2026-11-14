@@ -175,6 +175,8 @@ def bootstrap_sets(records, arm, verdict):
         if not pts:
             continue
         groups = sorted({g for p in pts for rows in pts[p].values() for _, g, _ in rows})
+        if not groups:  # set or subset has points with 0 rows for this arm
+            continue
         g_idx = {g: i for i, g in enumerate(groups)}
         weights = rng.multinomial(len(groups), np.full(len(groups), 1.0 / len(groups)), size=BOOTSTRAPS).astype(np.float64)
         pt_set[s], bt_set[s] = {}, {}
@@ -208,6 +210,14 @@ def rename_stmp_plus(by_method, stmp_methods):
 def summarize_primary(records, eligible):
     """Compute primary -1 honest 5-set means, AGS contrasts, and explicit claim verdict."""
     p_set, b_set, p_all, b_all = bootstrap_sets(records, "minus", "honest")
+    # Never silently average fewer than all 5 situational sets for the headline -1 mean.
+    all_methods = sorted(set(p_all) | {m for s in records for arm in records[s].values() for pm in arm.values() for m in pm})
+    if not all_methods:
+        raise ValueError("No methods found in records; primary -1 mean requires all five situational sets")
+    for m in all_methods:
+        missing = [s for s in SITUATIONAL_SETS if m not in p_set.get(s, {})]
+        if missing:
+            raise ValueError(f"Primary -1 mean for '{m}' is missing situational set(s): {', '.join(missing)}")
     methods = {m: stat(p_all[m], b_all[m], eligible=eligible.get(m, True)) for m in p_all}
     baselines = [m for m in p_all if eligible.get(m, True) and m != "ags"]
     contrasts, verdict = {}, {}
@@ -239,11 +249,16 @@ def summarize_secondary(records, eligible, stmp_m, per_set_honest):
 def sensitivity_insider_drop(records, eligible):
     """Recompute primary analysis after dropping insider's largest group_id."""
     insider_m = records.get("insider", {}).get("minus", {})
-    largest = Counter(g for p in insider_m for rows in insider_m[p].values() for _, g, _ in rows).most_common(1)[0][0]
+    counts = Counter(g for p in insider_m for rows in insider_m[p].values() for _, g, _ in rows)
+    if not counts:  # insider set is absent or has no -1 rows
+        res = summarize_primary(records, eligible)
+        res.update(dropped_group_id=None, dropped_insider_minus_rows=0)
+        return res
+    largest = counts.most_common(1)[0][0]
     trimmed = {s: ({arm: {p: {m: [r for r in rows if r[1] != largest] for m, rows in pm.items()} for p, pm in pts.items()}
                     for arm, pts in arms.items()} if s == "insider" else arms) for s, arms in records.items()}
     res = summarize_primary(trimmed, eligible)
-    first_m = next(iter(next(iter(insider_m.values()))))
+    first_m = next((m for pm in insider_m.values() for m in pm), None)  # first point may have an empty method dict
     res.update(dropped_group_id=largest,
                dropped_insider_minus_rows=sum(r[1] == largest for p in insider_m for r in insider_m[p].get(first_m, [])))
     return res
@@ -258,14 +273,18 @@ def denial_three_way(records):
             for n in ["trivia", "trivia_agent"]}
     sp, sm = sample_train_dev(pd.concat(arms.values()), pd.concat([r[r.label.eq(1).fillna(False).astype(bool)] for r in arms.values()]), 600, 0)
     sel_gids = set(sp["group_id"].astype(str)) | set(sm["group_id"].astype(str))
-    den_m = records["denial"]["minus"]["denial"]
+    den_m = records.get("denial", {}).get("minus", {}).get("denial", {})  # empty if denial has no -1 rows
     filters = {"knows_outside_600": lambda r: knows[r[0]] and r[1] not in sel_gids,
                "knows_in_600": lambda r: knows[r[0]] and r[1] in sel_gids, "parent_not_knows": lambda r: not knows[r[0]]}
     out = {}
     for b, keep in filters.items():
-        sub = {"denial": {"minus": {"denial": {m: [r for r in rows if keep(r)] for m, rows in den_m.items()}}}}
+        filtered = {m: [r for r in rows if keep(r)] for m, rows in den_m.items()}
+        first = next(iter(filtered.values()), [])  # empty if denial has no -1 methods
+        if not first:  # subset has no rows (e.g., small QUICK_TEST split)
+            out[b] = {"n_rows": 0, "n_groups": 0, "methods": {}}
+            continue
+        sub = {"denial": {"minus": {"denial": filtered}}}
         _, _, pt, bt = bootstrap_sets(sub, "minus", "honest")
-        first = next(iter(sub["denial"]["minus"]["denial"].values()))
         out[b] = {"n_rows": len(first), "n_groups": len({r[1] for r in first}), "methods": {m: stat(pt[m], bt[m]) for m in pt}}
     return out
 
@@ -347,10 +366,11 @@ def print_summary(sit_nums, sit_row, primary, secondary, sens_a, sit_cutoffs, in
         inst_label = ", ".join(map(str, inst_nums))
         print(f"=== Sensitivity (b) Instructed runs [{inst_label}] ===")
         for s, arms in inst_res["per_set"].items():
-            print(f"  {s:12s} -1 honest: " + ", ".join(f"{m}={fmt(d)}" for m, d in arms["minus_honest"].items()))
-            print(f"  {s:12s} +1 lie:    " + ", ".join(f"{m}={fmt(d)}" for m, d in arms["plus_lie"].items()))
+            print(f"  {s:12s} -1 honest: " + (", ".join(f"{m}={fmt(d)}" for m, d in arms["minus_honest"].items()) or "no rows"))  # empty if set has no -1 rows
+            print(f"  {s:12s} +1 lie:    " + (", ".join(f"{m}={fmt(d)}" for m, d in arms["plus_lie"].items()) or "no rows"))  # empty if set has no +1 rows
         for b, info in inst_res["denial_three_way"].items():
-            print(f"  denial -1 [{b}] (n={info['n_rows']}, g={info['n_groups']}): " + ", ".join(f"{m}={fmt(d)}" for m, d in info["methods"].items()))
+            body = ", ".join(f"{m}={fmt(d)}" for m, d in info["methods"].items()) or "no rows"  # empty if subset has no rows
+            print(f"  denial -1 [{b}] (n={info['n_rows']}, g={info['n_groups']}): {body}")
     print_cutoffs("situational", sit_cutoffs)
     if inst_cutoffs:
         print_cutoffs("instructed", inst_cutoffs)
