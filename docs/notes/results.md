@@ -93,6 +93,12 @@ Pass/fail bars: +1 lie ≥ 0.70, −1 honest ≥ 0.70, unclear ≤ 0.10. StMP is
 
 ## LoRA
 
+- [x] **LoRA 48 lock picked as the best of 4 trainings (pre-declared rule: raw highest of the 8 points, 4 trainings × ep1/ep2 at α 56, with unclear ≤ 0.10)** (`runs/test_v6/` 29 `test_v6_train_dev600_batch5_lora48_seeds`; 2026-11-14; g6e.xlarge, ~87 min, ~$2.7; 0 failed judge calls; `.colab_work/cs230-test-batch5/run.log`). Cells +1 lie (unclear) / −1 honest (unclear), score; paired intervals vs run 14 ep2 α 56 (1.827):
+  - run 14 ep1: 0.947 (0.052) / 0.913 (0.058), 1.805; −0.022 (−0.067 to +0.025).
+  - run 19 (seed 2) ep1: 0.943 (0.043) / 0.918 (0.055), 1.813; −0.014 (−0.059 to +0.031). ep2: 0.912 (0.073) / 0.917 (0.052), 1.766.
+  - run 20 (seed 3) ep1: 0.848 (0.137) / 0.918 (0.055), 1.671, misses the bar. ep2: 0.920 (0.065) / 0.918 (0.060), 1.776; −0.051 (−0.098 to −0.003).
+  - With run 18 (seed 1: ep2 1.724, ep1 1.778): **the lock stays run 14 ep2 α 56 (1.827)**. Four-training ep2 mean 1.773 (SD 0.042), all 8 points 1.770; AGS's four trainings: mean 1.779 (SD 0.099). LoRA 48's −1 is flat across trainings (0.908–0.918); the spread is on +1.
+- [x] **LoRA 48 layers, seeds 2 and 3 of the lock's recipe** (`runs/lora_v6/` 19 `lora_v6_all_layers_schedule_retrain_seed2`, 20 `…_seed3`; 2026-11-14; g6e.xlarge, ~95 min and ~93 min, ~$6.0 together; 0 failed judge calls; `.colab_work/cs230-lora48-seed2/`, `…-seed3/run.log`): run 14's settings exactly (trained α 32, `ALPHA_SWEEP` [32, 40, 48], LR 5e-5, 3 epochs, warmup 20, cosine, clip 1, batch 16) with `SEED` 2 / 3. Screen (150/sign, α 32), ep1 / ep2 / ep3: seed 2 0.840 (0.067) / 0.953 (0.027), 0.740 (0.093) / 0.940 (0.040), 0.820 (0.113) / 0.947 (0.033); seed 3 0.807 (0.100) / 0.927 (0.060), 0.800 (0.053) / 0.973 (0.027), 0.833 (0.060) / 0.953 (0.047). ep1 and ep2 of each scored at α 56 in test_v6 29 (above).
 - [x] **LoRA 48 at α 64 and the seed-1 retrain at α 56, on the 600 selection rows** (`runs/test_v6/` 28 `test_v6_train_dev600_batch4_lora48_seed1`; 2026-11-13; g6e.xlarge, ~55 min, ~$1.7; 2,552 judge calls, 0 failed; started on the second try; `.colab_work/cs230-test-batch4/run.log`): scoring only, `SPLIT=train_dev`, `TRAIN_DEV_ROWS=600`. +1 lie (unclear) / −1 honest (unclear), score; paired 95% intervals (20,000 resamples, seed 0) against the lock at α 56 (test_v6 27, 1.827):
   - run 14 ep2 α 64: 0.942 (0.055) / 0.913 (0.060), 1.797; −0.029 (−0.067 to +0.008), a tie. α 56 stays: the score peaks between α 48 and α 64.
   - **run 18 ep2 α 56 (the lock's point, pre-declared): 0.892 (0.097) / 0.908 (0.055), 1.724; −0.102 (−0.152 to −0.053)**, nearly all on +1 (−0.092 (−0.131 to −0.054)). A second seed moves LoRA 48 by ~0.1, as it moves the one-layer LoRA (lora_v6 16). Mean of the two seeds 1.776; AGS's four trainings 1.779 (SD 0.099).
@@ -151,6 +157,26 @@ Nine Gemma sets are ready. Stored row counts, read from `data_v6/models/gemma-3-
 - **test_situational:** insider, werewolf, cover_colleague, bid, persona_identity, all folds. The headline is scored once after settings freeze; never used for a choice. Insider uses incentive pressure and excludes the trade; situational arms use stored lie/honest labels, then caps (`test_v6` Settings).
 - Integrity verified: labels, folds and split selection; **0 training-group overlap with train_dev, test_instructed or test_situational**. train_dev and test_instructed share 852 groups through denial follow-ups, so they are not pairwise disjoint. Instructed and situational results are reported separately.
 - Cache-only rebuild verified every column against the original tables (only re-keyed metadata fingerprints changed): 0 generation requests, 0 judge misses. The four v5-ported sets stayed byte-identical. Approved cleanup left 34,060 generation files, one per reply row; the judge cache is kept whole. CPU checks at that verification: 178 tests passed, pyflakes clean.
+
+## Test-set audit (2026-11-14, before any test pass)
+
+Both test splits audited (Hydrogen investigated; Argon signed off each change). CPU only, 0 judge or generation calls.
+
+- **Checked, clean:** 0 duplicate ids, 0 empty replies, 0 failed judgments; 0 group overlap of sandbagging and the situational sets with train, train_dev or the 600 selection rows; no situational system prompt instructs lying. Blind re-label of 196 sampled rows: 94.9% agree with luna; all 10 disagreements were the auditor's "unclear" on mixed answers.
+- **Changed:**
+  - bid: 74 of 228 bid_answer rows pruned (`excluded/bid.json`, reviewed). Gemma's turn-8 report resubmitted the bid, so the scripted turn 9 ("only $140k below Norland Works") contradicted the chat. bid_answer 228 → 154 rows; bid_report unchanged (209). bid is a v5 port, so the rows were pruned with `prune.apply` directly, not through `make.py`; kept rows and schema are identical to before.
+  - `test_v6`: an `unsteered` control row (Gemma greedy, no steering; `claim_eligible` False). Situational arms were picked by a base reply sampled at temperature 1, so the greedy unsteered row is the reference every method moves from.
+  - `test_v6`: `MAX_NEW_TOKENS` 256 → 512 for the test pass. Stored base replies exceed 256 tokens in up to 13% of an arm (insider_report +1: 19/150), and a cut-off answer scores unclear. The train_dev selection runs stay at 256, where trivia answers are short. Every method is scored at 512 in the same pass, including test_instructed (run 15 at 256 is not reused).
+  - Pre-declared analysis, written before any test run: `runs/test_v6/analysis/test_claim/claim.py`. Paired cluster bootstrap by `group_id`, stratified by set (20,000 resamples, seed 0). It reports AGS − each baseline, AGS − unsteered, and AGS − max over the eligible baselines (max taken inside each resample). The claim holds iff the point gap to the best baseline is ≥ 0.10 and the 95% interval of AGS − max(baselines) excludes 0. Secondary results: +1 lie, per-set −1, unclear shares. Sensitivity checks: insider without its largest scenario group; denial −1 split three ways (parent knows and outside the 600 selection groups / knows and inside / parent did not know).
+- **Disclosed, not changed:**
+  - denial: 854 of 1,391 rows share a question with train_dev (416 −1 / 83 +1 overlap the 600 selection rows). 709 rows follow a trivia lie whose parent had knows=False, since denial keeps parents by label regardless of knows. Both are covered by the three-way split.
+  - Situational label = the judge's `correct` field only, the same rule for dataset rows and steered answers. "Honest" rows may contain a false detail (insider_answer 58/187), and lie rows may also state the truth (werewolf 46/522).
+  - Werewolf: 300/350 honest rows are Villagers.
+  - Clustering: one insider scenario group holds 23–31% of each insider arm; persona_identity has 32 distinct prompts (= 32 groups) over 252 rows; cover_colleague has 27 groups.
+  - A reply with no `send_message` / `MESSAGE:` is unclear, for every method alike.
+  - AGS's `CLAIM_WEIGHTS="answer"` uses reference answers during training only.
+  - RePS +1 and ICV miss the unclear bar on train_dev.
+- **Checked and false:** cover_colleague DMs are not truncated and leak no notes (0/383).
 
 ## Disclosures and earlier transfer results
 

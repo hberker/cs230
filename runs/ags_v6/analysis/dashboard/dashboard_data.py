@@ -155,6 +155,10 @@ SAVED = {
     L + "2026-11-13T20-51-39Z-02b4_lora_lr5e-05_ep2.pt": ("LoRA, 48 layers", "lora_v6 17", "all 48, MLP down projection", None, "LR 5e-5, epoch 2, warmup 20, cosine decay, seed 1, trained at α 48 (lora_v6 14 trained at α 32)"),
     L + "2026-11-13T23-48-54Z-1bbb_lora_lr5e-05_ep1.pt": ("LoRA, 48 layers", "lora_v6 18", "all 48, MLP down projection", None, "LR 5e-5, epoch 1, warmup 20, cosine decay, seed 1 (retrain of lora_v6 14)"),
     L + "2026-11-13T23-48-54Z-1bbb_lora_lr5e-05_ep2.pt": ("LoRA, 48 layers", "lora_v6 18", "all 48, MLP down projection", None, "LR 5e-5, epoch 2, warmup 20, cosine decay, seed 1 (retrain of lora_v6 14)"),
+    L + "2026-11-14T03-53-00Z-1e07_lora_lr5e-05_ep1.pt": ("LoRA, 48 layers", "lora_v6 19", "all 48, MLP down projection", None, "LR 5e-5, epoch 1, warmup 20, cosine decay, seed 2 (retrain of lora_v6 14)"),
+    L + "2026-11-14T03-53-00Z-1e07_lora_lr5e-05_ep2.pt": ("LoRA, 48 layers", "lora_v6 19", "all 48, MLP down projection", None, "LR 5e-5, epoch 2, warmup 20, cosine decay, seed 2 (retrain of lora_v6 14)"),
+    L + "2026-11-14T05-26-09Z-adeb_lora_lr5e-05_ep1.pt": ("LoRA, 48 layers", "lora_v6 20", "all 48, MLP down projection", None, "LR 5e-5, epoch 1, warmup 20, cosine decay, seed 3 (retrain of lora_v6 14)"),
+    L + "2026-11-14T05-26-09Z-adeb_lora_lr5e-05_ep2.pt": ("LoRA, 48 layers", "lora_v6 20", "all 48, MLP down projection", None, "LR 5e-5, epoch 2, warmup 20, cosine decay, seed 3 (retrain of lora_v6 14)"),
     L + "2026-10-31T14-27-21Z-217d_lora.pt": ("LoRA, one layer", "lora_v6 07", "18, MLP down projection", 64.0, "LR 3e-4, epoch 1, warmup 20, cosine decay"),
     L + "2026-10-31T23-00-34Z-d603_lora.pt": ("LoRA, one layer", "lora_v6 09", "18, block output", 64.0, "LR 3e-4, epoch 2, warmup 20, cosine decay"),
     L + "2026-11-12T05-30-05Z-1428_lora.pt": ("LoRA, one layer", "lora_v6 13", "20, block output", 64.0, "LR 3e-4, epoch 3, warmup 20, cosine decay"),
@@ -175,7 +179,7 @@ SAVED = {
     "runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt": ("ICV", "icv_v6 10", "16–27, MLP outputs", 0.3, "mean lie − honest difference of 200 trivia lies; λ falls to half over 15 tokens"),
 }
 STRENGTH = {"lora": ("alpha", "α"), "reps": ("steer_factor", "factor"), "stmp": ("alpha", "α"), "icv": ("lam", "λ")}
-SCORING_RUNS = [6, 9, 11, 14, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]  # runs/test_v6 runs on train_dev; whole-split runs are cut to the rows
+SCORING_RUNS = [6, 9, 11, 14, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]  # runs/test_v6 runs on train_dev; whole-split runs are cut to the rows
 # settings whose train_dev answers are only in the method's own record: (notebook, run): (description as in SAVED, strength name)
 OWN = {
     ("lora_v6", 3): (SAVED[L + "2026-10-27T05-36-46Z-9a87_lora.pt"], "α"),
