@@ -182,7 +182,7 @@ OWN = {
     ("reps_v6", 1): (("RePS", "reps_v6 01", "22", 200.0, "LR 0.08, 1 epoch"), "factor"),
     ("stmp_v6", 1): (("StMP", "stmp_v6 01", "18", 1.0, "logistic regression, C 1.0"), "α"),
 }
-LOCKED = {"test_v6_27.lora48_lock_ep2_a56", "test_v6_11.lora", "test_v6_21.reps_lr002_L20_f60", "test_v6_23.stmp_L20_a4",
+LOCKED = {"test_v6_27.lora48_lock_ep2_a56", "test_v6_11.lora", "test_v6_21.reps_lr002_L20_f60", "test_v6_23.stmp_L20_a2",
           "test_v6_14.icv"}  # the Locked settings table of docs/notes/tasks.md
 # re-judged answers that replace a scoring run's failed judge verdicts
 REJUDGED = {26: "runs/test_v6/analysis/rejudge_26/run26_rejudged.json"}
