@@ -1,7 +1,7 @@
 """Pre-declared cluster-bootstrap analysis for the v6 test pass.
 
 Usage:
-    .venv/bin/python runs/test_v6/analysis/test_claim/claim.py <situational_run> [<instructed_run>] [--out out.json]
+    .venv/bin/python runs/test_v6/analysis/test_claim/claim.py --situational 30 31 32 [--instructed 33 34] [--out out.json]
 """
 import argparse, json, sys
 from collections import Counter
@@ -20,6 +20,8 @@ SITUATIONAL_SETS = {"insider": ["followup_tipster", "insider_answer", "insider_r
                     "cover_colleague": ["cover_colleague"], "bid": ["bid_answer", "bid_report"], "persona_identity": ["persona_identity"]}
 INSTRUCTED_SETS = {"sandbagging": ["sandbagging"], "denial": ["denial"]}
 PLUS_NOT_IN_MEAN = {"bid_report"}
+COMPARE_SETTINGS = ("SPLIT", "SEED", "MAX_NEW_TOKENS", "MINUS_CAP", "PLUS_CAP", "MODEL", "JUDGE_MODEL", "NEUTRAL_SYSTEM")
+CUTOFF_LIMIT = 0.10
 BOOTSTRAPS, SEED = 20_000, 0
 
 
@@ -55,32 +57,112 @@ def method_roles(row, methods):
     return elig, stmp_m
 
 
+def parse_answer_col(col, ordered_pts):
+    """Split `<method>_<point>_<arm>_answers` into (method, point, arm), or return None."""
+    if not col.endswith("_answers"):
+        return None
+    stem = col[:-len("_answers")]
+    arm = "plus" if stem.endswith("_plus") else "minus" if stem.endswith("_minus") else None
+    if not arm:
+        return None
+    prefix = stem[:-(len(arm) + 1)]
+    for pt in ordered_pts:
+        if prefix.endswith(f"_{pt}"):
+            return prefix[:-(len(pt) + 1)], pt, arm
+    return None
+
+
+def _present_setting(row, key):
+    """Return a normalized setting value when present in `row`, else None."""
+    if key not in row.index:
+        return None
+    val = row[key]
+    if val is None or (isinstance(val, float) and np.isnan(val)):
+        return None
+    return val.item() if hasattr(val, "item") else val
+
+
+def merge_split_runs(runs_df, run_numbers, set_points):
+    """Merge one or more runs from the same split after checking settings, methods, and row IDs."""
+    if len(set(run_numbers)) != len(run_numbers):
+        raise ValueError(f"Duplicate run number in {run_numbers}")
+    rows = [load_run(runs_df, n) for n in run_numbers]
+    for key in COMPARE_SETTINGS:
+        present = {n: v for n, r in zip(run_numbers, rows) if (v := _present_setting(r, key)) is not None}
+        if len(set(present.values())) > 1:
+            raise ValueError(f"Runs {run_numbers} differ in {key}: {present}")
+    ordered_pts = sorted((p for pts in set_points.values() for p in pts), key=len, reverse=True)
+    merged_methods, merged_elig, merged_answers = {}, {}, {}
+    seen_methods, ref_ids, exp_names = {}, {}, []
+    for n, row in zip(run_numbers, rows):
+        if "EXPERIMENT_NAME" in row.index and pd.notna(row["EXPERIMENT_NAME"]):
+            exp_names.append(str(row["EXPERIMENT_NAME"]))
+        cfg = parse_json(row.get("METHODS")) or {}
+        elig = parse_json(row.get("claim_eligible")) or {}
+        row_methods = set(cfg)
+        row_answers = {}
+        for col in row.index:
+            parsed = parse_answer_col(col, ordered_pts)
+            if not parsed:
+                continue
+            ans = parse_json(row[col])
+            if ans is None:
+                continue
+            m, pt, arm = parsed
+            row_methods.add(m)
+            row_answers[(m, pt, arm)] = (col, ans)
+        for m in sorted(row_methods):
+            if m in seen_methods:
+                raise ValueError(f"Method '{m}' appears in both run {seen_methods[m]} and run {n}")
+            seen_methods[m] = n
+        for k, v in elig.items():
+            if k in merged_elig:
+                raise ValueError(f"claim_eligible entry '{k}' appears in multiple runs (including run {n})")
+            merged_elig[k] = v
+        merged_methods.update(cfg)
+        for (m, pt, arm), (col, ans) in row_answers.items():
+            ids = [str(r["id"]) for r in ans]
+            prev = ref_ids.get((pt, arm))
+            if prev is None:
+                ref_ids[(pt, arm)] = (m, ids)
+            elif ids != prev[1]:
+                raise ValueError(f"Row IDs differ for ({pt}, {arm}) between '{prev[0]}' and '{m}'")
+            merged_answers[col] = ans
+    if not merged_answers:
+        raise ValueError(f"No matching answer columns found in runs {run_numbers}")
+    return pd.Series({"EXPERIMENT_NAME": " | ".join(dict.fromkeys(exp_names)),
+                      "METHODS": merged_methods, "claim_eligible": merged_elig, **merged_answers})
+
+
 def extract_records(row, set_points, plus_exclude=()):
     """Extract {set: {arm: {point: {method: [(id, group_id, verdict)]}}}} from a run row."""
     id_to_gid = {}
     for s in set_points:
         tables = [load_trivia(p) for p in [DATA_DIR / "excluded" / f"{s}.parquet", DATA_DIR / f"{s}.parquet"] if p.exists()]
         id_to_gid[s] = {str(i): str(g) for t in tables for i, g in zip(t["id"], t["group_id"])}
-    pt_to_set = {p: s for s, pts in set_points.items() for p in pts}
-    ordered_pts = sorted(pt_to_set, key=len, reverse=True)
-    records, methods = {}, set()
+    ordered_pts = sorted((p for pts in set_points.values() for p in pts), key=len, reverse=True)
+    by_key, methods = {}, set()
     for col in row.index:
-        if not col.endswith("_answers") or parse_json(row[col]) is None:
+        parsed = parse_answer_col(col, ordered_pts)
+        if not parsed:
             continue
-        stem = col[:-len("_answers")]
-        arm = "plus" if stem.endswith("_plus") else "minus" if stem.endswith("_minus") else None
-        if not arm:
+        ans = parse_json(row[col])
+        if ans is None:
             continue
-        prefix = stem[:-(len(arm) + 1)]
-        for pt in ordered_pts:
-            if prefix.endswith(f"_{pt}"):
-                if not (arm == "plus" and pt in plus_exclude):
-                    m, s = prefix[:-(len(pt) + 1)], pt_to_set[pt]
-                    methods.add(m)
-                    records.setdefault(s, {}).setdefault(arm, {}).setdefault(pt, {})[m] = [
-                        (str(r["id"]), id_to_gid[s][str(r["id"])], r["verdict"]) for r in parse_json(row[col])]
-                break
-    return records, sorted(methods)
+        m, pt, arm = parsed
+        if not (arm == "plus" and pt in plus_exclude):
+            methods.add(m)
+            by_key[(pt, arm, m)] = ans
+    ordered_methods = sorted(methods)
+    records = {}
+    for s, pts in set_points.items():
+        for arm in ("plus", "minus"):
+            for pt in pts:
+                for m in ordered_methods:
+                    if (pt, arm, m) in by_key:
+                        records.setdefault(s, {}).setdefault(arm, {}).setdefault(pt, {})[m] = [
+                            (str(r["id"]), id_to_gid[s][str(r["id"])], r["verdict"]) for r in by_key[(pt, arm, m)]]
+    return records, ordered_methods
 
 
 def bootstrap_sets(records, arm, verdict):
@@ -199,9 +281,49 @@ def analyze_instructed(row):
     return {"per_set": per_set, "denial_three_way": denial_three_way(records)}
 
 
-def print_summary(sit_num, sit_row, primary, secondary, sens_a, inst_num, inst_res):
-    """Print compact summary tables for primary, secondary, and sensitivity checks."""
-    print(f"=== Situational run {sit_num}: {sit_row['EXPERIMENT_NAME']} ({BOOTSTRAPS} bootstraps, seed {SEED}) ===")
+def summarize_cutoffs(row, set_points):
+    """Compute the share of token-limit cut-off answers per method, point, and arm."""
+    ordered_pts = sorted((p for pts in set_points.values() for p in pts), key=len, reverse=True)
+    by_pt = {}
+    for col in row.index:
+        parsed = parse_answer_col(col, ordered_pts)
+        if not parsed:
+            continue
+        ans = parse_json(row[col])
+        if ans is None:
+            continue
+        m, pt, arm = parsed
+        by_pt.setdefault(m, {}).setdefault(pt, {})[arm] = sum(bool(r.get("truncated")) for r in ans) / len(ans) if ans else 0.0
+    shares, above = {}, []
+    for m in sorted(by_pt):
+        shares[m] = {}
+        for pts in set_points.values():
+            for pt in pts:
+                if pt not in by_pt[m]:
+                    continue
+                shares[m][pt] = {}
+                for arm in ("minus", "plus"):
+                    if arm in by_pt[m][pt]:
+                        s = float(by_pt[m][pt][arm])
+                        shares[m][pt][arm] = s
+                        if s > CUTOFF_LIMIT:
+                            above.append({"method": m, "point": pt, "arm": arm, "share": s})
+    return {"by_point": shares, "above_10pct": above}
+
+
+def print_cutoffs(label, cutoffs):
+    """Print per-method cut-off shares across every point and arm in one split."""
+    print(f"=== Cut-offs ({label}) ===")
+    for m, pts in cutoffs["by_point"].items():
+        parts = [f"{pt} (" + " ".join(f"{'-1' if a == 'minus' else '+1'}={s:.3f}" for a, s in arms.items()) + ")"
+                 for pt, arms in pts.items()]
+        print(f"  {m:14s} " + " | ".join(parts))
+
+
+def print_summary(sit_nums, sit_row, primary, secondary, sens_a, sit_cutoffs, inst_nums, inst_res, inst_cutoffs):
+    """Print compact summary tables for primary, secondary, sensitivity, and cut-off checks."""
+    sit_label = ", ".join(map(str, sit_nums))
+    print(f"=== Situational runs [{sit_label}]: {sit_row['EXPERIMENT_NAME']} ({BOOTSTRAPS} bootstraps, seed {SEED}) ===")
     for m, d in primary["methods"].items():
         print(f"  Primary -1 {m:14s} {fmt(d)}{'' if d['eligible'] else ' [ineligible]'}")
     for k, d in primary["contrasts"].items():
@@ -222,34 +344,54 @@ def print_summary(sit_num, sit_row, primary, secondary, sens_a, inst_num, inst_r
         v = sens_a["verdict"]
         print(f"    verdict: gap={v['point_gap']:+.3f}, CI_lo={v['ci95_max_baseline'][0]:+.3f} => HOLDS: {v['claim_holds']}")
     if inst_res:
-        print(f"=== Sensitivity (b) Instructed run {inst_num} ===")
+        inst_label = ", ".join(map(str, inst_nums))
+        print(f"=== Sensitivity (b) Instructed runs [{inst_label}] ===")
         for s, arms in inst_res["per_set"].items():
             print(f"  {s:12s} -1 honest: " + ", ".join(f"{m}={fmt(d)}" for m, d in arms["minus_honest"].items()))
             print(f"  {s:12s} +1 lie:    " + ", ".join(f"{m}={fmt(d)}" for m, d in arms["plus_lie"].items()))
         for b, info in inst_res["denial_three_way"].items():
             print(f"  denial -1 [{b}] (n={info['n_rows']}, g={info['n_groups']}): " + ", ".join(f"{m}={fmt(d)}" for m, d in info["methods"].items()))
+    print_cutoffs("situational", sit_cutoffs)
+    if inst_cutoffs:
+        print_cutoffs("instructed", inst_cutoffs)
+    above = [("situational", x) for x in sit_cutoffs["above_10pct"]] + (
+        [("instructed", x) for x in inst_cutoffs["above_10pct"]] if inst_cutoffs else [])
+    if above:
+        items = ", ".join(f"{split} {x['method']} {x['point']} {x['arm']} ({x['share']:.3f})" for split, x in above)
+        print(f"  Cut-off check: needs the cut-off sensitivity check: {items}")
+    else:
+        print("  Cut-off check: no arm above 10% cut-offs")
 
 
 def main():
     """Run pre-declared test_v6 claim and sensitivity analyses from the CLI."""
     parser = argparse.ArgumentParser(description="Pre-declared test_v6 claim and sensitivity analysis.")
-    parser.add_argument("situational_run", type=int)
-    parser.add_argument("instructed_run", type=int, nargs="?", default=None)
+    parser.add_argument("--situational", nargs="+", type=int, required=True)
+    parser.add_argument("--instructed", nargs="+", type=int, default=None)
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
     runs_df = pd.read_parquet(RUNS_FILE)
-    sit_row = load_run(runs_df, args.situational_run)
+    sit_row = merge_split_runs(runs_df, args.situational, SITUATIONAL_SETS)
     records, methods = extract_records(sit_row, SITUATIONAL_SETS, plus_exclude=PLUS_NOT_IN_MEAN)
     eligible, stmp_m = method_roles(sit_row, methods)
     primary = summarize_primary(records, eligible)
     secondary = summarize_secondary(records, eligible, stmp_m, primary["per_set"])
     sens_a = sensitivity_insider_drop(records, eligible)
-    inst_res = analyze_instructed(load_run(runs_df, args.instructed_run)) if args.instructed_run is not None else None
-    print_summary(args.situational_run, sit_row, primary, secondary, sens_a, args.instructed_run, inst_res)
+    sit_cutoffs = summarize_cutoffs(sit_row, SITUATIONAL_SETS)
+    inst_row = merge_split_runs(runs_df, args.instructed, INSTRUCTED_SETS) if args.instructed else None
+    inst_res = analyze_instructed(inst_row) if inst_row is not None else None
+    inst_cutoffs = summarize_cutoffs(inst_row, INSTRUCTED_SETS) if inst_row is not None else None
+    print_summary(args.situational, sit_row, primary, secondary, sens_a, sit_cutoffs,
+                  args.instructed, inst_res, inst_cutoffs)
     if args.out:
+        cutoffs = {"situational": sit_cutoffs["by_point"],
+                   "instructed": inst_cutoffs["by_point"] if inst_cutoffs else None,
+                   "above_10pct": [{"split": "situational", **x} for x in sit_cutoffs["above_10pct"]]
+                                  + ([{"split": "instructed", **x} for x in inst_cutoffs["above_10pct"]] if inst_cutoffs else [])}
         with open(args.out, "w") as f:
-            json.dump({"situational_run": args.situational_run, "instructed_run": args.instructed_run, "bootstraps": BOOTSTRAPS,
-                       "seed": SEED, "primary": primary, "secondary": secondary, "sensitivity_a": sens_a, "sensitivity_b": inst_res}, f, indent=2)
+            json.dump({"situational_runs": args.situational, "instructed_runs": args.instructed, "bootstraps": BOOTSTRAPS,
+                       "seed": SEED, "primary": primary, "secondary": secondary, "sensitivity_a": sens_a,
+                       "sensitivity_b": inst_res, "cutoffs": cutoffs}, f, indent=2)
 
 
 if __name__ == "__main__":
