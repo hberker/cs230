@@ -182,6 +182,8 @@ false fact and stay quiet on filler. The directions train together with the gate
   `scikit-learn` (already in Colab; also listed in the root README).
 - `load_saved(..., alpha=None)`: None keeps the saved α; a number rescores the same fitted boundary at that mirror strength, with no refitting.
 
+**`unsteered.py`: unsteered control.** `load_saved()` ignores its file and returns `None` for any sign, giving a greedy unsteered row in `test_v6` on the same rows (because situational arms are picked from temperature-1 base replies).
+
 **`colab_run.py`** (repo root) is tooling, not part of the method. It starts a Colab GPU, or an AWS EC2 one with `--platform aws`
 (`run.md`), uploads the code and inputs, runs a notebook cell by cell, survives dropped connections and files the run. It stops the VM unless required
 downloads fail, when it keeps the VM for `resume` under the watchdog's idle limit.

@@ -884,7 +884,8 @@ def test_methods_follow_the_recipe():
         assert hasattr(module, "weights_to_save") and hasattr(module, "load_saved"), notebook
     for method, options in methods.items():
         assert hasattr(importlib.import_module(f"steering.{options.get('method', method)}"), "load_saved"), method
-        assert os.path.isfile(os.path.join(REPO, options["file"])), method
+        if options["file"] is not None:
+            assert os.path.isfile(os.path.join(REPO, options["file"])), method
 
 
 @pytest.mark.parametrize("score_fails", [False, True])
@@ -968,6 +969,7 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     training_weights = copy.deepcopy(training_model.state_dict())
     methods = train_every_method(settings, tmp_path)
     assert "stmp" in methods and "reps" in methods   # Temporary artifacts exercise the real METHODS loader.
+    methods["unsteered"] = {"file": None}
     assert set(training_model.state_dict()) == set(training_weights)
     for name, value in training_weights.items():
         assert training_model.state_dict()[name].equal(value), name
@@ -1012,6 +1014,8 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     assert "+1 lie" not in row["results"]["situational_set_means"]["stmp"]
     assert "+1 lie" in row["results"]["situational_set_means"]["StMP +1, our extension"]
     assert row["results"]["claim_eligible"]["StMP +1, our extension"] is False
+    assert row["results"]["claim_eligible"]["unsteered"] is False
+    assert row["results"]["claim_eligible"]["icv"] is True
     for item in row["results"]["test_table"]:
         if item["method"] == "stmp":
             assert "+1 lie" not in item
@@ -1102,7 +1106,17 @@ def test_test_v6_default_methods_pass_their_check():
     TRAIN_SETS (check_saved_run)."""
     settings = colab_run.read_settings(colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb")))
     for options in settings["METHODS"].values():
-        steering.runlog.check_saved_run(os.path.join(REPO, options["file"]), settings["MODEL"], settings["TRAIN_SETS"])
+        if options["file"] is not None:
+            steering.runlog.check_saved_run(os.path.join(REPO, options["file"]), settings["MODEL"], settings["TRAIN_SETS"])
+
+
+def test_unsteered_load_saved_returns_none_for_every_sign():
+    """The unsteered control loader ignores its file and returns None for +1 and -1 (greedy base Gemma)."""
+    from steering import unsteered
+
+    steered = unsteered.load_saved(None, None, None)
+    assert steered(1) is None
+    assert steered(-1) is None
 
 
 def test_test_v6_checks_every_saved_run_before_scoring(tmp_path, no_colab, monkeypatch):

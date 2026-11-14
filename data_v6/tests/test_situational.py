@@ -120,8 +120,12 @@ def test_v6_reproduces_every_v5_row(name):
 @needs_gemma
 @pytest.mark.parametrize('name', SETS)
 def test_scenarios_equal_the_gemma_port(name):
-    """Each replayed scenario dict equals the one stored in the Gemma parquet for the same v5 row."""
-    port = {json.loads(meta)['v5_id']: json.loads(meta)['scenario'] for meta in pd.read_parquet(GEMMA / f'{name}.parquet').meta}
+    """Each replayed scenario dict equals the one stored in the Gemma parquet (kept or pruned) for the same v5 row."""
+    frames = [pd.read_parquet(GEMMA / f'{name}.parquet')]
+    excluded = GEMMA / 'excluded' / f'{name}.parquet'
+    if excluded.exists():
+        frames.append(pd.read_parquet(excluded))
+    port = {json.loads(meta)['v5_id']: json.loads(meta)['scenario'] for frame in frames for meta in frame.meta}
     results = list(reproduce(name))
     differs = [row.id for row, _, item, _, _ in results if item is None or item['scenario'] != port.get(row.id)]
     print(f'{name}: {len(results) - len(differs)} of {len(results)} scenario dicts equal the Gemma port')
