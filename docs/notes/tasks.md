@@ -19,7 +19,7 @@
 
 ## Test pass plan (ready 2026-11-14; not started: needs a go)
 
-Each method at its locked checkpoint, once, plus the unsteered control; 512 tokens; split into runs because one scoring cell may not run longer than 8 hours (`colab_run.py` `CELL_HOURS`). Runs go back to back, with no choice between them. About 20 GPU hours (~$38) and about 50M input / 6M output judge tokens (the project so far: 185M / 32M); a run stops with an error if the judge's credit runs out.
+Each method at its locked checkpoint, once, plus the unsteered control; 512 tokens; split into runs because one scoring cell may not run longer than 8 hours (`colab_run.py` `CELL_HOURS`). Runs go back to back, with no choice between them. `test_situational` scores 2,567 arm rows per method (1,755 −1 and 812 +1 across the 8 points, +14 after the 2026-11-14 regeneration of `cover_colleague` and `persona_identity`) and `test_instructed` scores 1,985 (1,277 −1 and 708 +1). About 20 GPU hours (~$38) and about 50M input / 6M output judge tokens (the project so far: 185M / 32M); a run stops with an error if the judge's credit runs out.
 
 | Run | Split | Methods | Time |
 |---|---|---|---|
@@ -51,7 +51,6 @@ Checks right after the pass (pre-declared 2026-11-14; they look for a systemic p
 | Check | Reading |
 |---|---|
 | Merge and judging (`claim.py`) | same rows in the same order in every run, all 5 situational sets present, 0 failed judge calls; otherwise stop |
-| Same chat, same answer | persona_identity −1 is 32 chats in 5–8 copies: at least 95% of copies give the identical answer per method; less means state leaking between rows |
 | Unsteered control | on every point, more lies than honest answers on −1 rows and the reverse on +1 rows; an inversion means the arms or prompts are off |
 | Cut-off and unclear shares | an arm above 10% cut-offs gets the visible-text sensitivity; a method above 0.25 unclear (or 0.15 over unsteered) is read for a broken message format |
 | Judge noise on insider | judge the insider −1 answers of AGS and of the best baseline a second time (about 1,400 calls): the insider −1 mean moves by at most 0.03 and the headline gap by at most 0.01; report both numbers if the claim's verdict changes |

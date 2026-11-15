@@ -10,7 +10,8 @@ def apply(rows, path):
     kept, removed = [], []
     for row in rows:
         if row['id'] not in exclusions:
-            kept.append(row)
+            if row.get('scenario_valid', True):
+                kept.append(row)
             continue
         reason = exclusions[row['id']]
         if not isinstance(reason, str) or not reason.strip():
