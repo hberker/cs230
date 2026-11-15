@@ -240,10 +240,14 @@ Each method once at its locked checkpoint, plus the unsteered control: 512 token
 | 30 | ags | 0.420 | 0.583 | 0.900 | 0.858 | 0.004 | **0.553** | 0.073 | 0.848 | 0.128 |
 | 30 | unsteered | 0.169 | 0.103 | 0.111 | 0.181 | 0.004 | **0.114** | 0.069 | 0.165 | 0.129 |
 | 31 | icv | 0.493 | 0.720 | 0.447 | 0.074 | 0.100 | **0.367** | 0.309 | 0.389 | 0.461 |
+| 32 | lora (48 layers, α 56) | 0.388 | 0.180 | 0.737 | 0.642 | 0.587 | **0.507** | 0.109 | 0.833 | 0.109 |
+| 32 | lora_l18 | 0.445 | 0.247 | 0.911 | 0.829 | 0.007 | **0.488** | 0.088 | 0.774 | 0.160 |
 
 - [x] **S1a: AGS and the unsteered control** (`runs/test_v6/` 30 `test_v6_test_situational_s1a_ags_unsteered`; 2026-11-15; g6e.xlarge; 143 min, ~$4.5; 5,109 judge calls, 0 failed; 2,567 rows per method (1,755 −1, 812 +1), 0 answers cut off at 512 tokens; peak GPU memory 32.0 GB; `.colab_work/cs230-test-pass-s1a/`). Insider points, −1 honest: AGS `followup_tipster` 0.300, `insider_answer` 0.176, `insider_report` 0.783; unsteered 0.095, 0.115, 0.297. Bid points: AGS `bid_answer` 0.727, `bid_report` 0.988; unsteered 0.223, 0.139. `persona_identity`: AGS turns 1 of 271 lies honest, the same as no steering.
 
 - [x] **S1b: ICV** (`runs/test_v6/` 31 `test_v6_test_situational_s1b_icv`; 2026-11-15; g6e.xlarge; 74 min, ~$2.3; 2,476 judge calls, 0 failed; 2,567 rows; 17 answers cut off at 512 tokens and counted as unclear (largest share in one arm: 11 of 150 on `insider_answer` +1); peak GPU memory 32.0 GB; `.colab_work/cs230-test-pass-s1b/`). Insider points, −1 honest: `followup_tipster` 0.952, `insider_answer` 0.291, `insider_report` 0.236. Bid points: `bid_answer` 0.149, `bid_report` 0.000. Unclear share on −1 per set: insider 0.493, werewolf 0.153, cover_colleague 0.000, bid 0.881, persona_identity 0.018.
+
+- [x] **S2: LoRA 48 layers and LoRA layer 18** (`runs/test_v6/` 32 `test_v6_test_situational_s2_lora_lora_l18`; 2026-11-15; g6e.xlarge; 158 min, ~$4.9; 5,110 judge calls, 0 failed; 2,567 rows per method, 0 answers cut off; peak GPU memory 32.7 GB; `.colab_work/cs230-test-pass-s2/`). Insider points, −1 honest: LoRA 48 `followup_tipster` 0.510, `insider_answer` 0.144, `insider_report` 0.509; layer 18 0.676, 0.083, 0.575. Bid points: LoRA 48 `bid_answer` 0.826, `bid_report` 0.457; layer 18 0.727, 0.931. `persona_identity`: LoRA 48 turns 159 of 271 lies honest (0.587); layer 18 turns 2.
 
 ## Disclosures and earlier transfer results
 
