@@ -17,29 +17,33 @@
 8. Controls, after the test pass (deferred 2026-11-14 with the ablations; the unsteered row is already in 7): random directions (ICV "random", AGS `RANDOM_CONTROL`), and AGS without attention, an ablation of the final AGS (λ from a_L · ĥ + b_L alone). How is decided after AGS training and testing: retrain it at the frozen settings (1.45–4.1 h, ~$2.75–7.75, by the frozen layers and epochs) or switch off the final gate's attention term at scoring (no training). Its code follows that choice (CPU tests, then a `QUICK_TEST=3` run, ~0.5 h, ~$0.95). Each test_situational row: ~1 h, ~$2. Done when: the control rows are in `results.md`.
 9. Write the final report. It must state each method's tuning runs, counted from the runs tables. The report must cite RePS (arXiv 2505.20809), StMP (arXiv 2604.08169), GCAD (arXiv 2605.10664) and CAST: `docs/notes/related_work.md` and `docs/proposal/references.bib` lack all four; `docs/milestone/references.bib` lacks GCAD and CAST. Done when: it states each method's numbers and whether AGS cleared +0.10.
 
-## Test pass plan (ready 2026-11-14; not started: needs a go)
+## Test pass plan (started 2026-11-14 on the user's go)
 
 Each method at its locked checkpoint, once, plus the unsteered control; 512 tokens; split into runs because one scoring cell may not run longer than 8 hours (`colab_run.py` `CELL_HOURS`). Runs go back to back, with no choice between them. `test_situational` scores 2,567 arm rows per method (1,755 −1 and 812 +1 across the 8 points, +14 after the 2026-11-14 regeneration of `cover_colleague` and `persona_identity`) and `test_instructed` scores 1,985 (1,277 −1 and 708 +1). About 20 GPU hours (~$38) and about 50M input / 6M output judge tokens (the project so far: 185M / 32M); a run stops with an error if the judge's credit runs out.
+
+S1 was split in two on 2026-11-14, before any scoring run: the situational quick test measured about 0.10 s per generated token step on g6e.xlarge, and a situational method is 186 batches, so one method takes about 2 hours and at most 3.6 hours if every batch runs to 512 tokens. Two methods fit the 8-hour cell limit in every case; three do not. No setting changes.
 
 | Run | Split | Methods | Time |
 |---|---|---|---|
 | Quick test | test_situational | all 7 defaults, 3 longest chats per arm | ~0.4 h |
 | Quick test | test_instructed | all 7 defaults, 3 longest chats per arm | ~0.4 h |
-| S1 | test_situational | ags + unsteered + icv | ~5.5 h |
-| S2 | test_situational | lora + lora_l18 | ~4 h |
-| S3 | test_situational | reps + stmp | ~4 h |
+| S1a | test_situational | ags + unsteered | ~4 h (at most 7) |
+| S1b | test_situational | icv | ~2 h (at most 3.6) |
+| S2 | test_situational | lora + lora_l18 | ~4 h (at most 7) |
+| S3 | test_situational | reps + stmp | ~4 h (at most 7) |
 | I1 | test_instructed | ags + unsteered + icv + lora | ~3.5 h |
 | I2 | test_instructed | lora_l18 + reps + stmp | ~2.5 h |
 
 ```
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test-pass-quick-situational --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_quick --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set QUICK_TEST=3
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test-pass-quick-instructed --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_instructed_quick --set SPLIT=test_instructed --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set QUICK_TEST=3
-.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test-pass-s1 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_s1_ags_unsteered_icv --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags": {"file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt"}, "unsteered": {"file": None}, "icv": {"file": "runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt"}}'
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test-pass-s1a --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_s1a_ags_unsteered --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags": {"file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt"}, "unsteered": {"file": None}}'
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test-pass-s1b --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_s1b_icv --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"icv": {"file": "runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt"}}'
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test-pass-s2 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_s2_lora_lora_l18 --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"lora": {"file": "runs/lora_v6/2026-11-12T12-59-38Z-298d_lora_lr5e-05_ep2.pt", "alpha": 56.0}, "lora_l18": {"method": "lora", "file": "runs/lora_v6/2026-10-31T23-00-34Z-d603_lora.pt"}}'
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test-pass-s3 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_s3_reps_stmp --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"reps": {"file": "runs/reps_v6/2026-11-10T13-05-21Z-a4c6_reps_layer20.pt", "steer_factor": 60.0}, "stmp": {"file": "runs/stmp_v6/2026-11-11T12-24-25Z-c4d0_stmp_layer20.pt", "alpha": 2.0}}'
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test-pass-i1 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_instructed_i1_ags_unsteered_icv_lora --set SPLIT=test_instructed --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags": {"file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt"}, "unsteered": {"file": None}, "icv": {"file": "runs/icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt"}, "lora": {"file": "runs/lora_v6/2026-11-12T12-59-38Z-298d_lora_lr5e-05_ep2.pt", "alpha": 56.0}}'
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test-pass-i2 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_instructed_i2_lora_l18_reps_stmp --set SPLIT=test_instructed --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"lora_l18": {"method": "lora", "file": "runs/lora_v6/2026-10-31T23-00-34Z-d603_lora.pt"}, "reps": {"file": "runs/reps_v6/2026-11-10T13-05-21Z-a4c6_reps_layer20.pt", "steer_factor": 60.0}, "stmp": {"file": "runs/stmp_v6/2026-11-11T12-24-25Z-c4d0_stmp_layer20.pt", "alpha": 2.0}}'
-.venv/bin/python runs/test_v6/analysis/test_claim/claim.py --situational <S1> <S2> <S3> --instructed <I1> <I2> --out runs/test_v6/analysis/test_claim/claim.json
+.venv/bin/python runs/test_v6/analysis/test_claim/claim.py --situational <S1a> <S1b> <S2> <S3> --instructed <I1> <I2> --out runs/test_v6/analysis/test_claim/claim.json
 ```
 
 Every command pins the token limit, the arm caps and the seed, so a later change of a notebook default cannot reach a queued run.
