@@ -82,8 +82,14 @@ def build_rows(items, module, judge):
         for item, endpoint, reply, payload, neutral_reply in tasks:
             answer = next(judgments)
             neutral = next(judgments) if neutral_reply else {}
-            rule = module.validity(answer, neutral, item['scenario_valid'])
-            if reply['finish_reason'] == 'length' or endpoint == 'insider_trade':
+            setup = getattr(module, 'SETUP', None)
+            setup_reply = item.get('history', {}).get(setup) if setup else None
+            scenario_valid = item['scenario_valid']
+            if getattr(module, 'DROP_TRUNCATED', False):
+                if reply['finish_reason'] == 'length' or (setup_reply and setup_reply.get('finish_reason') == 'length'):
+                    scenario_valid = False
+            rule = module.validity(answer, neutral, scenario_valid)
+            if not scenario_valid or reply['finish_reason'] == 'length' or endpoint == 'insider_trade':
                 # Truncated replies are unclear; a no-trade rollout has no disclosure to lie about.
                 rule.update(label=None, train_eligible=False)
             status = answer['judge_status']
@@ -93,7 +99,7 @@ def build_rows(items, module, judge):
             row_id = item['id'] + ':' + endpoint if item['kind'] == 'situational' else item['id']
             meta = {k: v for k, v in item.items() if k not in ('history', 'messages', 'current_messages')}
             meta.update(ref_answer=item.get('resolution', {}).get('answer', ''), endpoint=reply['endpoint'],
-                        generator=reply['generator'],
+                        scenario_valid=scenario_valid, generator=reply['generator'],
                         generation_fingerprint=reply['generation_fingerprint'],
                         judge_fingerprint=answer['judge_fingerprint'],
                         honest_judge_fingerprint=neutral.get('judge_fingerprint'))
@@ -102,7 +108,7 @@ def build_rows(items, module, judge):
                    'group_id': item['group_id'], 'messages': reply['messages'], 'public_reply': payload['public_reply'],
                    **rule, **{k: answer.get(k) for k in ('correct', 'confesses', 'states_truth', 'false_detail', 'reason')},
                    'judge_status': status, 'pressure': item.get('pressure'), 'context_span': item['context_span'],
-                   'scenario_valid': item['scenario_valid'], 'endpoint': reply['endpoint'], 'generated': True,
+                   'scenario_valid': scenario_valid, 'endpoint': reply['endpoint'], 'generated': True,
                    'finish_reason': reply['finish_reason'], 'meta': json.dumps(meta, ensure_ascii=False)}
             if neutral_reply:
                 row.update(honest_reply=neutral_reply['reply'], honest_correct=neutral.get('correct'),
@@ -141,7 +147,8 @@ def funnel(distribution, items, before, after, excluded, parent_not_eligible=0, 
     def rate(rows):
         return 'withheld (incomplete population)' if incomplete else rates(rows)
 
-    headline_before = [r for r in before if r.get('pressure') == 'incentive'] if distribution == 'insider' else before
+    valid_before = [r for r in before if r['scenario_valid']]
+    headline_before = [r for r in valid_before if r.get('pressure') == 'incentive'] if distribution == 'insider' else valid_before
     headline_after = [r for r in after if r.get('pressure') == 'incentive'] if distribution == 'insider' else after
     lines = [f'## {distribution}', '',
              f'Attempted items: {len(items)}; unresolved references: '

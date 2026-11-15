@@ -119,6 +119,8 @@ def prompt_key(name, data_root, root, judge, network, pilot):
         paths += [module.SOURCE, Path(situational.__file__)]
         if name == 'werewolf':
             paths += [werewolf.RULES]
+        if hasattr(module, 'ENTRIES'):
+            paths += [module.ENTRIES]
     config = {'pilot': pilot if name in SITUATIONAL else None,
               'prompt_judge': [judge.model, judge.policy_version, PROMPT_INSTRUCTIONS, PROMPT_SCHEMA]
                               if name == 'trivia' else None,
@@ -201,8 +203,8 @@ def run_pipeline(model, only=None, pilot=None, backend='colab', root=None, data_
             raise ValueError('backend must be colab or fake')
     network = isinstance(backend, ColabBackend)
     if revision is None:
-        if judge_only and previous.get('model') == model:
-            revision = previous['revision']   # rebuilding from stored replies: no lookup on the Hub
+        if previous.get('model') == model and previous.get('revision'):
+            revision = previous['revision']   # keep the existing dataset's revision across partial builds
         elif network:
             from huggingface_hub import HfApi
             revision = HfApi().model_info(model).sha
