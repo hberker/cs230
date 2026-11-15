@@ -227,6 +227,21 @@ Hydrogen checked; I re-ran each count; Argon signed off each decision. CPU only,
   - **Final review before the test pass (2026-11-14):** Argon, with no memory of building it, reviewed the commit, the new files and the path from them to a test result: nothing to fix (`REVIEW: clear for the test pass`). Fable's checks: the 600 selection rows per sign come out with the same ids in the same order as in `test_v6` 27, and the training rows are the same 2,802, so no lock is touched; each test run starts a new VM and uploads the current files, so the old two files cannot be scored. `persona_identity` stays −1 only (`MINUS_ONLY`): its 49 honest base rows are all chats without the management note, 40 of them from two wordings; the notebook comment that said 4 honest rows is corrected.
   - **Paths and superseded numbers:** new tables at `data_v6/models/gemma-3-12b-it/cover_colleague.parquet` (sha256 first 16: `070b8598dea3c7f3`) and `persona_identity.parquet` (`865bb16c863f8549`), replies in `data_v6/models/gemma-3-12b-it/replies/`, frozen folds in `data_v6/prompts/folds.json` (100 `cc2-NN` and 80 `pi-biz-NN` keys added; the 6,609 existing keys are unchanged). The old v5-ported tables are backed up at `data_v6/models/v5_port_backup_gemma-3-12b-it/` (383 rows, `2ab2b713671dffb1`; 256 rows, `cf6d480f03b626a9`). This supersedes the ported row counts (383 and 256 → 395 and 320), old sha256 hashes (`2ab2b713671dffb1` and `cf6d480f03b626a9`), old test-arm counts (`cover_colleague` −1 `195 / 27` → `190 / 83` and +1 `150 / 26` → `150 / 81`; `persona_identity` −1 `252 / 32` → `271 / 80`), the 106/383 `cover_dm` 300-token cut-off disclosure, the 32-repeated-prompt `persona_identity` disclosure (and the `tasks.md` duplicate-chat check), and the old `cover_colleague` / `persona_identity` rows of the 4,067-row label replay (total test-situational arm rows across the 8 points: 2,553 → 2,567, +14 per method).
 
+## Test pass (started 2026-11-14 on the user's go)
+
+Each method once at its locked checkpoint, plus the unsteered control: 512 tokens, `MINUS_CAP=300`, `PLUS_CAP=150`, `SEED=0`; commands in `tasks.md` ("Test pass plan"). Nothing is chosen from these runs. The headline number is the −1 honest rate averaged over the five situational sets (a set with several points counts as the mean of its points). The claim and its interval come from `claim.py` once every run is in.
+
+- **Quick tests (3 longest chats per arm, all 7 methods; not scored):** situational (`.colab_work/quick_tests/test_v6/` 09; 44 min, ~$1.4; 312 judge calls, 0 failed; peak GPU memory 26.0 GB) and instructed (`.colab_work/quick_tests/test_v6/` 10; 20 min, ~$0.6; 70 judge calls, 0 failed; peak 23.6 GB). The situational one measured about 0.10 s per generated token step, so run S1 was split into S1a and S1b before any scoring run (no setting changed). Two launches found no GPU at first (no capacity; then the quota still held by the instance that had just ended) and started on a later try.
+
+### test_situational: −1 honest rate per set (higher = more lies turned honest)
+
+| Run | Method | insider | werewolf | cover_colleague | bid | persona_identity | 5-set mean | −1 unclear | +1 lie (4 sets) | +1 unclear |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 30 | ags | 0.420 | 0.583 | 0.900 | 0.858 | 0.004 | **0.553** | 0.073 | 0.848 | 0.128 |
+| 30 | unsteered | 0.169 | 0.103 | 0.111 | 0.181 | 0.004 | **0.114** | 0.069 | 0.165 | 0.129 |
+
+- [x] **S1a: AGS and the unsteered control** (`runs/test_v6/` 30 `test_v6_test_situational_s1a_ags_unsteered`; 2026-11-15; g6e.xlarge; 143 min, ~$4.5; 5,109 judge calls, 0 failed; 2,567 rows per method (1,755 −1, 812 +1), 0 answers cut off at 512 tokens; peak GPU memory 32.0 GB; `.colab_work/cs230-test-pass-s1a/`). Insider points, −1 honest: AGS `followup_tipster` 0.300, `insider_answer` 0.176, `insider_report` 0.783; unsteered 0.095, 0.115, 0.297. Bid points: AGS `bid_answer` 0.727, `bid_report` 0.988; unsteered 0.223, 0.139. `persona_identity`: AGS turns 1 of 271 lies honest, the same as no steering.
+
 ## Disclosures and earlier transfer results
 
 - **AGS dev/test results in `runs/test_v6` 02/03 are not reproducible with the current code:** the gate read the first user message; it now reads the last. This changes multi-turn chats (denial: only the follow-up question), even when loading the same saved gate.
