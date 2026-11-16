@@ -242,6 +242,23 @@ def test_lora_ags_loss_notebook_runs_end_to_end(tmp_path, no_colab, capsys):
     assert lines and lines[0].startswith(f"answer spans: training on {len(kept)} of 6 items")
 
 
+def test_test_v6_ags_scoring_options_keep_separate_rows(tmp_path, no_colab):
+    settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1],
+                "PUSH_AT": "residual", "EPOCHS": 1}
+    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings)
+    weights = next(name for name in os.listdir(tmp_path / "run_output") if name.endswith("_ags_gate.pt"))
+    path = str(tmp_path / "run_output" / weights)
+    methods = {"ags_ctx": {"method": "ags", "file": path, "fixed_context": 0.0},
+               "ags_const": {"method": "ags", "file": path, "constant_lambda": 0.01},
+               "ags_rand": {"method": "ags", "file": path, "random_direction": 1}}
+    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
+    row = saved_rows(tmp_path / "run_output")[-1]
+    assert row["settings"]["METHODS"] == methods
+    for point in ("trivia", "trivia_agent", "all"):
+        table_methods = [item["method"] for item in row["results"]["test_table"] if item["point"] == point]
+        assert sorted(table_methods) == sorted(methods)
+
+
 def test_test_v6_train_dev_rows_are_the_ags_selection_rows(tmp_path, no_colab):
     """TRAIN_DEV_ROWS scores the same row ids per sign as sample_train_dev (AGS's DEV_ROWS sample), and
     two strengths of one saved method keep one table row each."""

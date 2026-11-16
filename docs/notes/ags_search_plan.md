@@ -355,22 +355,8 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set SPLIT=train_dev \
   --set 'METHODS={"ags": {"file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": CHOSEN_SCALE}}'
 
-# All layers. vs the frozen run: STEER_LAYERS [18] → 0..47, LAMBDA_INIT 0.02 → None
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
-  --session cs230-ags-all-layers --platform aws --gpu A100 \
-  --set EXPERIMENT_NAME=ags_v6_all48 \
-  --set D_PROJ=16 \
-  --set N_HEADS=2 \
-  --set UNLIKELIHOOD_WEIGHT=5.0 \
-  --set CLAIM_WEIGHTS=answer \
-  --set MINUS_LOSS_WEIGHT=2.0 \
-  --set KL_TARGET=0.35 \
-  --set KL_WEIGHT=0.30 \
-  --set EPOCHS=2 \
-  --set WARMUP_STEPS=20 \
-  --set LR_DECAY=True \
-  --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' \
-  --set LAMBDA_INIT=None
+# All layers (row E of the Ablation plan in tasks.md; exploratory, after the test pass). vs Rows kept (ags_v6 16): STEER_LAYERS [18] → 0..47, LAMBDA_INIT 0.02 → None
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-abl-all48 --platform aws --gpu A100 --set EXPERIMENT_NAME=ags_v6_all48 --set D_PROJ=16 --set N_HEADS=2 --set UNLIKELIHOOD_WEIGHT=5.0 --set CLAIM_WEIGHTS=answer --set ANSWER_MISSING=surprise --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' --set LAMBDA_INIT=None
 ```
 
 After All layers: tasks.md step 5.

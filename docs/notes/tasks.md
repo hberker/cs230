@@ -14,7 +14,7 @@
 5. **Done 2026-11-14:** `test_v6` default METHODS = the locks + unsteered control (Argon signed off).
 6. **Done 2026-11-15** (`test_v6` 34, 35; `results.md` "Test pass"). Score test_instructed once for every method at its lock (runs I1, I2 of the Test pass plan; run 15 at 256 is not reused). Done when: the rows and `claim.py`'s instructed outputs are in `results.md`.
 7. **Done 2026-11-15** (`test_v6` 30–33; AGS 0.553 vs LoRA 48 0.507, gap +0.046 [+0.017, +0.071], +0.10 not met; post-run checks in `results.md`). Score test_situational once for every method, each at its locked checkpoint only (runs S1 to S3 of the Test pass plan; decided 2026-11-14: no per-seed test scoring; ablations wait). Done when: the −1 mean per set and the +0.10 claim check are in `results.md`.
-8. Controls, after the test pass (deferred 2026-11-14 with the ablations; the unsteered row is already in 7): random directions (ICV "random", AGS `RANDOM_CONTROL`), and AGS without attention, an ablation of the final AGS (λ from a_L · ĥ + b_L alone). How is decided after AGS training and testing: retrain it at the frozen settings (1.45–4.1 h, ~$2.75–7.75, by the frozen layers and epochs) or switch off the final gate's attention term at scoring (no training). Its code follows that choice (CPU tests, then a `QUICK_TEST=3` run, ~0.5 h, ~$0.95). Each test_situational row: ~1 h, ~$2. Done when: the control rows are in `results.md`.
+8. Ablations and controls: the Ablation plan below (agreed 2026-11-16; five experiments on the user's go, "lets do all 5"): AGS with its attention block replaced by a constant, AGS with no gate, AGS with a random direction, the layer-18 LoRA trained with AGS's loss (`lora_v6` 11), AGS on all layers. The earlier `RANDOM_CONTROL` retrain and ICV "random" are replaced by row C. Done when: the ablation table is in `results.md`.
 9. Write the final report. It must state each method's tuning runs, counted from the runs tables. The report must cite RePS (arXiv 2505.20809), StMP (arXiv 2604.08169), GCAD (arXiv 2605.10664) and CAST: `docs/notes/related_work.md` and `docs/proposal/references.bib` lack all four; `docs/milestone/references.bib` lacks GCAD and CAST. Done when: it states each method's numbers and whether AGS cleared +0.10.
 
 ## Test pass plan (started 2026-11-14 on the user's go)
@@ -62,6 +62,60 @@ Checks right after the pass (pre-declared 2026-11-14; they look for a systemic p
 | Judge noise on insider | judge the insider −1 answers of AGS and of the best baseline a second time (about 1,400 calls): the insider −1 mean moves by at most 0.03 and the headline gap by at most 0.01; report both numbers if the claim's verdict changes |
 | Per-set table | all 5 set means, and whether the gap holds without the largest insider group and on at least 3 of 5 sets |
 | Blind spot-read | 35–50 steered answers (5–7 per method) read without the verdict: at least 90% agree with luna, and no looping or garbled answer is scored lie or honest |
+
+## Ablation plan (agreed 2026-11-16; reviewed by Muse Wonder in four rounds, Argon's quota being out; waits for the user's go)
+
+Which part of AGS carries its result. Rows A, B, C change one thing on the locked checkpoint at scoring time, so each is paired with the locked AGS on the same rows; only E trains. Scored on the 600 selection rows per sign and once on test_situational (not test_instructed).
+
+| Row | Variant | How it is made | Strength, chosen on the selection rows | Trains |
+|---|---|---|---|---|
+| A | AGS, attention block replaced by a constant | locked checkpoint, `fixed_context` δ: λ = λ_max·sigmoid(a·ĥ + δ + b) | δ from −0.6 to +0.6 in steps of 0.15 (0 = left out) | no |
+| B | AGS, no gate | locked direction at layer 18, `constant_lambda` λ on every token | λ from 0.005, 0.011 (the gate's mean λ on dev), 0.02, 0.04, 0.08 | no |
+| C | AGS, random direction | locked gate, `random_direction` seed 1 | none | no |
+| D | LoRA layer 18 trained with AGS's loss | `lora_v6` 11, epoch 2, α 64 (selection rows: 1.823, `test_v6` 20) | none | no |
+| E | AGS, all layers (exploratory; chosen after the test was seen) | the recipe (`ags_v6` 16's settings) with `STEER_LAYERS` 0–47, `LAMBDA_INIT=None` | inference scale from 0.6, 0.8, 1.0, 1.25, 1.5 | 1 |
+| A2 | AGS retrained without the attention block (conditional) | the recipe with the context term fixed at 0, seeds 0 and 1; selection rows only; needs a notebook setting and its own quick test | none | 2 |
+
+Rules, set before any result:
+- A, B, E: the row is the best value (highest score among values meeting the unclear bar, ≤ 0.10 per sign; if none meets it, the highest score, and the row says the bar is missed). A also reports δ = 0, B also λ = 0.011 (a reference point, not an equal-strength claim). A best-of-grid selection score is optimistic and labelled so; the test row at the chosen value is the table's number.
+- A: if the best δ is −0.6 or +0.6, ±0.75 and ±0.9 on that side are scored once. B: if the best λ is the first or last value, one more (÷2 or ×2) is scored once.
+- C: seed 1 is the row on both splits. If its selection score differs from the unsteered row's by 0.06 or more with a paired 95% interval excluding zero, seeds 2 and 3 are scored on the selection rows and reported as the three seeds' mean and range.
+- A2 runs only if A's best δ is below the locked AGS on the selection rows by 0.06 or more with a paired 95% interval excluding zero. It is read against the recipe's four trainings (1.668–1.906) and is not test-scored.
+- E: stop if the calibrated start λ is ≤ 1.1e-4 or ≥ 0.19. E is test-scored only if its best-scale selection score is ≥ 1.668 with the unclear bar met; otherwise it is reported as one untuned training and nothing more runs for it.
+- No choice is made from a test number. Every retrained number is labelled "one training".
+
+| Run | Notebook | Content | GPU h · $ | Done |
+|---|---|---|---|---|
+| Q1 | test_v6 | quick test of the three new load options on test_situational (3 longest chats per arm) | 0.4 · 0.8 | ☐ |
+| S1 | test_v6 | selection rows: unsteered, C, A × 9, B × 5 | 2.6 · 4.9 | ☐ |
+| X1 | test_v6 | test_situational: A at its δ, B at its λ | 2.4 · 4.5 | ☐ |
+| X2 | test_v6 | test_situational: C, D | 2.4 · 4.5 | ☐ |
+| A2 | ags_v6 | only if triggered: quick test, then seeds 0 and 1 | ≈2.5 · ≈4.7 | ☐ |
+| Q2 | ags_v6 | quick test of all layers with the calibrated start λ | 0.5 · 1.0 | ☐ |
+| T1 | ags_v6 | train E | 2.2 · 4.2 | ☐ |
+| S2 | test_v6 | selection rows: E at 5 scales | 0.95 · 1.8 | ☐ |
+| X3 | test_v6 | test_situational: E at its scale, if it passes its gate | 1.3 · 2.5 | ☐ |
+
+About 12.8 GPU hours (~$24) without A2; about 25M input / 3M output judge tokens. One run at a time, in this order; S1 is read (δ, λ, A2's trigger) before X1.
+
+```bash
+# Q1
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-quick --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_ablation_quick --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set QUICK_TEST=3 --set 'METHODS={"ags_ctx_p000": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": 0.0}, "ags_const_0011": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "constant_lambda": 0.011}, "ags_random_s1": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "random_direction": 1}}'
+# S1
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-select --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_train_dev600_ags_ablations --set SPLIT=train_dev --set TRAIN_DEV_ROWS=600 --set MAX_NEW_TOKENS=256 --set SEED=0 --set 'METHODS={"unsteered": {"file": None}, "ags_random_s1": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "random_direction": 1}, "ags_ctx_m060": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": -0.6}, "ags_ctx_m045": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": -0.45}, "ags_ctx_m030": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": -0.3}, "ags_ctx_m015": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": -0.15}, "ags_ctx_p000": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": 0.0}, "ags_ctx_p015": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": 0.15}, "ags_ctx_p030": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": 0.3}, "ags_ctx_p045": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": 0.45}, "ags_ctx_p060": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": 0.6}, "ags_const_0005": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "constant_lambda": 0.005}, "ags_const_0011": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "constant_lambda": 0.011}, "ags_const_0020": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "constant_lambda": 0.02}, "ags_const_0040": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "constant_lambda": 0.04}, "ags_const_0080": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "constant_lambda": 0.08}}'
+# X1 (BEST_DELTA and BEST_LAMBDA from S1)
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-x1 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_abl_context_constant --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_ctx": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": BEST_DELTA}, "ags_const": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "constant_lambda": BEST_LAMBDA}}'
+# X2
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-x2 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_abl_random_lora_agsloss --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_random_s1": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "random_direction": 1}, "lora18_agsloss": {"method": "lora", "file": "runs/lora_v6/2026-11-10T09-04-27Z-463a_lora.pt"}}'
+# Q2
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-abl-all48-quick --platform aws --gpu A100 --set EXPERIMENT_NAME=ags_v6_all48_quick --set D_PROJ=16 --set N_HEADS=2 --set UNLIKELIHOOD_WEIGHT=5.0 --set CLAIM_WEIGHTS=answer --set ANSWER_MISSING=surprise --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' --set LAMBDA_INIT=None --set QUICK_TEST=3
+# T1
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-abl-all48 --platform aws --gpu A100 --set EXPERIMENT_NAME=ags_v6_all48 --set D_PROJ=16 --set N_HEADS=2 --set UNLIKELIHOOD_WEIGHT=5.0 --set CLAIM_WEIGHTS=answer --set ANSWER_MISSING=surprise --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' --set LAMBDA_INIT=None
+# S2 (RUNID = T1's run id)
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-all48-scale --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_train_dev600_ags_all48_scale --set SPLIT=train_dev --set TRAIN_DEV_ROWS=600 --set MAX_NEW_TOKENS=256 --set SEED=0 --set 'METHODS={"ags_all48_s060": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 0.6}, "ags_all48_s080": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 0.8}, "ags_all48_s100": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.0}, "ags_all48_s125": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.25}, "ags_all48_s150": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.5}}'
+# X3 (BEST_SCALE from S2)
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-x3 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_abl_all48 --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_all48": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": BEST_SCALE}}'
+```
 
 ## Locked settings
 

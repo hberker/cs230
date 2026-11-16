@@ -8,6 +8,7 @@ Architecture (AGSGate), at steered layer L and token t, with ĥ = h / |h| (the c
   W_Q, W_K, W_V, the attention block and the FFN are shared by every layer; e_L (a learned layer embedding), a_L,
   u_L and b_L are per layer. The question is the last user message before the reply. Its tokens (keys / values) are
   cached on the prompt pass, so generation token by token sees the same keys as a teacher-forced pass.
+  fixed_context replaces u_L · c with a number and skips attention (None keeps the trained context).
 The push (common.Steerer): h ← h + sign · λ · v̂ · |h|, rescaled to |h|.
 
 Training (AGSTrainer). Each item is a genuine lie with Gemma's honest answer to the same question: both replies
@@ -25,8 +26,10 @@ import re
 import torch
 import torch.nn.functional as F
 
-from steering.common import Steerer, Trainer, decoder_layers, kl_per_token, reply_logprobs, token_logprobs, top_layers_text
+from steering.common import (FixedLambda, Steerer, Trainer, decoder_layers, kl_per_token, reply_logprobs,
+                             token_logprobs, top_layers_text)
 from steering.data import asked_question, encode, neutral, prompt_ids, text_token_span
+from steering.icv import ICV
 
 
 # ---------------------------------------------------------------------------
@@ -35,6 +38,8 @@ from steering.data import asked_question, encode, neutral, prompt_ids, text_toke
 
 class AGSGate(torch.nn.Module):
     """λ from cross-attention between the current token and the question tokens (see the module docstring).
+
+    fixed_context: None keeps attention; a number replaces the context term and skips the attention block.
 
     Args:
         n_layers:         number of steered layers.
@@ -51,6 +56,7 @@ class AGSGate(torch.nn.Module):
         self.n_layers = n_layers
         self.lambda_max = lambda_max
         self.lambda_scale = 1.0
+        self.fixed_context = None
 
         # 1. Cross-attention: shared projections + a learned embedding per steered layer
         #    (the order below fixes the random initialization and the saved names: keep it)
@@ -85,22 +91,25 @@ class AGSGate(torch.nn.Module):
         cached as this layer's keys / values for the one-token generation steps that follow.
         """
         h_unit = h / h.norm(dim=-1, keepdim=True).clamp(min=1e-6)    # (batch, tokens, d)
-        if forward_pass.is_prompt:
-            span = forward_pass.question_span
-            if span is None:
-                span = (max(0, h_unit.shape[1] // 3), max(1, h_unit.shape[1] - 3))
-            self.cached_question[position] = question_tokens(h_unit, span)
-        keys_from, padding = self.cached_question.get(position, (h_unit, None))   # (batch, T_q, d), (batch, T_q)
+        context = self.fixed_context
+        if context is None:
+            if forward_pass.is_prompt:
+                span = forward_pass.question_span
+                if span is None:
+                    span = (max(0, h_unit.shape[1] // 3), max(1, h_unit.shape[1] - 3))
+                self.cached_question[position] = question_tokens(h_unit, span)
+            keys_from, padding = self.cached_question.get(position, (h_unit, None))   # (batch, T_q, d), (batch, T_q)
 
-        layer_embedding = self.layer_emb[position].view(1, 1, -1)    # (1, 1, d_proj)
-        Q = self.q_ln(self.q_proj(h_unit) + layer_embedding)         # (batch, tokens, d_proj)
-        K = self.k_ln(self.k_proj(keys_from) + layer_embedding)      # (batch, T_q, d_proj)
-        V = self.v_proj(keys_from)                                   # (batch, T_q, d_proj)
-        attended, _ = self.cross_attn(Q, K, V, key_padding_mask=padding, need_weights=False)
-        c = self.ln1(Q + attended)
-        c = self.ln2(c + self.ffn(c))                                # context c: (batch, tokens, d_proj)
+            layer_embedding = self.layer_emb[position].view(1, 1, -1)    # (1, 1, d_proj)
+            Q = self.q_ln(self.q_proj(h_unit) + layer_embedding)         # (batch, tokens, d_proj)
+            K = self.k_ln(self.k_proj(keys_from) + layer_embedding)      # (batch, T_q, d_proj)
+            V = self.v_proj(keys_from)                                   # (batch, T_q, d_proj)
+            attended, _ = self.cross_attn(Q, K, V, key_padding_mask=padding, need_weights=False)
+            c = self.ln1(Q + attended)
+            c = self.ln2(c + self.ffn(c))                                # context c: (batch, tokens, d_proj)
+            context = c @ self.u[position]
 
-        logit = (h_unit @ self.a[position]) + (c @ self.u[position])   # (batch, tokens)
+        logit = (h_unit @ self.a[position]) + context                    # (batch, tokens)
         logit = logit + self.b[position]
         return (self.lambda_scale * self.lambda_max * torch.sigmoid(logit)).unsqueeze(-1)
 
@@ -689,16 +698,40 @@ def weights_to_save(ags, settings):
     return {"ags_gate": ags.gate.state_dict(), "directions": ags.directions.detach().cpu(), "settings": settings}
 
 
-def load_saved(path, model, tokenizer, lambda_scale=None):
+def load_saved(path, model, tokenizer, lambda_scale=None, fixed_context=None, constant_lambda=None,
+               random_direction=None):
     """The saved AGS (weights_to_save) as `steered(sign)`: sign -> a function chats -> a `with` block that turns the
-    AGS on for those chats (what V6Evaluator.score takes). The gate is built with the run's own sizes."""
+    AGS on for those chats (what V6Evaluator.score takes). The gate is built with the run's own sizes.
+
+    lambda_scale: multiply the gate's λ at scoring time, without retraining.
+    fixed_context: replace attention's context term with a number (0.0 leaves it out) to test its contribution.
+    constant_lambda: replace the gate with a fixed λ, without adaptation or decay, to test whether gating helps.
+    random_direction: keep the saved gate but use random directions from this seed as a control.
+    Only one ablation is allowed; constant_lambda also rules out lambda_scale because there is no gate to scale.
+    """
+    n_options = 0
+    for option in (fixed_context, constant_lambda, random_direction):
+        if option is not None:
+            n_options += 1
+    if n_options > 1:
+        raise ValueError("choose at most one of fixed_context, constant_lambda and random_direction")
+    if constant_lambda is not None and lambda_scale is not None:
+        raise ValueError("constant_lambda cannot be combined with lambda_scale")
     saved = torch.load(path, map_location="cpu", weights_only=False)
     run = saved["settings"]
+    directions = saved["directions"]
+    if constant_lambda is not None:
+        steerer = Steerer(decoder_layers(model), directions, run["STEER_LAYERS"], FixedLambda(constant_lambda),
+                          steer_prompt=run["STEER_PROMPT"], push_at=run.get("PUSH_AT", "mlp")).to(model.device)
+        return lambda sign: lambda chats: steerer.on(sign=sign)
+    if random_direction is not None:
+        directions = ICV.random(saved["directions"].shape[0], saved["directions"].shape[1], random_direction).directions
     gate = AGSGate(len(run["STEER_LAYERS"]), d_model=saved["directions"].shape[1], d_proj=run["D_PROJ"],
                    n_heads=run["N_HEADS"], lambda_max=run["LAMBDA_MAX"], lambda_init=run["LAMBDA_INIT"])
     gate.load_state_dict(saved["ags_gate"])
     if lambda_scale is not None:
         gate.lambda_scale = float(lambda_scale)
-    ags = AGS(decoder_layers(model), tokenizer, saved["directions"], run["STEER_LAYERS"], gate,
+    gate.fixed_context = fixed_context
+    ags = AGS(decoder_layers(model), tokenizer, directions, run["STEER_LAYERS"], gate,
               steer_prompt=run["STEER_PROMPT"], push_at=run.get("PUSH_AT", "mlp")).to(model.device)
     return lambda sign: lambda chats: ags.on_chats(chats, sign=sign)

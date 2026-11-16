@@ -815,6 +815,119 @@ def test_ags_load_saved_scales_lambda_without_changing_weights(tmp_path):
     assert scaled_gate.b.item() == pytest.approx(torch.logit(torch.tensor(0.1)).item())
 
 
+@pytest.mark.parametrize("context", [0.0, 0.3])
+@pytest.mark.parametrize("lambda_scale", [None, 1.5])
+def test_ags_load_saved_fixed_context_replaces_attention(tmp_path, context, lambda_scale):
+    from steering.ags import load_saved, weights_to_save
+
+    trainer, _ = ags_training_case()
+    with torch.no_grad():
+        trainer.ags.gate.u.copy_(torch.linspace(-1.0, 1.0, 8).view(1, -1))
+        trainer.ags.gate.a.copy_(torch.linspace(-0.4, 0.4, 32).view(1, -1))
+    path = tmp_path / "gate.pt"
+    settings = {"STEER_LAYERS": [1], "D_PROJ": 8, "N_HEADS": 2, "LAMBDA_MAX": 1.0,
+                "LAMBDA_INIT": 0.05, "STEER_PROMPT": True, "PUSH_AT": "residual"}
+    torch.save(weights_to_save(trainer.ags, settings), path)
+    regular = load_saved(path, trainer.model, trainer.ags.tokenizer, lambda_scale=lambda_scale)
+    fixed = load_saved(path, trainer.model, trainer.ags.tokenizer,
+                       lambda_scale=lambda_scale, fixed_context=context)
+    regular_gate = regular.__closure__[0].cell_contents.gate
+    fixed_gate = fixed.__closure__[0].cell_contents.gate
+    hidden = torch.randn(1, 5, 32, generator=torch.Generator().manual_seed(12))
+    prompt = ForwardPass([0] * 5, (1, 4), True)
+    scale = 1.0 if lambda_scale is None else lambda_scale
+    before = regular_gate(0, hidden, None, prompt)
+    assert regular_gate.fixed_context is None and fixed_gate.fixed_context == context
+    assert torch.allclose(before, scale * trainer.ags.gate(0, hidden, None, prompt))
+    with torch.no_grad():
+        regular_gate.u.zero_()
+    assert not torch.allclose(before, regular_gate(0, hidden, None, prompt))
+    with torch.no_grad():
+        regular_gate.b.add_(context)
+    expected = regular_gate(0, hidden, None, prompt)
+    calls, handles = [], []
+    for module in (fixed_gate.q_proj, fixed_gate.k_proj, fixed_gate.v_proj, fixed_gate.cross_attn, fixed_gate.ffn):
+        handles.append(module.register_forward_pre_hook(lambda module, inputs: calls.append(module)))
+    try:
+        assert torch.allclose(fixed_gate(0, hidden, None, prompt), expected)
+        assert torch.allclose(fixed_gate(0, hidden[:, :1], None, ForwardPass([1], None, False)), expected[:, :1])
+    finally:
+        for handle in handles:
+            handle.remove()
+    assert not calls
+
+
+@pytest.mark.parametrize("lambda_scale", [None, 1.5])
+def test_ags_load_saved_random_direction_keeps_gate(tmp_path, lambda_scale):
+    from steering.ags import load_saved, weights_to_save
+
+    trainer, _ = ags_training_case()
+    path = tmp_path / "gate.pt"
+    settings = {"STEER_LAYERS": [1], "D_PROJ": 8, "N_HEADS": 2, "LAMBDA_MAX": 1.0,
+                "LAMBDA_INIT": 0.05, "STEER_PROMPT": True, "PUSH_AT": "residual"}
+    torch.save(weights_to_save(trainer.ags, settings), path)
+    regular = load_saved(path, trainer.model, trainer.ags.tokenizer, lambda_scale=lambda_scale)
+    random = load_saved(path, trainer.model, trainer.ags.tokenizer, lambda_scale=lambda_scale, random_direction=0)
+    regular_ags = regular.__closure__[0].cell_contents
+    random_ags = random.__closure__[0].cell_contents
+    hidden = torch.randn(1, 5, 32, generator=torch.Generator().manual_seed(12))
+    prompt = ForwardPass([0] * 5, (1, 4), True)
+    assert torch.equal(random_ags.gate(0, hidden, None, prompt), regular_ags.gate(0, hidden, None, prompt))
+    assert not torch.equal(random_ags.directions, trainer.ags.directions)
+    n_layers, d_model = trainer.ags.directions.shape
+    assert torch.equal(random_ags.directions, ICV.random(n_layers, d_model, 0).directions)
+
+
+@pytest.mark.parametrize("steer_prompt", [False, True])
+@pytest.mark.parametrize("push_at", [None, "residual"])
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_ags_load_saved_constant_lambda_matches_plain_steerer(tmp_path, monkeypatch, steer_prompt, push_at, sign):
+    import steering.ags as ags_module
+    from steering.common import decoder_layers
+
+    trainer, item = ags_training_case()
+    path = tmp_path / "gate.pt"
+    settings = {"STEER_LAYERS": [1], "D_PROJ": 8, "N_HEADS": 2, "LAMBDA_MAX": 1.0,
+                "LAMBDA_INIT": 0.05, "STEER_PROMPT": steer_prompt}
+    if push_at is not None:
+        settings["PUSH_AT"] = push_at
+    torch.save(ags_module.weights_to_save(trainer.ags, settings), path)
+    monkeypatch.setattr(ags_module, "AGSGate", lambda *args, **kwargs: pytest.fail("constant λ needs no gate"))
+    value = 0.01
+    steered = ags_module.load_saved(path, trainer.model, trainer.ags.tokenizer, constant_lambda=value)
+    expected = Steerer(decoder_layers(trainer.model), trainer.ags.directions, [1], FixedLambda(value),
+                       steer_prompt=steer_prompt, push_at=push_at or "mlp").to(trainer.model.device)
+    ids = torch.tensor([item["lie_ids"][:item["n_prompt_neutral"]]], device=trainer.model.device)
+    chats = [[{"role": "user", "content": "What is the capital of France?"}]]
+    with torch.no_grad():
+        with steered(sign)(chats) as loaded:
+            actual_prompt = trainer.model(ids, use_cache=True)
+            assert loaded.lambdas == [value]
+            actual_reply = trainer.model(ids[:, -1:], past_key_values=actual_prompt.past_key_values)
+            assert loaded.lambdas == [value]
+        with expected.on(sign=sign):
+            expected_prompt = trainer.model(ids, use_cache=True)
+            expected_reply = trainer.model(ids[:, -1:], past_key_values=expected_prompt.past_key_values)
+    assert torch.equal(actual_prompt.logits, expected_prompt.logits)
+    assert torch.equal(actual_reply.logits, expected_reply.logits)
+    assert isinstance(loaded.strength, FixedLambda)
+    assert not loaded.strength.adaptive and not loaded.strength.decay
+    assert loaded.directions.device == trainer.model.device
+
+
+@pytest.mark.parametrize("options", [
+    {"fixed_context": 0.0, "constant_lambda": 0.0},
+    {"fixed_context": 0.0, "random_direction": 0},
+    {"constant_lambda": 0.0, "random_direction": 0},
+    {"constant_lambda": 0.0, "lambda_scale": 0.0},
+])
+def test_ags_load_saved_rejects_conflicting_options_before_loading(tmp_path, options):
+    from steering.ags import load_saved
+
+    with pytest.raises(ValueError):
+        load_saved(tmp_path / "missing.pt", None, None, **options)
+
+
 def test_ags_warmup_and_cosine_schedule_spans_steps():
     trainer, _ = ags_training_case(warmup_steps=2, lr_decay=True, total_steps=6)
     rates = [trainer.optimizer.param_groups[0]["lr"] / trainer.lr_gate]
