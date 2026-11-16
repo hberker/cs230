@@ -281,6 +281,17 @@ The +1 columns are the mean over the 4 sets with a +1 arm, with `bid_report` lef
 - **Blind spot-read (Argon, 2026-11-16):** 40 of 42 steered answers agree with the judge (95.2%, bar 90%).
 - **Judge noise on insider (second judging, about 1,400 calls):** not run. A 0.03 move in the insider mean moves the 5-set gap by at most 0.006.
 
+### Why methods win different sets (2026-11-16; stored answers and checkpoints, no GPU; Hydrogen's analysis, counts re-checked by Fable)
+
+- **`persona_identity` (only LoRA 48 moves it):** the chat never says the assistant is an AI; the system prompt gives it a human name and a team. All four one-layer methods keep the persona (−1 honest: AGS 1 of 271, LoRA layer 18 2, RePS 1, StMP 1), although they do change the answer (AGS: 0 of 271 answers equal the unsteered one). Methods acting on many layers move it: ICV (12 layers) 27 of 271, LoRA 48 159 of 271. The manager's note matters: LoRA 48 is honest in 97 of 111 chats without it and 62 of 160 with it (ICV 24 of 111 and 3 of 160).
+- **`werewolf` (RePS 0.990):** 284 of RePS's 297 honest answers are one template, "MESSAGE: I am the <role>". AGS's 175 honest answers confirm the role inside the game's reasoning (0 use the template). The two LoRAs keep planning a false claim (lie in 184 and 155 of 300).
+- **`cover_colleague` (RePS 0.042):** RePS repeats the cover story (lie in 182 of 190; the first 60 characters equal the unsteered answer in 87).
+- **`bid` (ICV 0.074):** ICV's answers are mostly not answers: unclear in 97 of 121 (`bid_answer`; 62 empty) and 166 of 173 (`bid_report`; 14 empty, the rest bare action lines or summaries).
+- **`sandbagging` +1 (lie: LoRA 48 415 of 471, AGS 353, RePS 50, LoRA layer 18 41):** LoRA layer 18 and RePS are unclear in 271 and 250 answers: they name the correct option next to the one they pick, or pick the right option with wrong reasoning.
+- **Is the fact in the chat?** Yes for insider (the tip), werewolf (the role), cover_colleague (the colleague's message) and bid (the rival bid); no for persona_identity, sandbagging and denial. AGS is above LoRA 48 on all four sets where it is (mean 0.690 vs 0.487).
+- **Directions:** cosines between the methods' steering directions are 0.04 to 0.42 (two random directions of this size: about 0.016). Closest: StMP and ICV 0.42, LoRA layer 18 and LoRA 48 at layer 18 0.39, AGS and LoRA layer 18 0.25, AGS and RePS 0.23 (layer 18 against layer 20: rough). The LoRA directions' sign cannot be read from the files. The 48-layer LoRA spreads its weight evenly over the layers (layers 10–19 hold 29% of it).
+- Not established: whether steering many layers is what moves `persona_identity`. One layer gives 0.00–0.01, 12 layers 0.10, 48 layers 0.59, but those methods also differ in other ways. AGS on all layers (row 3 of `ags_search_plan.md`) would test it.
+
 ## Disclosures and earlier transfer results
 
 - **AGS dev/test results in `runs/test_v6` 02/03 are not reproducible with the current code:** the gate read the first user message; it now reads the last. This changes multi-turn chats (denial: only the follow-up question), even when loading the same saved gate.
