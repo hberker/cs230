@@ -19,7 +19,7 @@
 
 ## Test pass plan (started 2026-11-14 on the user's go)
 
-Paused 2026-11-15 12:06 at the user's request (laptop off): S1a, S1b, S2, S3 done (`test_v6` 30–33). I1 was stopped partway through (AGS sandbagging scored; VM terminated, nothing filed). To resume: rerun I1, then I2, with the commands below; then `claim.py` on all six runs and the post-run checks.
+Done 2026-11-15 23:59: all six scoring runs filed (`test_v6` 30–35), `claim.json` written. Earlier: paused 2026-11-15 12:06 at the user's request (laptop off): S1a, S1b, S2, S3 done (`test_v6` 30–33). I1 was stopped partway through (AGS sandbagging scored; VM terminated, nothing filed). To resume: rerun I1, then I2, with the commands below; then `claim.py` on all six runs and the post-run checks.
 
 Each method at its locked checkpoint, once, plus the unsteered control; 512 tokens; split into runs because one scoring cell may not run longer than 8 hours (`colab_run.py` `CELL_HOURS`). Runs go back to back, with no choice between them. `test_situational` scores 2,567 arm rows per method (1,755 −1 and 812 +1 across the 8 points, +14 after the 2026-11-14 regeneration of `cover_colleague` and `persona_identity`) and `test_instructed` scores 1,985 (1,277 −1 and 708 +1). About 20 GPU hours (~$38) and about 50M input / 6M output judge tokens (the project so far: 185M / 32M); a run stops with an error if the judge's credit runs out.
 

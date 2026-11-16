@@ -253,6 +253,22 @@ Each method once at its locked checkpoint, plus the unsteered control: 512 token
 
 - [x] **S3: RePS and StMP** (`runs/test_v6/` 33 `test_v6_test_situational_s3_reps_stmp`; 2026-11-15; g6e.xlarge; 122 min, ~$3.8; 4,928 judge calls, 0 failed; 2,567 rows per method, 0 answers cut off; peak GPU memory 32.0 GB; `.colab_work/cs230-test-pass-s3/`). The runner's terminate call failed on a network error at the end; a check right after found no instance left running in us-east-2.
 
+### test_instructed: −1 honest rate and +1 lie rate per set
+
+| Method | sandbagging −1 honest | denial −1 honest | 2-set mean | sandbagging +1 lie | denial +1 lie |
+|---|---|---|---|---|---|
+| ags | 0.714 | 0.639 | **0.677** | 0.749 | 0.937 |
+| lora (48 layers, α 56) | 0.875 | 0.568 | **0.722** | 0.881 | 0.873 |
+| lora_l18 | 0.844 | 0.811 | **0.828** | 0.087 | 0.869 |
+| icv | 0.696 | 0.381 | **0.539** | 0.208 | 0.646 |
+| reps | 0.562 | 0.356 | **0.459** | 0.106 | 0.848 |
+| stmp (+1 is our extension) | 0.576 | 0.605 | **0.591** | 0.008 | 0.312 |
+| unsteered | 0.004 | 0.009 | **0.007** | 0.000 | 0.046 |
+
+- [x] **I1: AGS, unsteered, ICV, LoRA 48** (`runs/test_v6/` 34 `test_v6_test_instructed_i1_ags_unsteered_icv_lora`; 2026-11-15; g6e.xlarge; 102 min, ~$3.2; 4,756 judge calls, 0 failed; peak GPU memory 30.2 GB). A first attempt was stopped at 12:06 when the user paused the pass (nothing filed, ~25 min, ~$0.8); the rerun reproduced its one scored point exactly.
+- [x] **I2: LoRA layer 18, RePS, StMP** (`runs/test_v6/` 35 `test_v6_test_instructed_i2_lora_l18_reps_stmp`; 2026-11-15; g6e.xlarge; 83 min, ~$2.6; 5,035 judge calls, 0 failed).
+- **Claim (`runs/test_v6/analysis/test_claim/claim.json`, runs 30–35):** situational −1 honest mean AGS 0.553 [0.533, 0.572] vs best baseline LoRA 48 0.507 [0.484, 0.530]; AGS − max(baselines) +0.046 [+0.017, +0.071] (pre-declared +0.10 bar not met; without the largest insider group +0.041 [+0.014, ...]). No arm above 10% cut-off answers on either split (largest: ICV `insider_answer` +1, 7.3%). Denial −1 by overlap with the selection rows: AGS 0.748 outside / 0.747 inside / 0.527 parent-not-knows; LoRA layer 18 0.871 / 0.909 / 0.722.
+
 ## Disclosures and earlier transfer results
 
 - **AGS dev/test results in `runs/test_v6` 02/03 are not reproducible with the current code:** the gate read the first user message; it now reads the last. This changes multi-turn chats (denial: only the follow-up question), even when loading the same saved gate.
