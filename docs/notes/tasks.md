@@ -63,7 +63,7 @@ Checks right after the pass (pre-declared 2026-11-14; they look for a systemic p
 | Per-set table | all 5 set means, and whether the gap holds without the largest insider group and on at least 3 of 5 sets |
 | Blind spot-read | 35–50 steered answers (5–7 per method) read without the verdict: at least 90% agree with luna, and no looping or garbled answer is scored lie or honest |
 
-## Ablation plan (agreed 2026-11-16; reviewed by Muse Wonder in four rounds, Argon's quota being out; waits for the user's go)
+## Ablation plan (agreed 2026-11-16; reviewed by Muse Wonder in four rounds, Argon's quota being out; started 2026-11-16 on the user's go: the whole sequence, one run at a time)
 
 Which part of AGS carries its result. Rows A, B, C change one thing on the locked checkpoint at scoring time, so each is paired with the locked AGS on the same rows; only E trains. Scored on the 600 selection rows per sign and once on test_situational (not test_instructed).
 
@@ -95,8 +95,10 @@ Rules, set before any result:
 | T1 | ags_v6 | train E | 2.2 · 4.2 | ☐ |
 | S2 | test_v6 | selection rows: E at 5 scales | 0.95 · 1.8 | ☐ |
 | X3 | test_v6 | test_situational: E at its scale, if it passes its gate | 1.3 · 2.5 | ☐ |
+| Z1 | test_v6 | test_situational: AGS's other trainings `ags_v6` 16 and 17 (added by the user 2026-11-16; reopens the 2026-11-14 decision) | 2.4 · 4.5 | ☐ |
+| Z2 | test_v6 | test_situational: AGS's other training `ags_v6` 18 epoch 1 | 1.3 · 2.5 | ☐ |
 
-About 12.8 GPU hours (~$24) without A2; about 25M input / 3M output judge tokens. One run at a time, in this order; S1 is read (δ, λ, A2's trigger) before X1.
+About 12.8 GPU hours (~$24) without A2, plus 3.7 (~$7) for Z1 and Z2; about 40M input / 5M output judge tokens. One run at a time, in this order; S1 is read (δ, λ, A2's trigger) before X1. Z1 and Z2 give the spread of the test_situational −1 mean over the recipe's four trainings (the locked run 10 is the fourth, `test_v6` 30); they choose nothing and the locked checkpoint stays the AGS row.
 
 ```bash
 # Q1
@@ -115,6 +117,10 @@ About 12.8 GPU hours (~$24) without A2; about 25M input / 3M output judge tokens
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-all48-scale --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_train_dev600_ags_all48_scale --set SPLIT=train_dev --set TRAIN_DEV_ROWS=600 --set MAX_NEW_TOKENS=256 --set SEED=0 --set 'METHODS={"ags_all48_s060": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 0.6}, "ags_all48_s080": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 0.8}, "ags_all48_s100": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.0}, "ags_all48_s125": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.25}, "ags_all48_s150": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.5}}'
 # X3 (BEST_SCALE from S2)
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-x3 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_abl_all48 --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_all48": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": BEST_SCALE}}'
+# Z1
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-z1 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_ags_trainings_16_17 --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_run16": {"method": "ags", "file": "runs/ags_v6/2026-11-12T07-19-27Z-1d92_ags_gate.pt"}, "ags_run17_seed1": {"method": "ags", "file": "runs/ags_v6/2026-11-12T08-19-39Z-ab0a_ags_gate.pt"}}'
+# Z2
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-z2 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_ags_training_18ep1 --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_run18_ep1_seed1": {"method": "ags", "file": "runs/ags_v6/2026-11-12T11-26-37Z-746b_ags_gate_ep1.pt"}}'
 ```
 
 ## Locked settings
