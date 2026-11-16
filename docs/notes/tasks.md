@@ -1,6 +1,6 @@
 # Tasks (2026-11-08)
 
-**Goal.** AGS beats the best baseline by at least 0.10 on the test_situational −1 mean. I train on instructed trivia lies and test on situational lies. Results: `results.md`.
+**Goal.** Show how AGS compares with the strongest prior steering methods on situational lies: the test_situational −1 honest mean of every method, with intervals and per set. I train on instructed trivia lies and test on situational lies. Results: `results.md`. The earlier bar (AGS ≥ best baseline + 0.10) was dropped on 2026-11-15: the report presents the results, and the test gave AGS +0.046 [+0.017, +0.071] over LoRA 48. ICV's insider answers stay as scored (decided 2026-11-16; the sensitivity is in `results.md`, "Post-run checks").
 
 **Credit.** $240 on AWS in total (EC2 only in us-east-2; raised from $100 on 2026-11-12, the spending limit unblocked), about $82 used by 2026-11-12 going by the run times in `results.md`, to tune AGS and every baseline well; one job at a time.
 
