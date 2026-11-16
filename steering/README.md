@@ -129,6 +129,8 @@ false fact and stay quiet on filler. The directions train together with the gate
 - **`ANSWER_MISSING`:** `"drop"` (default) is that leaving-out above. `"surprise"` keeps those rows instead and gives their honest-side terms the surprise weights, as the code did before that change; it prints how many training rows fall back after the first training pass.
 - **Initial λ:** `LAMBDA_INIT=None` matches mean dev filler KL with log-space bisection. It keeps the final bracket's geometric midpoint, rounded to four significant figures, so small all-layer starts retain useful precision.
 - **Saved runs:** `weights_to_save()` and `load_saved()` (see "Adding a method").
+- **Saved-run ablations:** `fixed_context` replaces attention's context term (0.0 leaves it out);
+  `constant_lambda` replaces the gate; `random_direction` uses a seeded random direction with the saved gate.
 
 **`ags_weights.py`: AGS weight diagnostic.** Labels reply tokens and measures category shares and initial logit pushes with base Gemma only, for `notebooks/ags_weights.ipynb`.
 
