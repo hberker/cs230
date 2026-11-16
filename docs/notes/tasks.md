@@ -86,7 +86,7 @@ Rules, set before any result:
 
 | Run | Notebook | Content | GPU h · $ | Done |
 |---|---|---|---|---|
-| Q1 | test_v6 | quick test of the three new load options on test_situational (3 longest chats per arm) | 0.4 · 0.8 | ☐ |
+| Q1 | test_v6 | quick test of the three new load options on test_situational (3 longest chats per arm) | 0.4 · 0.8 | ☑ |
 | S1 | test_v6 | selection rows: unsteered, C, A × 9, B × 5 | 2.6 · 4.9 | ☐ |
 | X1 | test_v6 | test_situational: A at its δ, B at its λ | 2.4 · 4.5 | ☐ |
 | X2 | test_v6 | test_situational: C, D | 2.4 · 4.5 | ☐ |
