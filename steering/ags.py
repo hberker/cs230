@@ -25,6 +25,7 @@ import re
 
 import torch
 import torch.nn.functional as F
+import torch.utils.checkpoint
 
 from steering.common import (FixedLambda, Steerer, Trainer, decoder_layers, kl_per_token, reply_logprobs,
                              token_logprobs, top_layers_text)
@@ -368,16 +369,21 @@ class AGSTrainer(Trainer):
     lr_direction; the gate's gradients clipped to grad_clip; directions renormalized after each step. Optional warmup
     and cosine decay span every optimizer step across training rounds and epochs.
     Dev numbers (common.Trainer history): each loss term's mean over dev_items.
+
+    Args:
+        recompute_passes: True = rerun each steered pass during backward to save GPU memory.
     """
 
     def __init__(self, model, ags, dev_items=(), lr_gate=2e-3, lr_bias=0.03, lr_direction=5e-4, grad_clip=1.0,
                  batch_size=8, seed=0, log_every=25, minus_weight=0.5, kl_weight=0.2, kl_target=1.2,
                  kl_max_tokens=64, unlikelihood_weight=0.5, warmup_steps=0, lr_decay=False, total_steps=None,
-                 minus_unlikelihood_weight=0.0, claim_weights="surprise", answer_missing="drop"):
+                 minus_unlikelihood_weight=0.0, claim_weights="surprise", answer_missing="drop",
+                 recompute_passes=False):
         super().__init__(batch_size, seed, log_every, max_grad_norm=grad_clip)
         if answer_missing not in ("drop", "surprise"):
             raise ValueError('answer_missing must be "drop" or "surprise"')
         self.answer_missing = answer_missing
+        self.recompute_passes = recompute_passes
         self.minus_unlikelihood_weight = minus_unlikelihood_weight
         self.claim_weights = claim_weights
         self.model = model
@@ -473,9 +479,17 @@ class AGSTrainer(Trainer):
 
     def steered_pass(self, ids, n_prompt, question_span, sign):
         """One teacher-forced pass with the push on: log-probabilities at every reply position (n_reply, vocab), and
-        the NLL of each actual reply token (n_reply,)."""
-        with self.ags.on(sign=sign, n_prompt=n_prompt, question_span=question_span):
-            logprobs = reply_logprobs(self.model, ids, n_prompt)                       # (n_reply, vocab)
+        the NLL of each actual reply token (n_reply,).
+        recompute_passes reruns this pass during backward to save GPU memory: the same gradients up to GPU rounding;
+        after backward, the λ list and cached question tokens hold the rerun passes' values (nothing reads them)."""
+        def forward():
+            with self.ags.on(sign=sign, n_prompt=n_prompt, question_span=question_span):
+                return reply_logprobs(self.model, ids, n_prompt)                    # (n_reply, vocab)
+
+        if self.recompute_passes and torch.is_grad_enabled():
+            logprobs = torch.utils.checkpoint.checkpoint(forward, use_reentrant=False)
+        else:
+            logprobs = forward()
         return logprobs, -token_logprobs(logprobs, ids, n_prompt)
 
     def reply_slice(self, per_layer, n_prompt):

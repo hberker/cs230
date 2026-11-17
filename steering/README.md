@@ -127,6 +127,7 @@ false fact and stay quiet on filler. The directions train together with the gate
 - **`build_items()`** pairs each lie with Gemma's honest answer to the same question and finds where the question sits in the chat.
 - **`CLAIM_WEIGHTS`:** `"surprise"` keeps the current loss; `"answer"` uses plain +1 lie NLL and weights the honest-side terms on suppressed true-answer tokens, while its two halves `"plain_lie"` and `"answer_honest"` apply only the lie or honest-side change, respectively; `"answer"` and `"answer_honest"` leave out rows whose answer is not found or not suppressed.
 - **`ANSWER_MISSING`:** `"drop"` (default) is that leaving-out above. `"surprise"` keeps those rows instead and gives their honest-side terms the surprise weights, as the code did before that change; it prints how many training rows fall back after the first training pass.
+- **`RECOMPUTE_PASSES`:** `True` reruns each steered pass during backward to save GPU memory; default `False`.
 - **Initial λ:** `LAMBDA_INIT=None` matches mean dev filler KL with log-space bisection. It keeps the final bracket's geometric midpoint, rounded to four significant figures, so small all-layer starts retain useful precision.
 - **`FIXED_CONTEXT`:** `None` keeps attention; a number (`0.0` leaves it out) trains and scores with that context term.
 - **Saved runs:** `weights_to_save()` and `load_saved()` (see "Adding a method").
