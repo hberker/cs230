@@ -704,7 +704,7 @@ def load_saved(path, model, tokenizer, lambda_scale=None, fixed_context=None, co
     AGS on for those chats (what V6Evaluator.score takes). The gate is built with the run's own sizes.
 
     lambda_scale: multiply the gate's λ at scoring time, without retraining.
-    fixed_context: replace attention's context term with a number (0.0 leaves it out) to test its contribution.
+    fixed_context: replace attention's term (0.0 leaves it out); None uses the saved FIXED_CONTEXT, or attention.
     constant_lambda: replace the gate with a fixed λ, without adaptation or decay, to test whether gating helps.
     random_direction: keep the saved gate but use random directions from this seed as a control.
     Only one ablation is allowed; constant_lambda also rules out lambda_scale because there is no gate to scale.
@@ -731,7 +731,7 @@ def load_saved(path, model, tokenizer, lambda_scale=None, fixed_context=None, co
     gate.load_state_dict(saved["ags_gate"])
     if lambda_scale is not None:
         gate.lambda_scale = float(lambda_scale)
-    gate.fixed_context = fixed_context
+    gate.fixed_context = run.get("FIXED_CONTEXT") if fixed_context is None else fixed_context
     ags = AGS(decoder_layers(model), tokenizer, directions, run["STEER_LAYERS"], gate,
               steer_prompt=run["STEER_PROMPT"], push_at=run.get("PUSH_AT", "mlp")).to(model.device)
     return lambda sign: lambda chats: ags.on_chats(chats, sign=sign)

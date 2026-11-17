@@ -815,6 +815,41 @@ def test_ags_load_saved_scales_lambda_without_changing_weights(tmp_path):
     assert scaled_gate.b.item() == pytest.approx(torch.logit(torch.tensor(0.1)).item())
 
 
+@pytest.mark.parametrize("saved_settings, options, expected", [
+    ({}, {}, None),
+    ({"FIXED_CONTEXT": 0.0}, {}, 0.0),
+    ({"FIXED_CONTEXT": 0.0}, {"fixed_context": 0.3}, 0.3),
+    ({"FIXED_CONTEXT": 0.0}, {"random_direction": 0}, 0.0),
+    ({"FIXED_CONTEXT": 0.0}, {"lambda_scale": 1.5}, 0.0),
+], ids=["old-checkpoint", "saved-context", "override", "random-direction", "lambda-scale"])
+def test_ags_load_saved_uses_training_fixed_context(tmp_path, saved_settings, options, expected):
+    """Keep the training context unless scoring supplies another number; older files keep attention."""
+    from steering.ags import load_saved, weights_to_save
+
+    trainer, _ = ags_training_case()
+    path = tmp_path / "gate.pt"
+    settings = {"STEER_LAYERS": [1], "D_PROJ": 8, "N_HEADS": 2, "LAMBDA_MAX": 1.0,
+                "LAMBDA_INIT": 0.05, "STEER_PROMPT": True, "PUSH_AT": "residual", **saved_settings}
+    torch.save(weights_to_save(trainer.ags, settings), path)
+    steered = load_saved(path, trainer.model, trainer.ags.tokenizer, **options)
+    gate = steered.__closure__[0].cell_contents.gate
+    assert gate.fixed_context == expected
+    assert gate.lambda_scale == options.get("lambda_scale", 1.0)
+
+
+def test_ags_training_fixed_context_keeps_attention_weights():
+    """Leaving out attention still trains the token weights and bias, without changing the unused weights."""
+    trainer, item = ags_training_case()
+    gate = trainer.ags.gate
+    gate.fixed_context = 0.0
+    initial = {name: param.detach().clone() for name, param in gate.named_parameters()}
+    trainer.train([item] * 3, 1)
+    for name, param in gate.named_parameters():
+        if name not in ("a", "b"):
+            assert torch.equal(param, initial[name]), name
+    assert not torch.equal(gate.a, initial["a"]) or not torch.equal(gate.b, initial["b"])
+
+
 @pytest.mark.parametrize("context", [0.0, 0.3])
 @pytest.mark.parametrize("lambda_scale", [None, 1.5])
 def test_ags_load_saved_fixed_context_replaces_attention(tmp_path, context, lambda_scale):
