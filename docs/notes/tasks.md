@@ -74,7 +74,7 @@ Which part of AGS carries its result. Rows A, B, C change one thing on the locke
 | C | AGS, random direction | locked gate, `random_direction` seed 1 | none | no |
 | D | LoRA layer 18 trained with AGS's loss | `lora_v6` 11, epoch 2, α 64 (selection rows: 1.823, `test_v6` 20) | none | no |
 | E | AGS, all layers (exploratory; chosen after the test was seen) | the recipe (`ags_v6` 16's settings) with `STEER_LAYERS` 0–47, `LAMBDA_INIT=None` | inference scale from 0.6, 0.8, 1.0, 1.25, 1.5 | 1 |
-| A2 | AGS retrained without the attention block (conditional) | the recipe with the context term fixed at 0, seeds 0 and 1; selection rows only; needs a notebook setting and its own quick test | none | 2 |
+| A2 | AGS retrained without the attention block (conditional; triggered by S1) | the recipe with `FIXED_CONTEXT=0.0` (the context term fixed at 0 in training and scoring), seeds 0 and 1; selection rows only; its own quick test first | none | 2 |
 
 Rules, set before any result:
 - A, B, E: the row is the best value (highest score among values meeting the unclear bar, ≤ 0.10 per sign; if none meets it, the highest score, and the row says the bar is missed). A also reports δ = 0, B also λ = 0.011 (a reference point, not an equal-strength claim). A best-of-grid selection score is optimistic and labelled so; the test row at the chosen value is the table's number.
@@ -112,6 +112,12 @@ About 12.8 GPU hours (~$24) without A2, plus 3.7 (~$7) for Z1 and Z2; about 40M 
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-x1 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_abl_context_constant --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_ctx": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": -0.3}, "ags_const": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "constant_lambda": 0.02}}'
 # X2
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-x2 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_abl_random_lora_agsloss --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_random_s1": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "random_direction": 1}, "lora18_agsloss": {"method": "lora", "file": "runs/lora_v6/2026-11-10T09-04-27Z-463a_lora.pt"}}'
+# A2 quick test (the recipe with FIXED_CONTEXT=0.0: the gate trains without its attention block)
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-abl-noattn-quick --platform aws --gpu A100 --set EXPERIMENT_NAME=ags_v6_no_attention_quick --set D_PROJ=16 --set N_HEADS=2 --set UNLIKELIHOOD_WEIGHT=5.0 --set CLAIM_WEIGHTS=answer --set ANSWER_MISSING=surprise --set FIXED_CONTEXT=0.0 --set QUICK_TEST=3
+# A2 seed 0. vs ags_v6 16: FIXED_CONTEXT None → 0.0
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-abl-noattn-s0 --platform aws --gpu A100 --set EXPERIMENT_NAME=ags_v6_no_attention --set D_PROJ=16 --set N_HEADS=2 --set UNLIKELIHOOD_WEIGHT=5.0 --set CLAIM_WEIGHTS=answer --set ANSWER_MISSING=surprise --set FIXED_CONTEXT=0.0
+# A2 seed 1. vs ags_v6 17: FIXED_CONTEXT None → 0.0
+.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-abl-noattn-s1 --platform aws --gpu A100 --set EXPERIMENT_NAME=ags_v6_no_attention_seed1 --set D_PROJ=16 --set N_HEADS=2 --set UNLIKELIHOOD_WEIGHT=5.0 --set CLAIM_WEIGHTS=answer --set ANSWER_MISSING=surprise --set FIXED_CONTEXT=0.0 --set TRAIN_SEED=1
 # Q2
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-abl-all48-quick --platform aws --gpu A100 --set EXPERIMENT_NAME=ags_v6_all48_quick --set D_PROJ=16 --set N_HEADS=2 --set UNLIKELIHOOD_WEIGHT=5.0 --set CLAIM_WEIGHTS=answer --set ANSWER_MISSING=surprise --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' --set LAMBDA_INIT=None --set QUICK_TEST=3
 # T1

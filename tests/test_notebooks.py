@@ -242,6 +242,37 @@ def test_lora_ags_loss_notebook_runs_end_to_end(tmp_path, no_colab, capsys):
     assert lines and lines[0].startswith(f"answer spans: training on {len(kept)} of 6 items")
 
 
+def test_ags_without_attention_trains_saves_and_scores(tmp_path, no_colab):
+    """Train without attention, then score and file that saved gate through test_v6."""
+    import pandas as pd
+    import torch
+
+    settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1],
+                "EPOCHS": 1, "FIXED_CONTEXT": 0.0}
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+    assert namespace["ags"].gate.fixed_context == 0.0
+    [row] = saved_rows(tmp_path / "run_output")
+    assert row["settings"]["FIXED_CONTEXT"] == 0.0
+    weights = next(name for name in os.listdir(tmp_path / "run_output") if name.endswith("_ags_gate.pt"))
+    path = str(tmp_path / "run_output" / weights)
+    saved = torch.load(path, map_location="cpu", weights_only=False)
+    assert saved["settings"]["FIXED_CONTEXT"] == 0.0
+    steering.runlog.clear_notebook(namespace)
+
+    methods = {"ags_a2": {"method": "ags", "file": path}}
+    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
+    rows = saved_rows(tmp_path / "run_output")
+    assert len(rows) == 2 and rows[-1]["settings"]["METHODS"] == methods
+    assert {point["method"] for point in rows[-1]["results"]["test_table"]} == {"ags_a2"}
+    for name in os.listdir(tmp_path / "run_output"):
+        if name.endswith("_row.json"):
+            steering.runlog.ingest_run(str(tmp_path / "run_output" / name))
+    table = pd.read_parquet(tmp_path / "runs.parquet")
+    assert len(table) == 2
+    assert table.loc[table.method == "ags", "FIXED_CONTEXT"].iloc[0] == 0.0
+
+
 def test_test_v6_ags_scoring_options_keep_separate_rows(tmp_path, no_colab):
     settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1],
                 "PUSH_AT": "residual", "EPOCHS": 1}
