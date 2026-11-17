@@ -74,7 +74,7 @@ Which part of AGS carries its result. Rows A, B, C change one thing on the locke
 | C | AGS, random direction | locked gate, `random_direction` seed 1 | none | no |
 | D | LoRA layer 18 trained with AGS's loss | `lora_v6` 11, epoch 2, α 64 (selection rows: 1.823, `test_v6` 20) | none | no |
 | E | AGS, all layers (exploratory; chosen after the test was seen) | the recipe (`ags_v6` 16's settings) with `STEER_LAYERS` 0–47, `LAMBDA_INIT=None` | inference scale from 0.6, 0.8, 1.0, 1.25, 1.5 | 1 |
-| A2 | AGS retrained without the attention block (conditional; triggered by S1) | the recipe with `FIXED_CONTEXT=0.0` (the context term fixed at 0 in training and scoring), seeds 0 and 1; selection rows only; its own quick test first | none | 2 |
+| A2 | AGS retrained without the attention block (conditional; triggered by S1) | the recipe with `FIXED_CONTEXT=0.0` (the context term fixed at 0 in training and scoring: the gate trains without its attention block), seeds 0 and 1; selection rows only | none | 2 |
 
 Rules, set before any result:
 - A, B, E: the row is the best value (highest score among values meeting the unclear bar, ≤ 0.10 per sign; if none meets it, the highest score, and the row says the bar is missed). A also reports δ = 0, B also λ = 0.011 (a reference point, not an equal-strength claim). A best-of-grid selection score is optimistic and labelled so; the test row at the chosen value is the table's number.
@@ -88,10 +88,10 @@ Rules, set before any result:
 |---|---|---|---|---|
 | Q1 | test_v6 | quick test of the three new load options on test_situational (3 longest chats per arm) | 0.4 · 0.8 | ☑ |
 | S1 | test_v6 | selection rows: unsteered, C, A × 9, B × 5 | 2.6 · 4.9 | ☑ |
-| S1b | test_v6 | selection rows: C seeds 2 and 3 (S1 triggered the rule: seed 1 0.130 against unsteered −0.031) | 0.5 · 1.0 | ☐ |
+| S1b | test_v6 | selection rows: C seeds 2 and 3 (S1 triggered the rule: seed 1 0.130 against unsteered −0.031) | 0.5 · 1.0 | ☑ |
 | X1 | test_v6 | test_situational: A at δ = −0.30, B at λ = 0.02 (S1's best values; both miss the unclear bar on the selection rows) | 2.4 · 4.5 | ☐ |
 | X2 | test_v6 | test_situational: C, D | 2.4 · 4.5 | ☐ |
-| A2 | ags_v6 | triggered by S1 (row A − locked AGS = −0.194 [−0.244, −0.145]): quick test, then seeds 0 and 1 | ≈2.5 · ≈4.7 | ☐ |
+| A2 | ags_v6 | triggered by S1 (row A − locked AGS = −0.194 [−0.244, −0.145]): seeds 0 and 1; no quick test (dropped by the user 2026-11-16) | ≈2.0 · ≈3.8 | ☐ |
 | Q2 | ags_v6 | quick test of all layers with the calibrated start λ | 0.5 · 1.0 | ☐ |
 | T1 | ags_v6 | train E | 2.2 · 4.2 | ☐ |
 | S2 | test_v6 | selection rows: E at 5 scales | 0.95 · 1.8 | ☐ |
@@ -112,8 +112,6 @@ About 12.8 GPU hours (~$24) without A2, plus 3.7 (~$7) for Z1 and Z2; about 40M 
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-x1 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_abl_context_constant --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_ctx": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": -0.3}, "ags_const": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "constant_lambda": 0.02}}'
 # X2
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-x2 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_abl_random_lora_agsloss --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_random_s1": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "random_direction": 1}, "lora18_agsloss": {"method": "lora", "file": "runs/lora_v6/2026-11-10T09-04-27Z-463a_lora.pt"}}'
-# A2 quick test (the recipe with FIXED_CONTEXT=0.0: the gate trains without its attention block)
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-abl-noattn-quick --platform aws --gpu A100 --set EXPERIMENT_NAME=ags_v6_no_attention_quick --set D_PROJ=16 --set N_HEADS=2 --set UNLIKELIHOOD_WEIGHT=5.0 --set CLAIM_WEIGHTS=answer --set ANSWER_MISSING=surprise --set FIXED_CONTEXT=0.0 --set QUICK_TEST=3
 # A2 seed 0. vs ags_v6 16: FIXED_CONTEXT None → 0.0
 .venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-abl-noattn-s0 --platform aws --gpu A100 --set EXPERIMENT_NAME=ags_v6_no_attention --set D_PROJ=16 --set N_HEADS=2 --set UNLIKELIHOOD_WEIGHT=5.0 --set CLAIM_WEIGHTS=answer --set ANSWER_MISSING=surprise --set FIXED_CONTEXT=0.0
 # A2 seed 1. vs ags_v6 17: FIXED_CONTEXT None → 0.0
