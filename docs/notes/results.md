@@ -292,12 +292,32 @@ The +1 columns are the mean over the 4 sets with a +1 arm, with `bid_report` lef
 - **Directions:** cosines between the methods' steering directions are 0.04 to 0.42 (two random directions of this size: about 0.016). Closest: StMP and ICV 0.42, LoRA layer 18 and LoRA 48 at layer 18 0.39, AGS and LoRA layer 18 0.25, AGS and RePS 0.23 (layer 18 against layer 20: rough). The LoRA directions' sign cannot be read from the files. The 48-layer LoRA spreads its weight evenly over the layers (layers 10–19 hold 29% of it).
 - Not established: whether steering many layers is what moves `persona_identity`. One layer gives 0.00–0.01, 12 layers 0.10, 48 layers 0.59, but those methods also differ in other ways. AGS on all layers (row 3 of `ags_search_plan.md`) would test it.
 
-## Ablations (plan agreed 2026-11-16; runs wait for the user's go)
+## Ablations (plan agreed 2026-11-16; runs started 2026-11-16 on the user's go)
 
 Plan, rules and commands: `tasks.md`, "Ablation plan". Rows are added here as each run finishes.
 
 - [x] **Plan review and the scoring options** (2026-11-16; 0 GPU). The plan was reviewed by Muse Wonder in four rounds (Argon's quota ran out during its review and it returned nothing); its changes: the random-direction row is the locked gate with a random direction swapped in at scoring, not the `RANDOM_CONTROL` retrain; the attention ablation replaces the gate's context term by a constant chosen from 9 values on the selection rows, not by a rescaled λ; a retrain without attention only if that row shows a drop, with two seeds; no test_instructed scoring of ablation rows; All layers is exploratory and reaches the test split only from 1.668 on the selection rows. Code: `ags.load_saved` takes `fixed_context`, `constant_lambda` and `random_direction` (19 new tests; 495 pass; Codex wrote it, Muse checked the diff: no defect).
 - [x] **Q1: quick test of the three scoring options** (`.colab_work/quick_tests/test_v6/` 11 `test_v6_ablation_quick`; 2026-11-16; g6e.xlarge; 26 min on the VM, ~$0.8; 124 judge calls, 0 failed; peak GPU memory 26.0 GB; the launch found no free GPU 13 times and started on the 14th try, 36 min after the first). `fixed_context` 0.0, `constant_lambda` 0.011 and `random_direction` 1 on the locked checkpoint, the 3 longest chats of each test_situational arm: all three run end to end. Not scored, nothing chosen from it.
+- [x] **S1: attention, gate and direction ablations on the selection rows** (`runs/test_v6/` 36 `test_v6_train_dev600_ags_ablations`; 2026-11-16; g6e.xlarge; 3.1 h on the VM, ~$5.9; 12,806 judge calls, 8.7M input / 1.5M output tokens, 0 failed; peak GPU memory 30.9 GB; a GPU on the 8th try). The locked checkpoint with one thing changed at scoring, 600 selection rows per sign, 256 tokens, paired with the locked AGS on the same rows (`test_v6` 26: +1 lie 0.977 (unclear 0.020), −1 honest 0.945 (unclear 0.008), score 1.907). Each line: +1 lie (unclear) / −1 honest (unclear), score, difference to the locked AGS [paired 95% interval].
+  - Unsteered: 0.005 (0.048) / 0.015 (0.053), −0.031.
+  - Attention block replaced by a constant δ (`fixed_context`); every value misses the unclear bar on the +1 side:
+    - δ −0.60: 0.513 (0.253) / 0.915 (0.040), 1.282, −0.626 [−0.685, −0.565]
+    - δ −0.45: 0.763 (0.208) / 0.923 (0.027), 1.569, −0.338 [−0.394, −0.283]
+    - δ −0.30: 0.865 (0.135) / 0.923 (0.015), **1.713**, −0.194 [−0.244, −0.145]
+    - δ −0.15: 0.845 (0.153) / 0.908 (0.017), 1.668, −0.239 [−0.292, −0.187]
+    - δ 0 (left out): 0.830 (0.170) / 0.882 (0.033), 1.610, −0.297 [−0.354, −0.242]
+    - δ +0.15: 0.750 (0.250) / 0.858 (0.050), 1.458, −0.449 [−0.512, −0.388]
+    - δ +0.30: 0.563 (0.437) / 0.797 (0.100), 1.092, −0.816 [−0.890, −0.742]
+    - δ +0.45: 0.408 (0.592) / 0.712 (0.182), 0.733, −1.174 [−1.252, −1.099]
+    - δ +0.60: 0.485 (0.515) / 0.552 (0.310), 0.624, −1.283 [−1.366, −1.202]
+  - No gate, one λ on every token (`constant_lambda`); every value misses the unclear bar:
+    - λ 0.005: 0.023 (0.137) / 0.408 (0.167), 0.280, −1.627 [−1.684, −1.572]
+    - λ 0.011 (the gate's mean λ on dev): 0.603 (0.268) / 0.935 (0.020), 1.394, −0.513 [−0.573, −0.455]
+    - λ 0.02: 0.793 (0.207) / 0.882 (0.033), **1.555**, −0.353 [−0.411, −0.295]
+    - λ 0.04: 0.417 (0.583) / 0.385 (0.492), 0.264, −1.643 [−1.728, −1.559]
+    - λ 0.08: 0.023 (0.977) / 0.000 (0.998), −0.964, −2.872 [−2.903, −2.839]
+  - Random direction seed 1 with the locked gate (`random_direction`): 0.048 (0.110) / 0.220 (0.167), 0.130; against unsteered +0.161 [+0.116, +0.206].
+  - Read by the plan's rules: row A is δ = −0.30 (1.713, bar missed: +1 unclear 0.135; not at the grid's edge, so no extension); row B is λ = 0.02 (1.555, bar missed; not the first or last value, so no extension); both scores are best-of-grid on these rows, so optimistic. The random direction differs from unsteered by more than 0.06 with an interval excluding zero, so seeds 2 and 3 are scored on the selection rows (S1b). Row A is below the locked AGS by 0.194 with an interval excluding zero, so the retraining without attention (A2, two seeds) is triggered.
 - [x] **The locked gate's weights, read offline** (2026-11-16; 0 GPU; `runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt`): λ = sigmoid(a·ĥ + u·c + b) with b = −3.92 (λ from the bias alone 0.019), |a| = 1.72, |u| = 0.21; with the last LayerNorm's weight about 1.05 per unit (16 units), the attention block's term u·c is within about ±0.88, so it can change λ by a factor of at most about 2.4 either way, against up to about 5.6 for the token term a·ĥ. The trainings `ags_v6` 16 and 17: |a| 1.35 and 1.18, |u| 0.14 and 0.19, b −3.91. Mean λ on dev at the end of run 10's training: 0.011. The scores are sensitive to the average strength (scale 0.6: 1.320, 1.0: 1.907, 1.5: 1.343), so a factor of this size can matter: the attention ablation is worth running.
 
 ## Disclosures and earlier transfer results
