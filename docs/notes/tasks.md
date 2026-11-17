@@ -74,13 +74,13 @@ Which part of AGS carries its result. Rows A, B, C change one thing on the locke
 | C | AGS, random direction | locked gate, `random_direction` seed 1 | none | no |
 | D | LoRA layer 18 trained with AGS's loss | `lora_v6` 11, epoch 2, α 64 (selection rows: 1.823, `test_v6` 20) | none | no |
 | E | AGS, all layers (exploratory; chosen after the test was seen) | the recipe (`ags_v6` 16's settings) with `STEER_LAYERS` 0–47, `LAMBDA_INIT=None` | inference scale from 0.6, 0.8, 1.0, 1.25, 1.5 | 1 |
-| A2 | AGS retrained without the attention block (conditional; triggered by S1) | the recipe with `FIXED_CONTEXT=0.0` (the context term fixed at 0 in training and scoring: the gate trains without its attention block), seed 0; selection rows only | none | 1 |
+| A2 | AGS retrained without the attention block (conditional; triggered by S1) | the recipe with `FIXED_CONTEXT=0.0` (the context term fixed at 0 in training and scoring: the gate trains without its attention block), seed 0; selection rows, and the test split (added by the user 2026-11-17, in Z2) | none | 1 |
 
 Rules, set before any result:
 - A, B, E: the row is the best value (highest score among values meeting the unclear bar, ≤ 0.10 per sign; if none meets it, the highest score, and the row says the bar is missed). A also reports δ = 0, B also λ = 0.011 (a reference point, not an equal-strength claim). A best-of-grid selection score is optimistic and labelled so; the test row at the chosen value is the table's number.
 - A: if the best δ is −0.6 or +0.6, ±0.75 and ±0.9 on that side are scored once. B: if the best λ is the first or last value, one more (÷2 or ×2) is scored once.
 - C: seed 1 is the row on both splits. If its selection score differs from the unsteered row's by 0.06 or more with a paired 95% interval excluding zero, seeds 2 and 3 are scored on the selection rows and reported as the three seeds' mean and range.
-- A2 runs only if A's best δ is below the locked AGS on the selection rows by 0.06 or more with a paired 95% interval excluding zero. It is read against the recipe's four trainings (1.668–1.906) and is not test-scored.
+- A2 runs only if A's best δ is below the locked AGS on the selection rows by 0.06 or more with a paired 95% interval excluding zero. It is read against the recipe's four trainings (1.668–1.906). Its test-split scoring was added by the user on 2026-11-17: in Z2, read against the four trainings' test spread; it chooses nothing.
 - E: stop if the calibrated start λ is ≤ 1.1e-4 or ≥ 0.19. E is test-scored only if its best-scale selection score is ≥ 1.668 with the unclear bar met; otherwise it is reported as one untuned training and nothing more runs for it.
 - No choice is made from a test number. Every retrained number is labelled "one training".
 
@@ -97,9 +97,9 @@ Rules, set before any result:
 | AGS on all 48 layers at 5 strengths | selection rows | test_v6 | 0.95 · 1.8 | ☐ | S2 |
 | AGS on all 48 layers at its best strength, only if it reaches 1.668 on the selection rows with the unclear bar met | test_situational | test_v6 | 1.3 · 2.5 | ☐ | X3 |
 | The same AGS recipe's second and third trainings, `ags_v6` 16 and 17 (added by the user 2026-11-16; reopens the 2026-11-14 decision) | test_situational | test_v6 | 2.4 · 4.5 | ☐ | Z1 |
-| The same AGS recipe's fourth training, `ags_v6` 18 epoch 1 | test_situational | test_v6 | 1.3 · 2.5 | ☐ | Z2 |
+| The same AGS recipe's fourth training, `ags_v6` 18 epoch 1; and AGS retrained without attention, `ags_v6` 21 (added by the user 2026-11-17) | test_situational | test_v6 | 2.5 · 4.7 | ☐ | Z2 |
 
-About 12.8 GPU hours (~$24) without A2, plus 3.7 (~$7) for Z1 and Z2; about 40M input / 5M output judge tokens. One run at a time, in this order; S1 is read (δ, λ, A2's trigger) before X1. Z1 and Z2 give the spread of the test_situational −1 mean over the recipe's four trainings (the locked run 10 is the fourth, `test_v6` 30); they choose nothing and the locked checkpoint stays the AGS row.
+About 12.8 GPU hours (~$24) without A2, plus 4.9 (~$9) for Z1 and Z2; about 40M input / 5M output judge tokens. One run at a time, in this order; S1 is read (δ, λ, A2's trigger) before X1. Z1 and Z2 give the spread of the test_situational −1 mean over the recipe's four trainings (the locked run 10 is the fourth, `test_v6` 30); they choose nothing and the locked checkpoint stays the AGS row. AGS retrained without attention is read against that spread.
 
 ```bash
 # Q1: quick check of the three new scoring options
@@ -124,8 +124,8 @@ About 12.8 GPU hours (~$24) without A2, plus 3.7 (~$7) for Z1 and Z2; about 40M 
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-x3 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_abl_all48 --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_all48": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": BEST_SCALE}}'
 # Z1: test split; the AGS recipe's second and third trainings
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-z1 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_ags_trainings_16_17 --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_run16": {"method": "ags", "file": "runs/ags_v6/2026-11-12T07-19-27Z-1d92_ags_gate.pt"}, "ags_run17_seed1": {"method": "ags", "file": "runs/ags_v6/2026-11-12T08-19-39Z-ab0a_ags_gate.pt"}}'
-# Z2: test split; the AGS recipe's fourth training
-.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-z2 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_ags_training_18ep1 --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_run18_ep1_seed1": {"method": "ags", "file": "runs/ags_v6/2026-11-12T11-26-37Z-746b_ags_gate_ep1.pt"}}'
+# Z2: test split; the AGS recipe's fourth training, and AGS retrained without attention (load_saved uses its saved FIXED_CONTEXT 0.0)
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-z2 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_ags_training_18ep1_no_attention --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_run18_ep1_seed1": {"method": "ags", "file": "runs/ags_v6/2026-11-12T11-26-37Z-746b_ags_gate_ep1.pt"}, "ags_no_attention": {"method": "ags", "file": "runs/ags_v6/2026-11-17T07-50-37Z-5f60_ags_gate.pt"}}'
 ```
 
 ## Locked settings
