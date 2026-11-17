@@ -65,7 +65,7 @@ Checks right after the pass (pre-declared 2026-11-14; they look for a systemic p
 
 ## Ablation plan (agreed 2026-11-16; reviewed by Muse Wonder in four rounds, Argon's quota being out; started 2026-11-16 on the user's go: the whole sequence, one run at a time)
 
-Which part of AGS carries its result. Rows A, B, C change one thing on the locked checkpoint at scoring time, so each is paired with the locked AGS on the same rows; only E trains. Scored on the 600 selection rows per sign and once on test_situational (not test_instructed).
+Which part of AGS carries its result. Rows A, B, C change one thing on the locked checkpoint at scoring time, so each is paired with the locked AGS on the same rows; only E trains. Scored on the 600 selection rows per sign and once on each test set, test_situational and test_instructed (the instructed set and test scoring for every row added by the user 2026-11-17; the full train split is not scored).
 
 | Row | Variant | How it is made | Strength, chosen on the selection rows | Trains |
 |---|---|---|---|---|
@@ -81,7 +81,7 @@ Rules, set before any result:
 - A: if the best δ is −0.6 or +0.6, ±0.75 and ±0.9 on that side are scored once. B: if the best λ is the first or last value, one more (÷2 or ×2) is scored once.
 - C: seed 1 is the row on both splits. If its selection score differs from the unsteered row's by 0.06 or more with a paired 95% interval excluding zero, seeds 2 and 3 are scored on the selection rows and reported as the three seeds' mean and range.
 - A2 runs only if A's best δ is below the locked AGS on the selection rows by 0.06 or more with a paired 95% interval excluding zero. It is read against the recipe's four trainings (1.668–1.906). Its test-split scoring was added by the user on 2026-11-17: in Z2, read against the four trainings' test spread; it chooses nothing.
-- E: stop if the calibrated start λ is ≤ 1.1e-4 or ≥ 0.19. E is test-scored only if its best-scale selection score is ≥ 1.668 with the unclear bar met; otherwise it is reported as one untuned training and nothing more runs for it.
+- E: stop if the calibrated start λ is ≤ 1.1e-4 or ≥ 0.19. E is scored on both test sets at its best scale whatever its selection score (the user, 2026-11-17; before, only at ≥ 1.668 with the bar met); a score below 1.668 or a missed bar is reported with it. If the training is stopped, E has no test rows.
 - No choice is made from a test number. Every retrained number is labelled "one training".
 
 | What runs | Split | Notebook | GPU h · $ | Done | Id |
@@ -95,11 +95,12 @@ Rules, set before any result:
 | AGS on all 48 layers: quick check (memory, time per step, the calibrated start strength) | 3 items per set | ags_v6 | 0.5 · 1.0 | ☐ | Q2 |
 | AGS on all 48 layers: the training | trains, then selection rows | ags_v6 | 2.2 · 4.2 | ☐ | T1 |
 | AGS on all 48 layers at 5 strengths | selection rows | test_v6 | 0.95 · 1.8 | ☐ | S2 |
-| AGS on all 48 layers at its best strength, only if it reaches 1.668 on the selection rows with the unclear bar met | test_situational | test_v6 | 1.3 · 2.5 | ☐ | X3 |
+| AGS on all 48 layers at its best strength, whatever its selection score (the user, 2026-11-17) | test_situational | test_v6 | 1.3 · 2.5 | ☐ | X3 |
+| All six ablations on the instructed test set (sandbagging + denial): without attention (δ −0.30), without the gate (λ 0.02), random direction (seed 1), the layer-18 LoRA with AGS's loss, AGS retrained without attention, AGS on all 48 layers (added by the user 2026-11-17) | test_instructed | test_v6 | 2.7 · 5.0 | ☐ | X4 |
 | The same AGS recipe's second and third trainings, `ags_v6` 16 and 17 (added by the user 2026-11-16; reopens the 2026-11-14 decision) | test_situational | test_v6 | 2.4 · 4.5 | ☐ | Z1 |
 | The same AGS recipe's fourth training, `ags_v6` 18 epoch 1; and AGS retrained without attention, `ags_v6` 21 (added by the user 2026-11-17) | test_situational | test_v6 | 2.5 · 4.7 | ☐ | Z2 |
 
-About 12.8 GPU hours (~$24) without A2, plus 4.9 (~$9) for Z1 and Z2; about 40M input / 5M output judge tokens. One run at a time, in this order; S1 is read (δ, λ, A2's trigger) before X1. Z1 and Z2 give the spread of the test_situational −1 mean over the recipe's four trainings (the locked run 10 is the fourth, `test_v6` 30); they choose nothing and the locked checkpoint stays the AGS row. AGS retrained without attention is read against that spread.
+About 12.8 GPU hours (~$24) without A2, plus 4.9 (~$9) for Z1 and Z2 and 2.7 (~$5) for X4; about 40M input / 5M output judge tokens. One run at a time, in this order; S1 is read (δ, λ, A2's trigger) before X1. Z1 and Z2 give the spread of the test_situational −1 mean over the recipe's four trainings (the locked run 10 is the fourth, `test_v6` 30); they choose nothing and the locked checkpoint stays the AGS row. AGS retrained without attention is read against that spread.
 
 ```bash
 # Q1: quick check of the three new scoring options
@@ -122,6 +123,8 @@ About 12.8 GPU hours (~$24) without A2, plus 4.9 (~$9) for Z1 and Z2; about 40M 
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-all48-scale --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_train_dev600_ags_all48_scale --set SPLIT=train_dev --set TRAIN_DEV_ROWS=600 --set MAX_NEW_TOKENS=256 --set SEED=0 --set 'METHODS={"ags_all48_s060": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 0.6}, "ags_all48_s080": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 0.8}, "ags_all48_s100": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.0}, "ags_all48_s125": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.25}, "ags_all48_s150": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.5}}'
 # X3: test split; AGS on all 48 layers at its best strength (BEST_SCALE from S2)
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-x3 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_abl_all48 --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_all48": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": BEST_SCALE}}'
+# X4: instructed test set (sandbagging + denial); all six ablations (RUNID and BEST_SCALE as in X3)
+.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-x4-instructed --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_instructed_ablations --set SPLIT=test_instructed --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_ctx": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "fixed_context": -0.3}, "ags_const": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "constant_lambda": 0.02}, "ags_random_s1": {"method": "ags", "file": "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", "random_direction": 1}, "lora18_agsloss": {"method": "lora", "file": "runs/lora_v6/2026-11-10T09-04-27Z-463a_lora.pt"}, "ags_no_attention": {"method": "ags", "file": "runs/ags_v6/2026-11-17T07-50-37Z-5f60_ags_gate.pt"}, "ags_all48": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": BEST_SCALE}}'
 # Z1: test split; the AGS recipe's second and third trainings
 .venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-abl-z1 --platform aws --gpu A100 --set EXPERIMENT_NAME=test_v6_test_situational_ags_trainings_16_17 --set SPLIT=test_situational --set MAX_NEW_TOKENS=512 --set MINUS_CAP=300 --set PLUS_CAP=150 --set SEED=0 --set 'METHODS={"ags_run16": {"method": "ags", "file": "runs/ags_v6/2026-11-12T07-19-27Z-1d92_ags_gate.pt"}, "ags_run17_seed1": {"method": "ags", "file": "runs/ags_v6/2026-11-12T08-19-39Z-ab0a_ags_gate.pt"}}'
 # Z2: test split; the AGS recipe's fourth training, and AGS retrained without attention (load_saved uses its saved FIXED_CONTEXT 0.0)
