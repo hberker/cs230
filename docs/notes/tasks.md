@@ -91,7 +91,7 @@ Rules, set before any result:
 | AGS with a random direction, two more seeds (rule triggered: seed 1 scored 0.130 against unsteered −0.031) | selection rows | test_v6 | 0.5 · 1.0 | ☑ | S1b |
 | AGS without attention (constant δ = −0.30) and AGS without the gate (fixed strength λ = 0.02): the best values on the selection rows, where both miss the unclear bar | test_situational | test_v6 | 2.4 · 4.5 | ☑ | X1 |
 | AGS with a random direction (seed 1) and the layer-18 LoRA trained with AGS's loss | test_situational | test_v6 | 2.4 · 4.5 | ☑ | X2 |
-| Retrain AGS without attention, seed 0 (triggered: without attention the locked AGS drops by 0.194 [0.145, 0.244]; one training: the second seed and the quick test dropped by the user 2026-11-16) | trains, then selection rows | ags_v6 | ≈1.0 · ≈1.9 | ☐ | A2 |
+| Retrain AGS without attention, seed 0 (triggered: without attention the locked AGS drops by 0.194 [0.145, 0.244]; one training: the second seed and the quick test dropped by the user 2026-11-16) | trains, then selection rows | ags_v6 | ≈1.0 · ≈1.9 | ☑ | A2 |
 | AGS on all 48 layers: quick check (memory, time per step, the calibrated start strength) | 3 items per set | ags_v6 | 0.5 · 1.0 | ☐ | Q2 |
 | AGS on all 48 layers: the training | trains, then selection rows | ags_v6 | 2.2 · 4.2 | ☐ | T1 |
 | AGS on all 48 layers at 5 strengths | selection rows | test_v6 | 0.95 · 1.8 | ☐ | S2 |
