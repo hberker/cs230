@@ -147,7 +147,7 @@ Reading, set before the runs: each training's −1 honest and +1 lie with questi
 
 | What runs | Split | Notebook | GPU h · $ | Done |
 |---|---|---|---|---|
-| LoRA 48, seeds 1 and 2 (`lora_v6` 18, 19) | test_situational | test_v6 | 2.7 · 5.1 | ☐ |
+| LoRA 48, seeds 1 and 2 (`lora_v6` 18, 19) | test_situational | test_v6 | 2.7 · 5.1 | ☑ (`test_v6` 45) |
 | LoRA 48, seed 3 (`lora_v6` 20) | test_situational | test_v6 | 1.4 · 2.7 | ☐ |
 | The locked AGS's gate, quick test (item 12) | test_situational | gate_v6 | ~0.3 · ~0.6 | ☐ |
 | The locked AGS's gate on every scored row of `test_v6` 30 (item 12) | test_situational | gate_v6 | ~0.5 · ~1 | ☐ |
