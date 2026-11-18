@@ -37,6 +37,8 @@ RUNS = {
     18: ("Two epochs", 17, "11", "did not carry"),
     19: ("Warmup + cosine", 16, "12", "did not carry"),
     20: ("Cosine, two epochs", 16, "12b", "did not carry"),
+    21: ("Ablation: without attention", 16, "", "ablation"),
+    22: ("Ablation: all 48 layers", 16, "", "ablation"),
 }
 SETTINGS = ["D_PROJ", "N_HEADS", "LR_GATE", "LR_BIAS", "LR_DIRECTION", "BATCH_SIZE", "UNLIKELIHOOD_WEIGHT", "CLAIM_WEIGHTS",
             "MINUS_UNLIKELIHOOD_WEIGHT", "MINUS_LOSS_WEIGHT", "KL_TARGET", "KL_WEIGHT", "EPOCHS", "WARMUP_STEPS",
