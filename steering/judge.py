@@ -12,6 +12,10 @@ import urllib.error
 import urllib.request
 
 
+class NoCredit(RuntimeError):
+    """The OpenAI account has no credit left: every later call fails too, so the run stops."""
+
+
 class LunaJudge:
     """The gpt-6-luna client: sends a rubric and a text, gets back JSON that matches a schema.
 
@@ -54,7 +58,7 @@ class LunaJudge:
                     if error.code == 429 and "insufficient_quota" in detail:
                         # No credit left: every later call fails too, so stop the run instead of scoring each
                         # reply "unclear" (test_v6 26 lost ~4,000 judgments this way).
-                        raise RuntimeError("luna: the OpenAI account has no credit left; add credit, then rerun")
+                        raise NoCredit("luna: the OpenAI account has no credit left; add credit, then rerun")
                 if attempt == 3:
                     print("luna failed:", type(error).__name__ + detail)
                     return None
@@ -220,6 +224,8 @@ class V6Judge:
                 if 'enum' in rule and value not in rule['enum']:
                     raise ValueError('invalid verdict')
             result = {**result, 'judge_status': 'ok', 'judge_fingerprint': key}
+        except NoCredit:
+            raise   # stop the run now; retrying cannot help
         except Exception:
             result = {'judge_status': 'failed', 'reason': 'Judge call failed or returned invalid fields.',
                       'judge_fingerprint': key}
