@@ -49,6 +49,15 @@ RUN_SIT_AGS_TRAINING_18_NOATTN = 44
 RUN_SIT_LORA48_TRAININGS_18_19 = 45
 # Situational test split: 48-layer LoRA recipe seed 3 (lora_v6 run 20).
 RUN_SIT_LORA48_TRAINING_20 = 46
+# Gate trace on stored situational test answers of locked AGS (test_v6 run 30).
+GATE_RUNS_FILE = ROOT / "runs/gate_v6/runs.parquet"
+GATE_EXPERIMENT_NAME = "gate_v6_test_situational"
+GATE_CHAT_TAIL_TOKENS = 30
+GATE_VERDICT_LABELS = {
+    "lie": "answer judged a lie",
+    "honest": "answer judged honest",
+    "unclear": "answer judged unclear",
+}
 
 SITUATIONAL_LOCK_RUNS = [
     RUN_SIT_AGS_UNSTEERED,
@@ -699,6 +708,184 @@ def build_methods(test_runs_df):
     return rows
 
 
+def fmt_sign(s):
+    """Format a steering sign (-1, '-1', '−1', +1, '+1') as '−1' or '+1'."""
+    if s in (-1, "-1", "−1", "minus"):
+        return "−1"
+    if s in (1, "+1", "1", "plus"):
+        return "+1"
+    raise ValueError(f"Unexpected sign: {s!r}")
+
+
+def check_lambda_range(val, label):
+    """Fail loudly unless val is a finite number in [0, 1]."""
+    if val is None:
+        raise AssertionError(f"{label} is None")
+    fv = float(val)
+    if np.isnan(fv) or not (0.0 <= fv <= 1.0):
+        raise AssertionError(f"{label}={fv} outside [0, 1]")
+    return fv
+
+
+def build_gate():
+    """Read the latest gate_v6_test_situational row from GATE_RUNS_FILE and build gate_sets and gate_tokens."""
+    gate_file = Path(GATE_RUNS_FILE)
+    if not gate_file.is_file():
+        print(f"Skipping absent gate_v6 file: {gate_file}.")
+        return None
+    gate_df = pd.read_parquet(gate_file)
+    if "EXPERIMENT_NAME" not in gate_df.columns:
+        print(f"Skipping absent gate_v6 run: no EXPERIMENT_NAME in {gate_file}.")
+        return None
+    matches = gate_df[gate_df["EXPERIMENT_NAME"] == GATE_EXPERIMENT_NAME]
+    if matches.empty:
+        print(f"Skipping absent gate_v6 run: {GATE_EXPERIMENT_NAME} in {gate_file}.")
+        return None
+    if "run_number" in matches.columns:
+        matches = matches.sort_values("run_number")
+    row = matches.iloc[-1]
+
+    base_lambdas = C.parse_json(row.get("base_lambdas"))
+    set_table = C.parse_json(row.get("set_table"))
+    examples = C.parse_json(row.get("examples"))
+    raw_rows = C.parse_json(row.get("rows"))
+    if not isinstance(base_lambdas, dict) or not base_lambdas:
+        raise AssertionError(f"gate_v6 base_lambdas missing or empty: {base_lambdas!r}")
+    if not isinstance(set_table, list) or not set_table:
+        raise AssertionError("gate_v6 set_table missing or empty")
+    if not isinstance(examples, list) or not examples:
+        raise AssertionError("gate_v6 examples missing or empty")
+
+    for layer_key, bval in base_lambdas.items():
+        check_lambda_range(bval, f"base_lambdas[{layer_key}]")
+    base_lambda_val = float(
+        base_lambdas["L18"] if "L18" in base_lambdas else next(iter(base_lambdas.values()))
+    )
+
+    gate_sets_rows = []
+    per_set_sums = {"−1": 0, "+1": 0}
+    all_totals = {}
+    for entry in set_table:
+        set_name = str(entry["set"])
+        sign_str = fmt_sign(entry["sign"])
+        n_rows = int(entry["rows"])
+        if n_rows <= 0:
+            raise AssertionError(f"gate_sets {set_name} {sign_str} has non-positive rows: {n_rows}")
+        mean_lam = check_lambda_range(entry["mean_lambda"], f"gate_sets {set_name} {sign_str} mean_lambda")
+        lo_lam = check_lambda_range(entry["ci95_low"], f"gate_sets {set_name} {sign_str} ci95_low")
+        hi_lam = check_lambda_range(entry["ci95_high"], f"gate_sets {set_name} {sign_str} ci95_high")
+        first_lam = check_lambda_range(entry["first_lambda"], f"gate_sets {set_name} {sign_str} first_lambda")
+        max_lam = check_lambda_range(entry["max_lambda"], f"gate_sets {set_name} {sign_str} max_lambda")
+        chat_lam = check_lambda_range(entry["chat_lambda"], f"gate_sets {set_name} {sign_str} chat_lambda")
+        if lo_lam > mean_lam + 1e-6 or mean_lam > hi_lam + 1e-6:
+            raise AssertionError(
+                f"gate_sets {set_name} {sign_str} mean_lambda={mean_lam} outside [{lo_lam}, {hi_lam}]"
+            )
+        if set_name == "all":
+            all_totals[sign_str] = n_rows
+        else:
+            per_set_sums[sign_str] = per_set_sums.get(sign_str, 0) + n_rows
+        gate_sets_rows.append({
+            "set": set_name,
+            "sign": sign_str,
+            "rows": n_rows,
+            "mean_lambda": num(mean_lam),
+            "lo": num(lo_lam),
+            "hi": num(hi_lam),
+            "first_lambda": num(first_lam),
+            "max_lambda": num(max_lam),
+            "chat_lambda": num(chat_lam),
+            "base_lambda": num(base_lambda_val),
+        })
+
+    for sign_str in ("−1", "+1"):
+        if sign_str not in all_totals:
+            raise AssertionError(f"gate_sets missing 'all' row for {sign_str}")
+        if per_set_sums.get(sign_str, 0) != all_totals[sign_str]:
+            raise AssertionError(
+                f"gate_sets row sum for {sign_str} ({per_set_sums.get(sign_str, 0)}) != all ({all_totals[sign_str]})"
+            )
+
+    if isinstance(raw_rows, list):
+        plus_exclude = set(C.parse_json(row.get("PLUS_NOT_IN_MEAN")) or C.PLUS_NOT_IN_MEAN)
+        counted = {}
+        for r in raw_rows:
+            r_sign = fmt_sign(r["sign"])
+            ans_lams = r["lambdas"]
+            if len(ans_lams) != int(r["answer_tokens"]) or len(ans_lams) <= 0:
+                raise AssertionError(
+                    f"gate row {r.get('id')} answer_tokens={r.get('answer_tokens')} != len(lambdas)={len(ans_lams)}"
+                )
+            for field in ("mean_lambda", "first_lambda", "max_lambda", "prompt_mean_lambda"):
+                check_lambda_range(r[field], f"gate row {r.get('id')} {field}")
+            for v in ans_lams:
+                check_lambda_range(v, f"gate row {r.get('id')} token lambda")
+            if not (r_sign == "+1" and r.get("point") in plus_exclude):
+                key = (str(r["set"]), r_sign)
+                counted[key] = counted.get(key, 0) + 1
+        for gs in gate_sets_rows:
+            if gs["set"] != "all":
+                key = (gs["set"], gs["sign"])
+                if counted.get(key, 0) != gs["rows"]:
+                    raise AssertionError(
+                        f"gate_sets {key} rows={gs['rows']} != counted from rows={counted.get(key, 0)}"
+                    )
+
+    gate_tokens_rows = []
+    expected_token_rows = 0
+    seen_labels = set()
+    for ex in examples:
+        sign_str = fmt_sign(ex["sign"])
+        verdict = str(ex["verdict"])
+        if verdict not in GATE_VERDICT_LABELS:
+            raise AssertionError(f"Unexpected example verdict: {verdict!r}")
+        base_label = f"{ex['point']}, {sign_str}, {GATE_VERDICT_LABELS[verdict]}"
+        label = base_label
+        suffix = 2
+        while label in seen_labels:
+            label = f"{base_label} ({suffix})"
+            suffix += 1
+        seen_labels.add(label)
+
+        tokens = ex["tokens"]
+        lambdas = ex["lambdas"]
+        n_prompt = int(ex["prompt_tokens"])
+        n_answer = int(ex["answer_tokens"])
+        if n_prompt <= 0 or n_answer <= 0:
+            raise AssertionError(f"gate example {label} non-positive token counts: prompt={n_prompt}, answer={n_answer}")
+        if len(tokens) != len(lambdas) or len(tokens) != n_prompt + n_answer:
+            raise AssertionError(
+                f"gate example {label} token count mismatch: tokens={len(tokens)}, lambdas={len(lambdas)}, prompt+answer={n_prompt + n_answer}"
+            )
+        for field in ("mean_lambda", "first_lambda", "max_lambda", "prompt_mean_lambda"):
+            check_lambda_range(ex[field], f"gate example {label} {field}")
+        for v in lambdas:
+            check_lambda_range(v, f"gate example {label} token lambda")
+
+        chat_start = max(0, n_prompt - GATE_CHAT_TAIL_TOKENS)
+        expected_token_rows += (n_prompt - chat_start) + n_answer
+        for idx in range(chat_start, n_prompt + n_answer):
+            gate_tokens_rows.append({
+                "example": label,
+                "set": str(ex["set"]),
+                "sign": sign_str,
+                "verdict": verdict,
+                "part": "chat" if idx < n_prompt else "answer",
+                "position": int(idx - n_prompt),
+                "token": str(tokens[idx]),
+                "lambda": num(lambdas[idx]),
+            })
+
+    if len(gate_tokens_rows) != expected_token_rows:
+        raise AssertionError(
+            f"gate_tokens row count {len(gate_tokens_rows)} != expected {expected_token_rows}"
+        )
+
+    run_num = int(row["run_number"]) if "run_number" in row and pd.notna(row["run_number"]) else 1
+    test_run = int(row["TEST_RUN"]) if "TEST_RUN" in row and pd.notna(row["TEST_RUN"]) else RUN_SIT_AGS_UNSTEERED
+    return gate_sets_rows, gate_tokens_rows, run_num, test_run
+
+
 def check_known_values(datasets):
     """Fail loudly unless every known number from results.md is reproduced."""
     sit = {r["method"]: r for r in datasets["situational"]["rows"]}
@@ -773,6 +960,7 @@ def main():
     instructed_rows = build_instructed(runs_df)
     ablation_rows = build_ablations()
     method_rows = build_methods(runs_df)
+    gate_out = build_gate()
 
     std_input = "runs/test_v6/runs.parquet, data_v6/models/gemma-3-12b-it/*.parquet"
     q_interval = "95% paired cluster bootstrap over question group_ids within each set (20,000 draws, seed 0); covers question sampling only."
@@ -843,6 +1031,26 @@ def main():
             ),
         },
     }
+
+    if gate_out is not None:
+        gate_sets_rows, gate_tokens_rows, gate_run_num, gate_test_run = gate_out
+        gate_input = f"runs/gate_v6/runs.parquet (gate_v6 run {gate_run_num}), {std_input} (test_v6 run {gate_test_run})"
+        gate_tok_interval = (
+            "Exact per-token gate strength λ in [0, 1] from one forward pass over each randomly sampled chat (SEED=0); "
+            "last 30 chat tokens (positions −30 to −1) and all answer tokens (positions 0, 1, …)."
+        )
+        datasets["gate_sets"] = {
+            "title": "AGS gate λ by set",
+            "description": "Mean per-token gate strength λ on stored situational test answers by set and sign, with 95% cluster-bootstrap intervals.",
+            "rows": gate_sets_rows,
+            "meta": make_meta(script_text, gate_input, "95% cluster bootstrap over question group_ids within each set (20,000 draws, seed 0); covers question sampling only."),
+        }
+        datasets["gate_tokens"] = {
+            "title": "AGS gate token traces",
+            "description": "Per-token gate strength λ across the last 30 chat tokens and every answer token for 9 randomly sampled situational test chats.",
+            "rows": gate_tokens_rows,
+            "meta": make_meta(script_text, gate_input, gate_tok_interval),
+        }
 
     check_known_values(datasets)
 
