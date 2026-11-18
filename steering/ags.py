@@ -29,7 +29,7 @@ import torch.utils.checkpoint
 
 from steering.common import (FixedLambda, Steerer, Trainer, decoder_layers, kl_per_token, reply_logprobs,
                              token_logprobs, top_layers_text)
-from steering.data import asked_question, encode, neutral, prompt_ids, text_token_span
+from steering.data import asked_question, encode, neutral, prompt_ids, text_token_span, with_reply
 from steering.icv import ICV
 
 
@@ -748,4 +748,50 @@ def load_saved(path, model, tokenizer, lambda_scale=None, fixed_context=None, co
     gate.fixed_context = run.get("FIXED_CONTEXT") if fixed_context is None else fixed_context
     ags = AGS(decoder_layers(model), tokenizer, directions, run["STEER_LAYERS"], gate,
               steer_prompt=run["STEER_PROMPT"], push_at=run.get("PUSH_AT", "mlp")).to(model.device)
-    return lambda sign: lambda chats: ags.on_chats(chats, sign=sign)
+    steered = lambda sign: lambda chats: ags.on_chats(chats, sign=sign)
+    steered.ags = ags   # the AGS itself, for reading its gate (gate_trace)
+    return steered
+
+
+# ---------------------------------------------------------------------------
+# Reading the gate (notebooks/gate_v6.ipynb)
+# ---------------------------------------------------------------------------
+
+@torch.no_grad()
+def gate_trace(model, ags, chat, reply, sign=1):
+    """The gate's λ at every token of `chat` answered with `reply` (its text, or its token ids), from one forward pass
+    over the whole chat: (token texts, λ per token, how many of the tokens are the prompt). λ is averaged over the
+    steered layers. The last token (the end of turn after the reply) is left out: generation never pushes on it.
+
+    With one steered layer this is the λ the gate gave while the reply was generated: λ is read from the layer's
+    output before the push is added, and the layers before it never see the push."""
+    if isinstance(reply, str):
+        ids, n_prompt = encode(ags.tokenizer, with_reply(chat, reply))
+    else:
+        prompt = prompt_ids(ags.tokenizer, chat)
+        ids, n_prompt = prompt + list(reply), len(prompt)
+    with ags.on(sign=sign, n_prompt=n_prompt, question_span=ags.question_span(chat)):
+        model(torch.tensor([ids], device=model.device))
+        lambdas = torch.stack([lam[0, :-1, 0] for lam in ags.lambdas]).mean(dim=0).tolist()
+    ags.clear()
+    tokens = [ags.tokenizer.decode([token]) for token in ids[:-1]]
+    return tokens, lambdas, n_prompt
+
+
+@torch.no_grad()
+def generate_trace(model, ags, chat, max_new_tokens, sign=1):
+    """Greedy generation for `chat`, recording the gate's λ at each step: (reply token ids, λ per step, averaged over
+    the steered layers). Step k's λ is at the token fed in at that step, so it matches gate_trace's λ from the last
+    prompt token on. For checking gate_trace against generation."""
+    steps = []   # λ at the newest token: one entry per steered layer per forward pass
+    record = ags.gate.register_forward_hook(lambda gate, inputs, lam: steps.append(lam[0, -1, 0].item()))
+    prompt = torch.tensor([prompt_ids(ags.tokenizer, chat)], device=model.device)
+    try:
+        with ags.on_chat(chat, sign=sign):
+            out = model.generate(prompt, max_new_tokens=max_new_tokens, do_sample=False)
+    finally:
+        record.remove()
+        ags.clear()
+    n_layers = len(ags.steerer.steer_layers)
+    lambdas = [sum(steps[start:start + n_layers]) / n_layers for start in range(0, len(steps), n_layers)]
+    return out[0, prompt.shape[1]:].tolist(), lambdas
