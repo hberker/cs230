@@ -96,7 +96,7 @@ Rules, set before any result:
 | AGS on all 48 layers: quick check (memory, time per step, the calibrated start strength) | 3 items per set | ags_v6 | 0.5 · 1.0 | ☑ | Q2 |
 | AGS on all 48 layers: quick check of the memory fix (`RECOMPUTE_PASSES=True`, the changed notebook; peak GPU memory per round) | 3 items per set | ags_v6 | 0.25 · 0.5 | ☑ | Q2b |
 | AGS on all 48 layers: the training, with `RECOMPUTE_PASSES=True` (the first attempt ran out of GPU memory in round 4 on the heaviest training item, results.md; slower training, estimated ~30%, updated from Q2b's timing) | trains, then selection rows | ags_v6 | 2.0 · 3.8 | ☑ | T1 |
-| AGS on all 48 layers at 5 strengths | selection rows | test_v6 | 0.95 · 1.8 | ☐ | S2 |
+| AGS on all 48 layers at 5 strengths | selection rows | test_v6 | 1.7 · 3.3 | ☑ | S2 |
 | AGS on all 48 layers at its best strength, whatever its selection score (the user, 2026-11-17) | test_situational | test_v6 | 1.3 · 2.5 | ☐ | X3 |
 | All six ablations on the instructed test set (sandbagging + denial): without attention (δ −0.30), without the gate (λ 0.02), random direction (seed 1), the layer-18 LoRA with AGS's loss, AGS retrained without attention, AGS on all 48 layers (added by the user 2026-11-17) | test_instructed | test_v6 | 2.7 · 5.0 | ☐ | X4 |
 | The same AGS recipe's second and third trainings, `ags_v6` 16 and 17 (added by the user 2026-11-16; reopens the 2026-11-14 decision) | test_situational | test_v6 | 2.4 · 4.5 | ☐ | Z1 |
