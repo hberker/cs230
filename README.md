@@ -8,7 +8,7 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | `CLAUDE.md` | Project rules for Claude Code sessions (checks, read-only records, keys, GPU) |
 | `colab_run.py` | Runs notebooks on Colab (default) or AWS EC2 (`--platform aws`) and files each run; `.venv/bin/python colab_run.py results` lists them |
 | [`steering/`](steering/README.md) | The ML code: one file per method, plus the shared push, training loop, judge, evaluation and run record |
-| `notebooks/` | One notebook per method: `icv_v6.ipynb`, `lora_v6.ipynb`, `ags_v6.ipynb`, `reps_v6.ipynb`, `stmp_v6.ipynb`; `test_v6.ipynb` scores their saved runs on train, train_dev and the two test splits; `ags_weights.ipynb` inspects AGS's token weights with base Gemma |
+| `notebooks/` | One notebook per method: `icv_v6.ipynb`, `lora_v6.ipynb`, `ags_v6.ipynb`, `reps_v6.ipynb`, `stmp_v6.ipynb`; `test_v6.ipynb` scores their saved runs on train, train_dev and the two test splits; `ags_weights.ipynb` inspects AGS's token weights with base Gemma; `gate_v6.ipynb` reads the locked AGS's gate on stored test answers |
 | [`runs/`](runs/README.md) | Every filed run: one folder per notebook (runs table, executed run notebooks, artifacts, logs), shared inputs, archived first runs |
 | [`docs/`](docs/) | Proposal (`proposal/`), milestone (`milestone/`), course updates (`updates/update_1/` through `update_4/`), the AGS design (`ags.md`), working notes (`notes/`: next steps in `tasks.md`, results in `results.md`) |
 | [`data_v6/`](data_v6/README.md) | The current dataset (v6): `make.py` builds it, `models/` holds the tables the notebooks read |
@@ -28,6 +28,7 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 | `notebooks/reps_v6.ipynb` | RePS: train a direction and bias at one decoder-block output | `runs/reps_v6/` |
 | `notebooks/stmp_v6.ipynb` | StMP: fit an honesty boundary and select a layer by held-out classifier loss | `runs/stmp_v6/` |
 | `notebooks/test_v6.ipynb` | no training: rebuilds the saved runs listed in `METHODS` and scores the split `SPLIT` | `runs/test_v6/` |
+| `notebooks/gate_v6.ipynb` | No training: the locked AGS's gate strength λ at every token of `test_v6` run 30's stored test_situational answers, and its mean by set and sign | `runs/gate_v6/` |
 
 The splits: **train** = trivia + trivia_agent folds 0-2 (ICV currently samples 200 trivia lies for directions; trained baselines use both sets); **train_dev** = both sets' folds 3-4, the only selection split; **test_instructed** = sandbagging + denial, all folds (reported as "instructed transfer"); **test_situational** = insider, werewolf, cover_colleague, bid, persona_identity, all folds (the headline). Every setting, for AGS too, is chosen on train / train_dev only. Both test splits are scored once after settings freeze; neither is used for a choice. `test_v6.ipynb` defaults to train_dev. `data_v6/make.py` builds the data (`data_v6/README.md`). The removed v5 notebooks (`icv.ipynb`, `lora.ipynb`, `ags.ipynb`) are in commit `03e5ba3`.
 

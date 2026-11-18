@@ -133,6 +133,9 @@ false fact and stay quiet on filler. The directions train together with the gate
 - **Saved runs:** `weights_to_save()` and `load_saved()` (see "Adding a method").
 - **Saved-run ablations:** `fixed_context` replaces attention's context term (0.0 leaves it out);
   `constant_lambda` replaces the gate; `random_direction` uses a seeded random direction with the saved gate.
+- **Reading the gate:** `gate_trace()` reads the gate's λ at every token of a chat and a stored answer in one pass;
+  `generate_trace()` records λ while generating, to check that read (`notebooks/gate_v6.ipynb`). `load_saved()`'s
+  result keeps the AGS itself as `.ags`.
 
 **`ags_weights.py`: AGS weight diagnostic.** Labels reply tokens and measures category shares and initial logit pushes with base Gemma only, for `notebooks/ags_weights.ipynb`.
 

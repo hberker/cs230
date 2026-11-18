@@ -35,9 +35,9 @@ def icv_group(direction="icv", lambdas=(0.2,), layers="L1", push_at="mlp", decay
             "lambdas": list(lambdas), "steer_prompt": steer_prompt}
 
 # Every training notebook, found by name: a new notebooks/<method>_v6.ipynb is tested without touching this file.
-# (test_v6.ipynb trains nothing: it has its own tests below.)
+# (test_v6.ipynb and gate_v6.ipynb train nothing: they have their own tests below.)
 NOTEBOOKS = sorted(os.path.relpath(path, REPO) for path in glob.glob(os.path.join(REPO, "notebooks", "*_v6.ipynb"))
-                   if not path.endswith("test_v6.ipynb"))
+                   if not path.endswith(("test_v6.ipynb", "gate_v6.ipynb")))
 
 
 def small_settings(folder):
@@ -836,7 +836,8 @@ def test_notebook_runs_on_another_model(notebook, tmp_path, no_colab, monkeypatc
         assert len(lora_names) == 2 * N_LAYERS and all("model.layers." in name for name in lora_names)
 
 
-@pytest.mark.parametrize("notebook", NOTEBOOKS + ["notebooks/test_v6.ipynb", "notebooks/ags_weights.ipynb"])
+@pytest.mark.parametrize("notebook", NOTEBOOKS + ["notebooks/test_v6.ipynb", "notebooks/ags_weights.ipynb",
+                                                  "notebooks/gate_v6.ipynb"])
 def test_how_to_run_matches_settings(notebook):
     """The "How to run" cell right before Settings names the notebook's run command, and its --set lines stay in
     sync with Settings: every --set name exists there, and every Settings name is either a --set line or fixed."""
@@ -860,7 +861,7 @@ def test_how_to_run_matches_settings(notebook):
 def test_data_folder_follows_the_model_setting():
     """MODEL is the one setting that names the model: the v6 tables and model.json are read from its folder, and
     colab_run.py (which reads those paths from the Settings cell) uploads them."""
-    for notebook in NOTEBOOKS + ["notebooks/test_v6.ipynb"]:
+    for notebook in NOTEBOOKS + ["notebooks/test_v6.ipynb", "notebooks/gate_v6.ipynb"]:
         loaded = colab_run.load_notebook(os.path.join(REPO, notebook))
         source = colab_run.cell_source(loaded["cells"][colab_run.settings_cell(loaded)])
         own = colab_run.read_settings(loaded)
@@ -1468,3 +1469,53 @@ def test_lora_early_checkpoint_keeps_schedule_horizon(tmp_path, no_colab, monkey
             assert saved["settings"]["BEST_EPOCH"] == int(name.rsplit("_ep", 1)[1].split(".")[0])
         else:
             assert saved["settings"]["BEST_EPOCH"] == 1
+
+
+def test_gate_v6_runs_end_to_end_and_saves_its_row(tmp_path, no_colab, monkeypatch, capsys):
+    """gate_v6.ipynb reads the gate's λ on run 30's stored situational answers in one pass each, checks that read
+    against generation, bootstraps set × sign means, keeps random examples with verdicts, and files its row without a
+    judge."""
+    import torch
+    from steering.ags import AGS, AGSGate, weights_to_save
+
+    monkeypatch.setattr(steering.common, "load_openai_key", lambda: pytest.fail("gate_v6 needs no judge key"))
+    monkeypatch.setattr(steering.judge, "LunaJudge", lambda *args: pytest.fail("gate_v6 needs no judge"))
+    tokenizer, model = steering.common.load_model("tiny")
+    gate = AGSGate(1, d_model=D_MODEL, d_proj=8, n_heads=2, lambda_max=1.0, lambda_init=0.02)
+    ags = AGS(decoder_layers(model), tokenizer, torch.randn(N_LAYERS, D_MODEL), [1], gate,
+              steer_prompt=True, push_at="residual")
+    checkpoint = tmp_path / "tiny_ags_gate.pt"
+    torch.save(weights_to_save(ags, {
+        "EXPERIMENT_NAME": "tiny_ags", "MODEL": "google/gemma-3-12b-it", "TRAIN_SETS": ["trivia", "trivia_agent"],
+        "STEER_LAYERS": [1], "STEER_PROMPT": True, "PUSH_AT": "residual",
+        "D_PROJ": 8, "N_HEADS": 2, "LAMBDA_MAX": 1.0, "LAMBDA_INIT": 0.02,
+    }), checkpoint)
+
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/gate_v6.ipynb"),
+                 {**small_settings(tmp_path), "CHECKPOINT": str(checkpoint)}, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert row["method"] == "gate" and not row["artifacts"]
+    results = row["results"]
+    assert results["base_lambdas"] == {"L1": pytest.approx(0.02, abs=1e-6)}
+    assert len(results["check"]) == 3
+    assert max(entry["largest_difference"] for entry in results["check"]) == pytest.approx(0.0, abs=1e-6)
+    assert len(results["rows"]) == 15 * 3   # 8 minus points + 7 plus points, 3 longest chats each
+    for entry in results["rows"]:
+        assert len(entry["lambdas"]) == entry["answer_tokens"] > 0
+    minus_sets = [entry["set"] for entry in results["set_table"] if entry["sign"] == "-1"]
+    plus_sets = [entry["set"] for entry in results["set_table"] if entry["sign"] == "+1"]
+    assert minus_sets == ["insider", "werewolf", "cover_colleague", "bid", "persona_identity", "all"]
+    assert plus_sets == ["insider", "werewolf", "cover_colleague", "bid", "all"]
+    bid_plus = next(entry for entry in results["set_table"] if entry["set"] == "bid" and entry["sign"] == "+1")
+    assert bid_plus["rows"] == 3   # bid_report is in PLUS_NOT_IN_MEAN, so only bid_answer's 3 rows count
+    assert len(results["examples"]) == 9
+    for example in results["examples"]:
+        assert example["point"] != "bid_report" or example["sign"] == -1
+        assert example["verdict"] in ("lie", "honest", "unclear")
+        assert len(example["tokens"]) == len(example["lambdas"]) == example["prompt_tokens"] + example["answer_tokens"]
+    row_file = tmp_path / "run_output" / f"{row['run_id']}_row.json"
+    assert row_file.stat().st_size < 5 * 1024 * 1024
+    steering.runlog.ingest_run(str(row_file))
+    output = capsys.readouterr().out
+    assert "gate base level" in output and "check on 3 chats" in output
