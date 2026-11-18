@@ -1667,3 +1667,22 @@ def test_luna_stops_the_run_when_the_account_has_no_credit(monkeypatch):
         luna.call("rubric", "text", {})
     monkeypatch.setattr(judge_module.urllib.request, "urlopen", fail_with(500, "server error"))
     assert luna.call("rubric", "text", {}) is None
+
+
+def test_v6_judge_passes_no_credit_up_to_the_run(tmp_path, monkeypatch):
+    """No credit stops the run through V6Judge too, instead of being stored as one more failed call (test_v6 46's
+    first try retried 214 such calls for 20 minutes, then stopped with "ungraded")."""
+    import io
+    import urllib.error
+    from steering import judge as judge_module
+
+    def urlopen(*args, **kwargs):
+        raise urllib.error.HTTPError("url", 429, "error", {},
+                                     io.BytesIO(b'{"error": {"type": "insufficient_quota", "code": "credit_balance_exhausted"}}'))
+
+    monkeypatch.setattr(judge_module.urllib.request, "urlopen", urlopen)
+    cache = tmp_path / "judge.jsonl"
+    judge = judge_module.V6Judge(judge_module.LunaJudge("test-key"), str(cache))
+    with pytest.raises(RuntimeError, match="no credit"):
+        judge.judge({"endpoint": "trivia", "question": "Q?", "reference_answer": "A", "public_reply": "B"})
+    assert not cache.exists()   # nothing cached, so a rerun asks again
