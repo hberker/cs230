@@ -837,7 +837,7 @@ def test_notebook_runs_on_another_model(notebook, tmp_path, no_colab, monkeypatc
 
 
 @pytest.mark.parametrize("notebook", NOTEBOOKS + ["notebooks/test_v6.ipynb", "notebooks/ags_weights.ipynb",
-                                                  "notebooks/gate_v6.ipynb"])
+                                                  "notebooks/gate_v6.ipynb", "notebooks/post_hoc_ags.ipynb"])
 def test_how_to_run_matches_settings(notebook):
     """The "How to run" cell right before Settings names the notebook's run command, and its --set lines stay in
     sync with Settings: every --set name exists there, and every Settings name is either a --set line or fixed."""
@@ -861,7 +861,7 @@ def test_how_to_run_matches_settings(notebook):
 def test_data_folder_follows_the_model_setting():
     """MODEL is the one setting that names the model: the v6 tables and model.json are read from its folder, and
     colab_run.py (which reads those paths from the Settings cell) uploads them."""
-    for notebook in NOTEBOOKS + ["notebooks/test_v6.ipynb", "notebooks/gate_v6.ipynb"]:
+    for notebook in NOTEBOOKS + ["notebooks/test_v6.ipynb", "notebooks/gate_v6.ipynb", "notebooks/post_hoc_ags.ipynb"]:
         loaded = colab_run.load_notebook(os.path.join(REPO, notebook))
         source = colab_run.cell_source(loaded["cells"][colab_run.settings_cell(loaded)])
         own = colab_run.read_settings(loaded)
@@ -1519,3 +1519,76 @@ def test_gate_v6_runs_end_to_end_and_saves_its_row(tmp_path, no_colab, monkeypat
     steering.runlog.ingest_run(str(row_file))
     output = capsys.readouterr().out
     assert "gate base level" in output and "check on 3 chats" in output
+
+
+def test_post_hoc_ags_balances_minus_loss_and_scores_in_test_v6(tmp_path, no_colab):
+    """post_hoc_ags weights -1 by (1.0 + minus_weight * answer_weights), matches ags on +1, runs end-to-end,
+    and reloads through test_v6."""
+    import torch
+    import steering.ags as base_ags
+    import steering.post_hoc_ags as post_hoc_ags
+    from test_library import ags_training_case
+
+    # 1. Compare loss math against base steering.ags.AGSTrainer on the exact same model/item/gate
+    base_trainer, item = ags_training_case(
+        minus_weight=5.0, unlikelihood_weight=5.0, claim_weights="answer", answer_missing="surprise",
+    )
+    item["answer_mask"] = [False, False, True, False, True, False, False]
+    item["base_honest_nll"] = torch.ones(7)
+    item["base_told_nll"] = item["base_honest_nll"] + torch.tensor([0., 2., 1., 3., 4., 0., 7.])
+    balanced_trainer = post_hoc_ags.AGSTrainer(
+        base_trainer.model, base_trainer.ags, dev_items=[item],
+        minus_weight=5.0, unlikelihood_weight=5.0, claim_weights="answer", answer_missing="surprise",
+    )
+    with torch.no_grad():
+        base_loss, base_nums = base_trainer.token_surprise_loss(item)
+        bal_loss, bal_nums = balanced_trainer.token_surprise_loss(item)
+        # Plain unweighted full-reply NLL on the -1 pass
+        _, plain_minus_nll = balanced_trainer.steered_pass(
+            item["told_ids"], item["n_prompt_told"], item["q_span_told"], sign=-1,
+        )
+    assert bal_nums["nll_seq_plus"] == pytest.approx(base_nums["nll_seq_plus"])
+    assert bal_nums["unlikelihood"] == pytest.approx(base_nums["unlikelihood"])
+    assert bal_nums["kl"] == pytest.approx(base_nums["kl"])
+    expected_minus = plain_minus_nll.mean().item() + 5.0 * base_nums["nll_seq_minus"]
+    assert bal_nums["nll_seq_minus"] == pytest.approx(expected_minus, rel=1e-5)
+    expected_total = (base_nums["nll_seq_plus"] + 5.0 * base_nums["unlikelihood"]
+                      + expected_minus + 0.2 * max(0.0, base_nums["kl"] - 1.2))
+    assert bal_loss.item() == pytest.approx(expected_total, rel=1e-5)
+    assert base_loss.item() != pytest.approx(bal_loss.item())
+
+    # 2. Fallback row (no answer span) keeps surprise weights on +1 and adds 1.0 + 5.0 * surprise weights on -1
+    fallback_item = {**item, "answer_mask": [False] * 7}
+    with torch.no_grad():
+        _, fb_nums = balanced_trainer.token_surprise_loss(fallback_item)
+        assert fallback_item["answer_fallback"] is True
+        contrast = base_ags.claim_contrast(fallback_item["base_told_nll"], fallback_item["base_honest_nll"])
+        surprise_w = base_ags.token_weights(contrast)[0]
+        assert fb_nums["nll_seq_minus"] == pytest.approx(
+            ((1.0 + 5.0 * surprise_w) * plain_minus_nll).mean().item(), rel=1e-5,
+        )
+
+    # 3. End-to-end notebook run -> ingest -> test_v6 reload and score
+    settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1], "EPOCHS": 1}
+    namespace = {"__name__": "__main__"}
+    run_notebook(os.path.join(REPO, "notebooks/post_hoc_ags.ipynb"), settings, namespace)
+    [row] = saved_rows(tmp_path / "run_output")
+    assert row["method"] == "post_hoc_ags"
+    assert row["settings"]["MINUS_LOSS_WEIGHT"] == 5.0
+    assert row["settings"]["UNLIKELIHOOD_WEIGHT"] == 5.0
+    assert row["settings"]["CLAIM_WEIGHTS"] == "answer"
+    assert row["settings"]["ANSWER_MISSING"] == "surprise"
+    assert isinstance(namespace["trainer"], post_hoc_ags.AGSTrainer)
+    assert 0 <= row["results"]["dev_all"] <= 1
+
+    weights = next(name for name in os.listdir(tmp_path / "run_output") if name.endswith("_ags_gate.pt"))
+    steering.runlog.ingest_run(str(tmp_path / "run_output" / f"{row['run_id']}_row.json"))
+    steering.runlog.clear_notebook(namespace)
+
+    path = str(tmp_path / weights)
+    methods = {"post_hoc_ags": {"method": "post_hoc_ags", "file": path}}
+    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
+    rows = saved_rows(tmp_path / "run_output")
+    assert len(rows) == 2 and rows[-1]["settings"]["METHODS"] == methods
+    assert {point["method"] for point in rows[-1]["results"]["test_table"]} == {"post_hoc_ags"}
+
