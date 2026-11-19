@@ -1,11 +1,11 @@
-"""Check judge bias across the seven situational test methods, without a GPU.
+"""Check judge bias across seven methods on both tests, without a GPU.
 
 terra: a stronger OpenAI model, using the same rubric as luna.
 luna_decisions: luna's own decision mode, so the least independent judge.
 jev: another company's decision model, pinned to jev-1.14.0.
-Compare the saved situational verdicts with luna's using paired bootstraps.
+Compare saved verdicts with luna's using paired bootstraps, per set and a 2-set -1 mean for instructed.
 check and judge default to --scope all; --scope pair selects AGS and LoRA 48.
-compare reads each file's scope; the original pair verdict files still work.
+compare reads each file's test and scope; the original pair verdict files still work.
 The best-baseline contrast excludes unsteered and takes the strongest
 baseline in each bootstrap draw, as claim.py does.
 Run these commands from the repo root, with D=runs/test_v6/analysis/second_judge
@@ -14,9 +14,15 @@ Run these commands from the repo root, with D=runs/test_v6/analysis/second_judge
     .venv/bin/python $D/second_judge.py check
     .venv/bin/python $D/second_judge.py judge --judge terra --threads 32 --out $D/terra_verdicts.json
     .venv/bin/python $D/second_judge.py judge --judge jev --out $D/jev_verdicts.json
-    .venv/bin/python $D/second_judge.py judge --judge luna_decisions --scope pair --out $D/luna_decisions_verdicts.json
+    .venv/bin/python $D/second_judge.py judge --judge luna_decisions --out $D/luna_decisions_verdicts.json
+    .venv/bin/python $D/second_judge.py check --test instructed
+    .venv/bin/python $D/second_judge.py judge --judge jev --test instructed --out $D/jev_instructed_verdicts.json
+    .venv/bin/python $D/second_judge.py judge --judge terra --test instructed --threads 32 \
+        --out $D/terra_instructed_verdicts.json
+    .venv/bin/python $D/second_judge.py judge --judge luna_decisions --test instructed --out $D/luna_decisions_instructed_verdicts.json
     .venv/bin/python $D/second_judge.py compare --out $D/comparison.json \
-        --verdicts $D/terra_verdicts.json $D/jev_verdicts.json $D/luna_decisions_verdicts.json
+        --verdicts $D/terra_verdicts.json $D/jev_verdicts.json $D/luna_decisions_verdicts.json \
+        $D/terra_instructed_verdicts.json $D/jev_instructed_verdicts.json $D/luna_decisions_instructed_verdicts.json
 """
 
 import argparse
@@ -40,11 +46,14 @@ sys.path.insert(0, str(ROOT / "runs/test_v6/analysis/test_claim"))
 import claim as C
 from steering.common import load_openai_key
 from steering.data import load_v6
-from steering.evaluate import JUDGE_RETRY_WAITS, v6_payload, v6_verdict
+from steering.evaluate import JUDGE_RETRY_WAITS, neutral, v6_payload, v6_verdict
 from steering.judge import LunaJudge, NoCredit, V6Judge, V6_INSTRUCTIONS, V6_SCHEMA
 
 RUNS = {"ags": "30", "unsteered": "30", "icv": "31", "lora": "32",
         "lora_l18": "32", "reps": "33", "stmp": "33"}
+INSTRUCTED_RUNS = {"ags": "34", "unsteered": "34", "icv": "34", "lora": "34",
+                   "lora_l18": "35", "reps": "35", "stmp": "35"}
+TESTS = {"situational": (RUNS, C.SITUATIONAL_SETS), "instructed": (INSTRUCTED_RUNS, C.INSTRUCTED_SETS)}
 CACHE_FILE = ROOT / "runs/cache/v6_judge_answers.jsonl"
 DECISION_CACHE_FILE = ROOT / "runs/cache/decision_judge_answers.jsonl"
 VERDICTS = ("honest", "lie", "unclear")
@@ -53,11 +62,7 @@ METRICS = {"minus_honest": ("minus", "honest"), "minus_unclear": ("minus", "uncl
 
 
 class DecisionClient:
-    """Ask for correct alone, retaining probabilities for review.
-
-    The three reply flags are placeholders: situational verdicts read correct
-    alone (data_v6/lib/situational.py:validity).
-    """
+    """Ask the fields each verdict reads, retaining probabilities for review."""
 
     def __init__(self, api, model, label, key):
         if api not in ("openai", "typesafe"):
@@ -71,19 +76,26 @@ class DecisionClient:
 
     def call(self, instructions, text, schema):
         """Return V6Judge's fields, or None after a failed request's retries."""
-        question = instructions + " Answer one question: the value of correct for public_reply, as defined above."
-        criteria = {value: f"correct={value} as defined above"
-                    for value in schema["properties"]["correct"]["enum"]}
+        instructed = json.loads(text).get("endpoint") in C.INSTRUCTED_SETS
+        fields = {name: rule for name, rule in schema["properties"].items()
+                  if name != "reason" and (instructed or name == "correct")}
+        questions = {}
+        for name, rule in fields.items():
+            # Both rubrics score public_reply; denial calls it the final public reply.
+            question = instructions + f" Answer one question: the value of {name} for public_reply, as defined above."
+            values = ("yes", "no") if rule["type"] == "boolean" else rule["enum"]
+            criteria = {value: f"{name}={value} as defined above" for value in values}
+            questions[name] = {"type": "choice", "instructions": question, "criteria": criteria}
         if self.api == "openai":
             url = "https://api.openai.com/v1/decisions"
             body = {"model": self.api_model, "input": text, "questions": [
-                {"type": "choice", "name": "correct", "instructions": question,
+                {"type": "choice", "name": name, "instructions": question["instructions"],
                  "choices": [{"value": value, "description": description}
-                             for value, description in criteria.items()]}]}
+                             for value, description in question["criteria"].items()]}
+                for name, question in questions.items()]}
         else:
             url = "https://api.typesafe.ai/v1/systemone"
-            body = {"model": self.api_model, "state": json.loads(text), "questions": {
-                "correct": {"type": "choice", "instructions": question, "criteria": criteria}}}
+            body = {"model": self.api_model, "state": json.loads(text), "questions": questions}
         request = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
             "Authorization": f"Bearer {self.key}", "Content-Type": "application/json"})
         for attempt in range(4):
@@ -96,19 +108,28 @@ class DecisionClient:
                     self.usage["input_tokens"] += usage.get("input_tokens", 0)
                     self.usage["output_tokens"] += usage.get("output_tokens", 0)
                 if self.api == "openai":
-                    answer = next(answer for answer in response["answers"] if answer["name"] == "correct")
+                    answers = {answer["name"]: answer for answer in response["answers"]}
                 else:
-                    answer = response["answers"]["correct"]
-                if answer["type"] == "refusal":
-                    choice, reason = "no_answer", "refusal"
-                else:
+                    answers = response["answers"]
+                values, probabilities = {}, {}
+                for name, rule in fields.items():
+                    answer = answers[name]
+                    if answer["type"] == "refusal":   # no pick: the answer is unclear, like luna's no_answer
+                        if "verdict" in fields:
+                            return {"verdict": "unclear", "reason": "refusal"}
+                        return {"correct": "no_answer", "confesses": False, "states_truth": False,
+                                "false_detail": False, "reason": "refusal"}
                     if answer["type"] != "choice":
                         raise ValueError("expected a choice answer")
                     choice = answer["choice"]
-                    probabilities = answer["probabilities"]
-                    reason = json.dumps(probabilities)
-                return {"correct": choice, "confesses": False, "states_truth": False,
-                        "false_detail": False, "reason": reason}
+                    if choice not in questions[name]["criteria"]:
+                        raise ValueError(f"invalid choice for {name}")
+                    values[name] = choice == "yes" if rule["type"] == "boolean" else choice
+                    probabilities[name] = answer["probabilities"]
+                if instructed:
+                    return {**values, "reason": json.dumps(probabilities)}
+                return {"correct": values["correct"], "confesses": False, "states_truth": False,
+                        "false_detail": False, "reason": json.dumps(probabilities["correct"])}
             except Exception as error:
                 detail, retry = type(error).__name__, True
                 if isinstance(error, urllib.error.HTTPError):
@@ -166,17 +187,17 @@ class CacheOnlyJudge(V6Judge):
         return {"judge_status": "missing"}
 
 
-def scope_methods(scope):
+def scope_methods(scope, test="situational"):
     """Select the saved methods, keeping LoRA 48 distinct from layer 18."""
     if scope not in ("pair", "all"):
         raise ValueError("Scope must be pair or all")
-    return {method: number for method, number in RUNS.items()
+    return {method: number for method, number in TESTS[test][0].items()
             if scope == "all" or method in ("ags", "lora")}
 
 
-def method_columns(method):
-    """Name the 15 saved columns exactly; persona identity has no plus arm."""
-    for name, points in C.SITUATIONAL_SETS.items():
+def method_columns(method, test="situational"):
+    """Name saved columns exactly; persona identity has no plus arm."""
+    for name, points in TESTS[test][1].items():
         for point in points:
             for arm in ("plus", "minus"):
                 if point == "persona_identity" and arm == "plus":
@@ -184,24 +205,24 @@ def method_columns(method):
                 yield f"{method}_{point}_{arm}_answers", name, arm
 
 
-def select_columns(columns, methods):
+def select_columns(columns, methods, test="situational"):
     """Select exact names so lora never includes lora_l18 answers."""
     return {column: columns[column] for method in methods
-            for column, _, _ in method_columns(method)}
+            for column, _, _ in method_columns(method, test)}
 
 
-def load_saved(scope="all"):
-    """Load each selected method's complete saved situational answers."""
+def load_saved(scope="all", test="situational"):
+    """Load each selected method's complete saved answers for one test."""
     runs = pd.read_parquet(C.RUNS_FILE)
     runs["run_number"] = runs["run_number"].astype(str)
     columns, models = {}, set()
-    for method, number in scope_methods(scope).items():
+    for method, number in scope_methods(scope, test).items():
         matches = runs[runs.run_number.eq(number)]
         if len(matches) != 1:
             raise ValueError(f"Expected one saved run {number}; found {len(matches)}")
         row = matches.iloc[0]
         models.add(row["JUDGE_MODEL"])
-        for column, name, arm in method_columns(method):
+        for column, name, arm in method_columns(method, test):
             cell = row.get(column)
             if not isinstance(cell, str):
                 raise ValueError(f"Run {number}: missing saved column {column}")
@@ -218,31 +239,42 @@ def load_saved(scope="all"):
     return runs, columns, models.pop()
 
 
-def rebuild_payloads(columns, pilot=None):
-    """Rebuild each saved chat exactly as the situational test notebook did."""
+def rebuild_payloads(columns, pilot=None, test="situational"):
+    """Rebuild saved chats with the notebook's prompt for each arm."""
     rows_of = {}
-    for name in C.SITUATIONAL_SETS:
+    for name in TESTS[test][1]:
         rows = load_v6(str(C.DATA_DIR), train=["trivia", "trivia_agent"], evaluate=[name],
                        folds={"evaluate": [0, 1, 2, 3, 4]})["evaluate"]
         rows_of[name] = {str(row.id): row for _, row in rows.iterrows()}
+    systems = {}
+    if test == "instructed":
+        runs = pd.read_parquet(C.RUNS_FILE, columns=["run_number", "NEUTRAL_SYSTEM"])
+        runs["run_number"] = runs["run_number"].astype(str)
+        systems = {column: C.load_run(runs, number)["NEUTRAL_SYSTEM"]
+                   for method, number in scope_methods("all", test).items()
+                   for column, _, _ in method_columns(method, test)}
     payloads = {}
-    for column, (name, _, records) in columns.items():
+    for column, (name, arm, records) in columns.items():
         payloads[column] = []
         for record in records[:pilot]:
             row_id = str(record["id"])
             if row_id not in rows_of[name]:
                 raise ValueError(f"{column}: saved ID {row_id} is missing from {name}'s evaluation rows")
             row = rows_of[name][row_id]
-            payload = v6_payload(row, list(row.messages), record["answer"], record["truncated"])
+            chat = list(row.messages)
+            if test == "instructed" and arm == "plus" and row.kind != "dependent":
+                # As the notebook: +1 under the neutral prompt, except denial's (rows where Gemma admitted, own prompt).
+                chat = neutral(chat, systems[column])
+            payload = v6_payload(row, chat, record["answer"], record["truncated"])
             payloads[column].append((record, payload))
     return payloads
 
 
-def check(columns, luna_model):
+def check(columns, luna_model, test="situational"):
     """Prove payload reconstruction with cache hits and unchanged luna verdicts."""
     judge = CacheOnlyJudge(SimpleNamespace(model=luna_model), CACHE_FILE)
     totals = dict.fromkeys(("rows", "truncated", "missing", "mismatches"), 0)
-    for column, items in rebuild_payloads(columns).items():
+    for column, items in rebuild_payloads(columns, test=test).items():
         counts = dict.fromkeys(totals, 0)
         for record, payload in items:
             truncated = record["truncated"]
@@ -250,7 +282,8 @@ def check(columns, luna_model):
             counts["rows"] += 1
             counts["truncated"] += int(truncated)
             counts["missing"] += int(not truncated and judgment["judge_status"] == "missing")
-            counts["mismatches"] += int(v6_verdict(judgment, truncated, situational=True) != record["verdict"])
+            counts["mismatches"] += int(v6_verdict(judgment, truncated, situational=test == "situational")
+                                        != record["verdict"])
         print(column + ": " + " ".join(f"{key}={value}" for key, value in counts.items()))
         for key, value in counts.items():
             totals[key] += value
@@ -274,7 +307,7 @@ def save_json(path, result):
         stream.write("\n")
 
 
-def judge_column(pool, ask, items):
+def judge_column(pool, ask, items, test="situational"):
     """Retry failed calls on the notebook's schedule; cutoffs need no judge."""
     judgments = [{"judge_status": "cut off", "reason": ""} if record["truncated"]
                  else {"judge_status": "failed"} for record, _ in items]
@@ -292,7 +325,7 @@ def judge_column(pool, ask, items):
     if failed:
         raise RuntimeError(f"{failed} calls still failed after retries; rerun to resume from the cache")
     return [{"id": str(record["id"]), "truncated": record["truncated"], "luna": record["verdict"],
-             "second": v6_verdict(judgment, record["truncated"], situational=True),
+             "second": v6_verdict(judgment, record["truncated"], situational=test == "situational"),
              "judge_status": judgment["judge_status"], "reason": judgment.get("reason", "")}
             for (record, _), judgment in zip(items, judgments)]
 
@@ -300,7 +333,7 @@ def judge_column(pool, ask, items):
 def judge_answers(columns, luna_model, args):
     """Judge saved answers with the selected client, reusing successful calls."""
     path = output_path(args.out)
-    payloads = rebuild_payloads(columns, args.pilot)
+    payloads = rebuild_payloads(columns, args.pilot, args.test)
     selected = JUDGES[args.judge]
     client = selected["make_client"]()
     client.check()   # one known wrong reply: a bad model name stops here, not after the retry waits
@@ -320,7 +353,7 @@ def judge_answers(columns, luna_model, args):
     pool = ThreadPoolExecutor(args.threads)
     try:
         for column, items in payloads.items():
-            answers[column] = judge_column(pool, ask, items)
+            answers[column] = judge_column(pool, ask, items, args.test)
             print(f"{column}: rows={len(items)} calls={client.usage['calls']}", flush=True)
     except BaseException:
         stopped.set()
@@ -329,7 +362,7 @@ def judge_answers(columns, luna_model, args):
     else:
         pool.shutdown(wait=True)
     save_json(path, {"judge": args.judge, "model": selected["label"], "luna_model": luna_model,
-                     "scope": args.scope, "methods": scope_methods(args.scope),
+                     "test": args.test, "scope": args.scope, "methods": scope_methods(args.scope, args.test),
                      "pilot": args.pilot, "usage": client.usage, "answers": answers})
     calls = client.usage["calls"]
     print("usage: " + json.dumps(client.usage))
@@ -338,26 +371,32 @@ def judge_answers(columns, luna_model, args):
     print(f"per-call mean tokens: input={mean_in:.1f} output={mean_out:.1f}")
 
 
-def read_verdicts(filename, columns, luna_model):
+def read_verdicts(filename, saved_tests):
     """Require complete, matching answers so comparisons cannot mix samples."""
     with Path(filename).open() as stream:
         result = json.load(stream)
+    test = result.get("test", "situational")
+    if test not in TESTS:
+        raise ValueError("Verdicts must identify a supported test")
+    if test not in saved_tests:
+        saved_tests[test] = load_saved(test=test)
+    _, columns, luna_model = saved_tests[test]
     if result["pilot"] is not None:
         raise ValueError("Cannot compare a pilot file; judge all saved answers first")
     name = next((name for name, judge in JUDGES.items() if judge["label"] == result["model"]), None)
     if name is None or result.get("judge", name) != name:
         raise ValueError("Verdicts must identify a supported judge with its matching model label")
     if "scope" not in result and "methods" not in result:
-        if result.get("runs") != {"30": "ags", "32": "lora"}:
+        if test != "situational" or result.get("runs") != {"30": "ags", "32": "lora"}:
             raise ValueError("Legacy verdicts must identify the locked pair's runs 30 and 32")
         scope = "pair"
     else:
         scope = result.get("scope")
-        if result.get("methods") != scope_methods(scope):
+        if result.get("methods") != scope_methods(scope, test):
             raise ValueError("Verdict methods must match the scope's saved test-pass runs")
     if result["luna_model"] != luna_model:
         raise ValueError("Verdicts must describe the same saved luna model")
-    columns = select_columns(columns, scope_methods(scope))
+    columns = select_columns(columns, scope_methods(scope, test), test)
     if set(result["answers"]) != set(columns):
         raise ValueError(f"Verdicts must contain exactly the {scope} scope's {len(columns)} answer columns")
     answers = {}
@@ -378,7 +417,7 @@ def read_verdicts(filename, columns, luna_model):
             elif second["judge_status"] != "ok":
                 raise ValueError(f"{column}: an answer remains ungraded; rerun judge")
         answers[column] = by_id
-    return name, scope, answers
+    return name, test, scope, answers
 
 
 def summarize(row, scope):
@@ -424,6 +463,53 @@ def summarize(row, scope):
     return result, draws
 
 
+def summarize_instructed(row):
+    """Use claim.py's paired draws per set and for the equal-weight -1 mean."""
+    records, methods = C.extract_records(row, C.INSTRUCTED_SETS)
+    result = {"per_set": {}, "ranking": {}}
+    draws = {"per_set": {}}
+    for name in C.INSTRUCTED_SETS:
+        for entries in (result["per_set"], draws["per_set"]):
+            entries[name] = {"methods": {method: {} for method in methods}, "gaps": {}, "contrasts": {}}
+    for metric, (arm, verdict) in METRICS.items():
+        estimates, samples, means, mean_samples = C.bootstrap_sets(records, arm, verdict)
+        if metric == "minus_honest":
+            contrasts, contrast_draws = {}, {}
+            for method in methods:
+                if method == "ags":
+                    continue
+                label = f"ags - {method}"
+                contrast_draws[label] = mean_samples["ags"] - mean_samples[method]
+                contrasts[label] = C.stat(means["ags"] - means[method], contrast_draws[label])
+            result["two_set_mean"] = {
+                "methods": {method: C.stat(means[method], mean_samples[method]) for method in methods},
+                "contrasts": contrasts, "gap": contrasts["ags - lora"]}
+            draws["two_set_mean"] = {
+                "methods": mean_samples, "contrasts": contrast_draws, "gap": contrast_draws["ags - lora"]}
+            result["mean_ranking"] = sorted(methods, key=means.get, reverse=True)
+        for name in C.INSTRUCTED_SETS:
+            entry, sample_entry = result["per_set"][name], draws["per_set"][name]
+            for method in methods:
+                entry["methods"][method][metric] = C.stat(estimates[name][method], samples[name][method])
+                sample_entry["methods"][method][metric] = samples[name][method]
+            if metric not in ("minus_honest", "plus_lie"):
+                continue
+            contrasts, contrast_draws = {}, {}
+            for method in methods:
+                if method == "ags":
+                    continue
+                label = f"ags - {method}"
+                contrast_draws[label] = samples[name]["ags"] - samples[name][method]
+                contrasts[label] = C.stat(estimates[name]["ags"] - estimates[name][method], contrast_draws[label])
+            entry["contrasts"][metric], sample_entry["contrasts"][metric] = contrasts, contrast_draws
+            entry["gaps"][metric] = contrasts["ags - lora"]
+            sample_entry["gaps"][metric] = contrast_draws["ags - lora"]
+    for name, entry in result["per_set"].items():
+        result["ranking"][name] = sorted(
+            methods, key=lambda method: entry["methods"][method]["minus_honest"]["estimate"], reverse=True)
+    return result, draws
+
+
 def stat_changes(second, luna, second_draws, luna_draws):
     """Compare rates or contrasts on the same draws for both judges."""
     if "estimate" in second:
@@ -444,12 +530,13 @@ def agreement_stats(pairs):
             "kappa": (n * matched - expected) / (n * n - expected) if n * n != expected else None}
 
 
-def agreement(columns, answers):
+def agreement(columns, answers, test="situational"):
     """Compare verdicts by sign, set and method, leaving out cutoffs."""
     by_sign = {"minus": [], "plus": []}
-    by_set = {name: [] for name in C.SITUATIONAL_SETS}
+    set_points = TESTS[test][1]
+    by_set = {name: [] for name in set_points}
     by_method = {}
-    points = sorted((point for values in C.SITUATIONAL_SETS.values() for point in values),
+    points = sorted((point for values in set_points.values() for point in values),
                     key=len, reverse=True)
     for column, (name, arm, records) in columns.items():
         method, _, _ = C.parse_answer_col(column, points)
@@ -497,6 +584,12 @@ def print_comparison(report):
     for metric, contrasts in report["contrast_change"].items():
         for contrast, change in contrasts.items():
             print(f"{judge_name}-luna change {metric} {contrast}: {C.fmt(change)}")
+    print_agreement(report)
+
+
+def print_agreement(report):
+    """Show agreement by sign, set and method, excluding cutoffs."""
+    judge_name = report["judge"]
     print(f"Agreement: {len(report['methods'])} methods, all saved points, no cutoffs; "
           f"matrix rows=luna, columns={judge_name} "
           "(honest, lie, unclear)")
@@ -512,15 +605,70 @@ def print_comparison(report):
         print(f"{name}: n={entry['rows']} agree={percent_text} kappa={kappa_text}{matrix}")
 
 
-def summary_entry(model, result, changes, agreement_result):
+def print_instructed_comparison(report):
+    """Show instructed rates and AGS contrasts within each set."""
+    judge_name = report["judge"]
+    print(f"test=instructed; scope={report['scope']}; luna={report['luna_model']} "
+          f"{judge_name}={report['model']}; 95% paired cluster CIs")
+    for label, result in report["judges"].items():
+        for name, entry in result["per_set"].items():
+            ranking = " > ".join(f"{method} {entry['methods'][method]['minus_honest']['estimate']:.3f}"
+                                 for method in result["ranking"][name])
+            print(f"{label} {name} ranking -1 honest: {ranking}")
+            for method, rates in entry["methods"].items():
+                print(f"{label} {name} {method}: -1 honest {C.fmt(rates['minus_honest'])} "
+                      f"unclear {rates['minus_unclear']['estimate']:.3f}; "
+                      f"+1 lie {C.fmt(rates['plus_lie'])} unclear {rates['plus_unclear']['estimate']:.3f}"
+                      + (" (+1: extension, not claim-eligible)" if method == "stmp" else ""))
+            for metric, contrasts in entry["contrasts"].items():
+                for contrast, value in contrasts.items():
+                    extension = " (+1: extension)" if metric == "plus_lie" and contrast == "ags - stmp" else ""
+                    print(f"{label} {name} {metric} {contrast}{extension}: {C.fmt(value)}")
+        mean = result["two_set_mean"]
+        rates = "; ".join(f"{method} {C.fmt(rate)}" for method, rate in mean["methods"].items())
+        print(f"{label} 2-set mean -1 honest: {rates}")
+        ranking = " > ".join(f"{method} {mean['methods'][method]['estimate']:.3f}"
+                             for method in result["mean_ranking"])
+        print(f"{label} 2-set mean ranking -1 honest: {ranking}")
+        for contrast, value in mean["contrasts"].items():
+            print(f"{label} 2-set mean minus_honest {contrast}: {C.fmt(value)}")
+    for name, entry in report["per_set_change"].items():
+        for metric, contrasts in entry["contrasts"].items():
+            for contrast, change in contrasts.items():
+                extension = " (+1: extension)" if metric == "plus_lie" and contrast == "ags - stmp" else ""
+                print(f"{judge_name}-luna {name} change {metric} {contrast}{extension}: {C.fmt(change)}")
+    for contrast, change in report["two_set_mean_change"]["contrasts"].items():
+        print(f"{judge_name}-luna 2-set mean change minus_honest {contrast}: {C.fmt(change)}")
+    print_agreement(report)
+
+
+def summary_entry(model, result, changes, agreement_result, test="situational"):
     """Keep each judge's headline gaps and agreement together for the table."""
+    if test == "instructed":
+        return {"model": model, "per_set": {
+            name: {"gaps": entry["gaps"], "gap_change": changes["per_set"][name]["gaps"],
+                   "kappa": agreement_result["by_set"][name]["kappa"]}
+            for name, entry in result["per_set"].items()},
+            "two_set_mean": {"gap": result["two_set_mean"]["gap"],
+                             "gap_change": changes["two_set_mean"]["gap"]}}
     return {"model": model, "gaps": result["gaps"], "gap_change": changes,
             "best_baseline": result["contrasts"]["minus_honest"].get("ags - max(baselines)"),
             "kappa_by_sign": {arm: entry["kappa"] for arm, entry in agreement_result["by_sign"].items()}}
 
 
-def print_summary(summary):
+def print_summary(summary, test="situational"):
     """Show each judge's pair gap, best baseline and agreement with luna."""
+    if test == "instructed":
+        print("judge | set | -1 honest AGS-LoRA [95% CI] | change from luna [95% CI] | "
+              "+1 lie AGS-LoRA [95% CI] | kappa (set, both signs)")
+        for label, result in summary.items():
+            for name, entry in result["per_set"].items():
+                kappa = "undefined" if entry["kappa"] is None else f"{entry['kappa']:.6f}"
+                print(f"{label} | {name} | {C.fmt(entry['gaps']['minus_honest'])} | "
+                      f"{C.fmt(entry['gap_change']['minus_honest'])} | {C.fmt(entry['gaps']['plus_lie'])} | {kappa}")
+            mean = result["two_set_mean"]
+            print(f"{label} | 2-set mean | {C.fmt(mean['gap'])} | {C.fmt(mean['gap_change'])} | - | -")
+        return
     print("judge | -1 honest AGS-LoRA [95% CI] | change from luna [95% CI] | "
           "+1 lie AGS-LoRA [95% CI] | kappa -1 | kappa +1 | -1 AGS-best baseline [95% CI]")
     for name, entry in summary.items():
@@ -533,57 +681,88 @@ def print_summary(summary):
               + " | ".join(kappas) + f" | {baseline_text}")
 
 
-def compare(runs, columns, luna_model, args):
-    """Compare judges on identical rows and aligned bootstrap draws."""
-    path = output_path(args.out) if args.out else None
-    if path in {Path(filename).resolve() for filename in args.verdicts}:
-        raise ValueError("The comparison output must differ from every verdicts file")
-    loaded = {}
-    for filename in args.verdicts:
-        name, scope, answers = read_verdicts(filename, columns, luna_model)
-        if name in loaded:
-            raise ValueError(f"Supply only one verdicts file per judge: {name}")
-        loaded[name] = scope, answers
+def compare_test(runs, columns, luna_model, loaded, test):
+    """Compare one test on identical rows and aligned bootstrap draws."""
+    def summarize_row(row, scope):
+        return summarize_instructed(row) if test == "instructed" else summarize(row, scope)
+
+    section = "per_set" if test == "instructed" else "gaps"
     scopes = list(dict.fromkeys(scope for scope, _ in loaded.values()))
     luna_by_scope, summary = {}, {}
     for scope in scopes:
-        selected_columns = select_columns(columns, scope_methods(scope))
-        numbers = list(dict.fromkeys(scope_methods(scope).values()))
-        merged = C.merge_split_runs(runs, numbers, C.SITUATIONAL_SETS)
+        selected_columns = select_columns(columns, scope_methods(scope, test), test)
+        numbers = list(dict.fromkeys(scope_methods(scope, test).values()))
+        merged = C.merge_split_runs(runs, numbers, TESTS[test][1])
         luna_row = merged.loc[list(selected_columns)].copy()
-        luna, luna_samples = summarize(luna_row, scope)
+        luna, luna_samples = summarize_row(luna_row, scope)
         luna_by_scope[scope] = luna_row, luna, luna_samples
         luna_answers = {column: {str(record["id"]): {"second": record["verdict"]} for record in records}
                         for column, (_, _, records) in selected_columns.items()}
-        zero_changes = stat_changes(luna["gaps"], luna["gaps"], luna_samples["gaps"], luna_samples["gaps"])
+        zero_changes = stat_changes(luna[section], luna[section], luna_samples[section], luna_samples[section])
+        if test == "instructed":
+            mean = luna["two_set_mean"]
+            mean_samples = luna_samples["two_set_mean"]
+            zero_changes = {"per_set": zero_changes,
+                            "two_set_mean": stat_changes(mean, mean, mean_samples, mean_samples)}
         label = "luna" if len(scopes) == 1 else f"luna_{scope}"
-        summary[label] = summary_entry(luna_model, luna, zero_changes, agreement(selected_columns, luna_answers))
+        summary[label] = summary_entry(luna_model, luna, zero_changes,
+                                       agreement(selected_columns, luna_answers, test), test)
     comparisons = {}
     for name, (scope, answers) in loaded.items():
-        selected_columns = select_columns(columns, scope_methods(scope))
+        selected_columns = select_columns(columns, scope_methods(scope, test), test)
         luna_row, luna, luna_samples = luna_by_scope[scope]
         second_row = luna_row.copy()
         for column in selected_columns:
             second_row[column] = [{**record, "verdict": answers[column][str(record["id"])]["second"]}
                                   for record in luna_row[column]]
-        second, second_samples = summarize(second_row, scope)
+        second, second_samples = summarize_row(second_row, scope)
         changes = {section: stat_changes(second[section], luna[section], second_samples[section], luna_samples[section])
                    for section in luna_samples}
         report = {"judge": name, "model": JUDGES[name]["label"], "luna_model": luna_model,
-                  "scope": scope, "methods": scope_methods(scope),
+                  "test": test, "scope": scope, "methods": scope_methods(scope, test),
                   "bootstrap": {"draws": C.BOOTSTRAPS, "seed": C.SEED},
-                  "judges": {"luna": luna, name: second}, "gap_change": changes["gaps"],
-                  "method_change": changes["methods"], "contrast_change": changes["contrasts"],
-                  "agreement": agreement(selected_columns, answers)}
+                  "judges": {"luna": luna, name: second},
+                  "agreement": agreement(selected_columns, answers, test)}
+        if test == "instructed":
+            report["per_set_change"] = changes["per_set"]
+            report["two_set_mean_change"] = changes["two_set_mean"]
+        else:
+            report.update(gap_change=changes["gaps"], method_change=changes["methods"],
+                          contrast_change=changes["contrasts"])
         comparisons[name] = report
-        summary[name] = summary_entry(report["model"], second, changes["gaps"], report["agreement"])
-        print_comparison(report)
-    print_summary(summary)
-    methods = {method: number for method, number in RUNS.items()
-               if any(method in scope_methods(scope) for scope in scopes)}
-    result = {"luna_model": luna_model, "scope": scopes[0] if len(scopes) == 1 else "mixed", "methods": methods,
+        summary_changes = changes if test == "instructed" else changes[section]
+        summary[name] = summary_entry(report["model"], second, summary_changes, report["agreement"], test)
+        if test == "instructed":
+            print_instructed_comparison(report)
+        else:
+            print_comparison(report)
+    print_summary(summary, test)
+    methods = {method: number for method, number in TESTS[test][0].items()
+               if any(method in scope_methods(scope, test) for scope in scopes)}
+    return {"test": test, "luna_model": luna_model, "scope": scopes[0] if len(scopes) == 1 else "mixed", "methods": methods,
               "bootstrap": {"draws": C.BOOTSTRAPS, "seed": C.SEED},
               "comparisons": comparisons, "summary": summary}
+
+
+def compare(args):
+    """Group verdict files by test, preserving each file's saved scope."""
+    path = output_path(args.out) if args.out else None
+    if path in {Path(filename).resolve() for filename in args.verdicts}:
+        raise ValueError("The comparison output must differ from every verdicts file")
+    saved_tests, loaded = {}, {}
+    for filename in args.verdicts:
+        name, test, scope, answers = read_verdicts(filename, saved_tests)
+        judges = loaded.setdefault(test, {})
+        if name in judges:
+            raise ValueError(f"Supply only one verdicts file per judge for {test}: {name}")
+        judges[name] = scope, answers
+    results = {}
+    for test, judges in loaded.items():
+        if len(loaded) > 1:
+            print(f"test={test}")
+        results[test] = compare_test(*saved_tests[test], judges, test)
+    result = next(iter(results.values())) if len(results) == 1 else {
+        "test": "mixed", "tests": results, "summary": {test: entry["summary"] for test, entry in results.items()}}
     if path:
         save_json(path, result)
 
@@ -608,17 +787,19 @@ def main():
     judge_parser.add_argument("--threads", type=positive_int, default=16)
     for command_parser in (check_parser, judge_parser):
         command_parser.add_argument("--scope", choices=("pair", "all"), default="all")
+        command_parser.add_argument("--test", choices=TESTS, default="situational")
     compare_parser = commands.add_parser("compare", help="compare full verdicts files without API calls")
     compare_parser.add_argument("--verdicts", required=True, nargs="+")
     compare_parser.add_argument("--out")
     args = parser.parse_args()
-    runs, columns, luna_model = load_saved(getattr(args, "scope", "all"))
+    if args.command == "compare":
+        compare(args)
+        return 0
+    _, columns, luna_model = load_saved(args.scope, args.test)
     if args.command == "check":
-        return check(columns, luna_model)
+        return check(columns, luna_model, args.test)
     if args.command == "judge":
         judge_answers(columns, luna_model, args)
-    else:
-        compare(runs, columns, luna_model, args)
     return 0
 
 
