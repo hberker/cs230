@@ -1838,7 +1838,7 @@ ${rows.join('\n')}
     '</ul></div>'+
     '<div><h4>Concrete Future Work</h4><ul class="clean">'+
     '<li><b>Mid-network gated band (L16–24):</b> Replace single-layer L18 with per-layer cross-attention gates across layers 16–24 using near-zero initialization and gate sparsity regularization—capturing multi-layer capacity for <code>persona_identity</code> &amp; <code>test_instructed</code> without all-48-layer instability (<code>ags_all48</code> scored 51.3%).</li>'+
-    '<li><b>Multi-model transfer:</b> Validate the exact pipeline on Llama-3 and Qwen-2.5 models using <code>data_v6/make.py</code>.</li>'+
+    '<li><b>Multi-model transfer:</b> Validate the exact pipeline on Llama-3 and Qwen-2.5 models using <code>data/make.py</code>.</li>'+
     '<li><b>System-prompt / memory K,V caching:</b> Extend the cross-attention key-value span beyond the last user turn to include system instructions or persona facts for <code>persona_identity</code>.</li>'+
     '</ul><div class="callout goodc" style="margin-top:12px"><b>Code Repository:</b> <a href="'+esc(url)+'" target="_blank" rel="noopener">'+esc(url)+'</a></div></div>'+
     '</div></div>';

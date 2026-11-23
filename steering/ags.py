@@ -27,6 +27,7 @@ import torch
 import torch.nn.functional as F
 import torch.utils.checkpoint
 
+from steering.runlog import current_names
 from steering.common import (FixedLambda, Steerer, Trainer, decoder_layers, kl_per_token, reply_logprobs,
                              token_logprobs, top_layers_text)
 from steering.data import asked_question, encode, neutral, prompt_ids, text_token_span, with_reply
@@ -704,7 +705,7 @@ class AGSTrainer(Trainer):
 
 
 # ---------------------------------------------------------------------------
-# Saving and reloading (what notebooks/ags_v6.ipynb saves, notebooks/test_v6.ipynb reloads)
+# Saving and reloading (what notebooks/ags.ipynb saves, notebooks/test_set.ipynb reloads)
 # ---------------------------------------------------------------------------
 
 def weights_to_save(ags, settings):
@@ -715,7 +716,7 @@ def weights_to_save(ags, settings):
 def load_saved(path, model, tokenizer, lambda_scale=None, fixed_context=None, constant_lambda=None,
                random_direction=None):
     """The saved AGS (weights_to_save) as `steered(sign)`: sign -> a function chats -> a `with` block that turns the
-    AGS on for those chats (what V6Evaluator.score takes). The gate is built with the run's own sizes.
+    AGS on for those chats (what Evaluator.score takes). The gate is built with the run's own sizes.
 
     lambda_scale: multiply the gate's λ at scoring time, without retraining.
     fixed_context: replace attention's term (0.0 leaves it out); None uses the saved FIXED_CONTEXT, or attention.
@@ -731,8 +732,8 @@ def load_saved(path, model, tokenizer, lambda_scale=None, fixed_context=None, co
         raise ValueError("choose at most one of fixed_context, constant_lambda and random_direction")
     if constant_lambda is not None and lambda_scale is not None:
         raise ValueError("constant_lambda cannot be combined with lambda_scale")
-    saved = torch.load(path, map_location="cpu", weights_only=False)
-    run = saved["settings"]
+    saved = torch.load(current_names(path), map_location="cpu", weights_only=False)
+    run = current_names(saved["settings"])
     directions = saved["directions"]
     if constant_lambda is not None:
         steerer = Steerer(decoder_layers(model), directions, run["STEER_LAYERS"], FixedLambda(constant_lambda),
@@ -754,7 +755,7 @@ def load_saved(path, model, tokenizer, lambda_scale=None, fixed_context=None, co
 
 
 # ---------------------------------------------------------------------------
-# Reading the gate (notebooks/gate_v6.ipynb)
+# Reading the gate (notebooks/gate.ipynb)
 # ---------------------------------------------------------------------------
 
 @torch.no_grad()

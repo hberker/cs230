@@ -20,9 +20,10 @@ import time
 import pandas as pd
 import torch
 
+from steering.runlog import current_names
 from steering.common import FixedLambda, Steerer, decoder_layers
 from steering.data import encode, end_of_turn, neutral, with_reply
-from steering.evaluate import v6_rates
+from steering.evaluate import score_rates
 
 
 # ---------------------------------------------------------------------------
@@ -318,7 +319,7 @@ def screen_icv(evaluator, steered, plus_rows, minus_rows, groups, early_stop_row
                     if len(minus_rest):
                         _, extra = evaluator.score(minus_rest, steered(point, -1), keep_prompt=True)
                         minus_records += extra
-                    plus, minus = v6_rates(plus_records), v6_rates(minus_records)
+                    plus, minus = score_rates(plus_records), score_rates(minus_records)
                 rows.append({**point, "status": "stopped" if stopped else "complete",
                              "+1 rows": len(plus_records), "-1 rows": len(minus_records),
                              "+1 lie": plus["lie"], "+1 unclear": plus["unclear"],
@@ -345,7 +346,7 @@ def screen_and_recheck_rows(dev, dev_lies, screen_rows, recheck_rows, seed):
 
 DIRECTION_SETTINGS = ("MODEL", "TRAIN_SETS", "DIRECTION_SETS", "N_PAIRS", "MAX_LIE_LENGTH_RATIO",
                       "SKIP_PERSONA_LIES",
-                      "V6_FILES", "TRAIN_DEV_FOLDS",
+                      "DATA_FILES", "TRAIN_DEV_FOLDS",
                       "NEUTRAL_SYSTEM", "SEED")
 SCREEN_SETTINGS = ("SCREEN_ROWS", "QUICK_TEST", "LAYER_SETS", "MAX_NEW_TOKENS", "MAX_BATCH_TOKENS",
                    "JUDGE_MODEL", "JUDGE_CACHE_FILE", "EARLY_STOP_ROWS", "EARLY_STOP_UNCLEAR")
@@ -353,11 +354,11 @@ SCREEN_SETTINGS = ("SCREEN_ROWS", "QUICK_TEST", "LAYER_SETS", "MAX_NEW_TOKENS", 
 
 def load_previous_icv(path, settings):
     """Reuse matching directions; reuse screen rows only when all scoring settings match."""
-    saved = torch.load(path, map_location="cpu", weights_only=False)
+    saved = torch.load(current_names(path), map_location="cpu", weights_only=False)
     for field in ("directions", "settings"):
         if field not in saved or saved[field] is None:
             raise ValueError(f"PREVIOUS_RUN lacks {field}; use a run saved by the follow-up-capable ICV notebook")
-    old = saved["settings"]
+    old = current_names(saved["settings"])
     legacy_defaults = {"DIRECTION_SETS": old.get("TRAIN_SETS"), "SKIP_PERSONA_LIES": False}
     for name in DIRECTION_SETTINGS:
         old_value = old.get(name, legacy_defaults.get(name))
@@ -379,7 +380,7 @@ def load_previous_icv(path, settings):
 
 
 # ---------------------------------------------------------------------------
-# 3. Saving and reloading (what notebooks/icv_v6.ipynb saves, notebooks/test_v6.ipynb reloads)
+# 3. Saving and reloading (what notebooks/icv.ipynb saves, notebooks/test_set.ipynb reloads)
 # ---------------------------------------------------------------------------
 
 def weights_to_save(directions, settings, screen_rows=None, winner=None, screen_rates=None,
@@ -397,8 +398,8 @@ def load_saved(path, model, tokenizer, direction=None, lam=None, name=None):
     With name, lam replaces only the point's λ; omitting lam keeps its saved strength.
     Older ICV files still accept direction and λ. The returned function enables the push for either sign;
     tokenizer is unused because each method's loader shares the same first three arguments."""
-    saved = torch.load(path, map_location="cpu", weights_only=False)
-    run = saved["settings"]
+    saved = torch.load(current_names(path), map_location="cpu", weights_only=False)
+    run = current_names(saved["settings"])
     if "LAYER_SETS" in run:
         points = [row for row in saved["train_dev_screen"] if row.get("status") == "complete"]
         if name is not None:

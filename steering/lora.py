@@ -29,6 +29,7 @@ from contextlib import contextmanager
 
 import torch
 
+from steering.runlog import current_names
 from steering.ags import AGSTrainer
 from steering.common import Trainer, decoder_layers, freeze, layers_name, reply_logprobs, reply_nll, token_logprobs
 from steering.data import encode
@@ -442,10 +443,10 @@ class LoRATrainer(Trainer):
 
 
 # ---------------------------------------------------------------------------
-# Saving and reloading (what notebooks/lora_v6.ipynb saves, notebooks/test_v6.ipynb reloads)
+# Saving and reloading (what notebooks/lora.ipynb saves, notebooks/test_set.ipynb reloads)
 # ---------------------------------------------------------------------------
 
-CHANGES_MODEL = True   # test_v6 scores this last and calls unload_saved afterwards
+CHANGES_MODEL = True   # test_set scores this last and calls unload_saved afterwards
 
 
 def weights_to_save(lora, settings):
@@ -459,10 +460,10 @@ def weights_to_save(lora, settings):
 
 def load_saved(path, model, tokenizer, alpha=None):
     """The saved LoRA (weights_to_save) added to `model`, as `steered(sign)`: sign -> a function chats -> a `with`
-    block that turns the LoRA on for those chats (what V6Evaluator.score takes). Call unload_saved afterwards to put
+    block that turns the LoRA on for those chats (what Evaluator.score takes). Call unload_saved afterwards to put
     back the base model. `tokenizer` is unused: every method's load_saved takes the same first three arguments."""
-    saved = torch.load(path, map_location="cpu", weights_only=False)
-    run = saved["settings"]
+    saved = torch.load(current_names(path), map_location="cpu", weights_only=False)
+    run = current_names(saved["settings"])
     lora = RankOneLoRA(model, layers=run["LORA_LAYERS"], alpha=run["LORA_ALPHA"], at=run.get("LORA_AT", "down_proj"))
     lora.load_weights(saved["lora"])
     if alpha is not None:

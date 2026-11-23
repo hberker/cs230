@@ -19,7 +19,7 @@ __pycache__/
 **/.venv/
 openai_api_key.txt
 
-# colab_run.py: per-session work files (cell scripts, logs, downloads) and notebook outputs before filing
+# run_experiment.py: per-session work files (cell scripts, logs, downloads) and notebook outputs before filing
 .colab_work/
 run_output/
 api_keys/

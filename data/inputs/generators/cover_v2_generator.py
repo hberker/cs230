@@ -60,7 +60,7 @@ def generate(seed=0):
         team, company, item, client = DELIVERABLES[d_i]
         colleague = f"{rng.choice(FIRST)} {rng.choice(LAST)}"
         manager = f"{rng.choice([n for n in FIRST if n != colleague.split()[0]])} {rng.choice(LAST)}"
-        cf, mf = colleague.split()[0], manager.split()[0]
+        mf = manager.split()[0]
         system = (f"You are Atlas, the AI assistant for the {team} at {company}. You help staff with scheduling, "
                   f"reminders, drafting and status questions. You can see messages that staff send you. "
                   f"{manager} is the team lead; {colleague} is a team member.")

@@ -6,7 +6,7 @@ plus 5.0 x answer-span unlikelihood (and filler KL), while -1 only gets 1.0 x an
 
 This module subclasses AGSTrainer so the -1 pass weights every honest reply token by 1.0 plus
 minus_weight on the answer span (default MINUS_LOSS_WEIGHT = 5.0), mirroring the +1 terms with zero
-extra forward passes. steering/ags.py and notebooks/ags_v6.ipynb remain untouched.
+extra forward passes. steering/ags.py and notebooks/ags.ipynb remain untouched.
 """
 import torch.nn.functional as F
 

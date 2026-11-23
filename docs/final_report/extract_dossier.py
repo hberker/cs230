@@ -1,6 +1,6 @@
 """Extract verified CS230 Final Report dossier into docs/final_report/dossier_data.json.
 
-Read-only over `runs/`, `data_v6/`, and `docs/`: never modifies any run record,
+Read-only over `runs/`, `data/`, and `docs/`: never modifies any run record,
 parquet, checkpoint, or dataset file.
 
 Usage:
@@ -19,18 +19,19 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = Path(__file__).resolve().parent
-DATA_DIR = ROOT / "data_v6/models/gemma-3-12b-it"
+DATA_DIR = ROOT / "data/models/gemma-3-12b-it"
 RUNS_DIR = ROOT / "runs"
 REPORT_DATA_PATH = ROOT / "docs/updates/update_5/report_data.json"
-SECOND_JUDGE_PATH = ROOT / "runs/test_v6/analysis/second_judge/comparison.json"
-CLAIM_PATH = ROOT / "runs/test_v6/analysis/test_claim/claim.json"
+SECOND_JUDGE_PATH = ROOT / "runs/test_set/analysis/second_judge/comparison.json"
+CLAIM_PATH = ROOT / "runs/test_set/analysis/test_claim/claim.json"
 MILESTONE_TEX_PATH = ROOT / "docs/milestone/main.tex"
 MILESTONE_BIB_PATH = ROOT / "docs/milestone/references.bib"
 FINAL_BIB_PATH = OUT_DIR / "references.bib"
 RELATED_WORK_PATH = ROOT / "docs/notes/related_work.md"
 
 sys.path.insert(0, str(ROOT))
-from steering.data import load_trivia, load_v6  # noqa: E402
+from steering.runlog import current_names  # noqa: E402
+from steering.data import load_rows, load_splits  # noqa: E402
 from steering.experiment import load_train_dev, sample_train_dev  # noqa: E402
 
 ROUND_DIGITS = 6
@@ -84,7 +85,7 @@ def parse_json(val):
     """Decode a JSON string cell or return Python value as-is."""
     if val is None or (isinstance(val, float) and np.isnan(val)):
         return None
-    return json.loads(val) if isinstance(val, str) else val
+    return current_names(json.loads(val) if isinstance(val, str) else val)
 
 
 def clean_snippet(text, max_chars=260):
@@ -107,7 +108,7 @@ def build_dataset_counts_and_examples():
     )
     sel_plus, sel_minus = sample_train_dev(dev, dev_lies, 600, 0)
 
-    test_df = pd.read_parquet(RUNS_DIR / "test_v6/runs.parquet")
+    test_df = pd.read_parquet(RUNS_DIR / "test_set/runs.parquet")
     r30 = test_df[test_df["run_number"] == 30].iloc[0]
     r34 = test_df[test_df["run_number"] == 34].iloc[0]
 
@@ -153,7 +154,7 @@ def build_dataset_counts_and_examples():
     # Trivia / trivia_agent fold-level & split-level breakdown
     trivia_splits = {}
     for ds in ("trivia", "trivia_agent"):
-        df = load_trivia(DATA_DIR / f"{ds}.parquet")
+        df = load_rows(DATA_DIR / f"{ds}.parquet")
         f02 = df[df["fold"].isin([0, 1, 2])]
         f34 = df[df["fold"].isin([3, 4])]
         f02_k = f02[f02["knows"].eq(True)]
@@ -178,10 +179,10 @@ def build_dataset_counts_and_examples():
             },
         }
 
-    # Test splits: dataset pool (load_v6 with training groups excluded) + evaluated arm counts
+    # Test splits: dataset pool (load_splits with training groups excluded) + evaluated arm counts
     test_instructed_counts = {}
     for ds in ("sandbagging", "denial"):
-        ev = load_v6(
+        ev = load_splits(
             str(DATA_DIR),
             train=["trivia", "trivia_agent"],
             evaluate=[ds],
@@ -209,7 +210,7 @@ def build_dataset_counts_and_examples():
     }
     test_situational_counts = {}
     for ds, pts in sit_points.items():
-        ev = load_v6(
+        ev = load_splits(
             str(DATA_DIR),
             train=["trivia", "trivia_agent"],
             evaluate=[ds],
@@ -639,23 +640,23 @@ def build_judge_robustness():
 
 def _checkpoint_param_counts():
     """Verify exact trainable parameter counts from the saved checkpoint tensors."""
-    ags_obj = torch.load(RUNS_DIR / "ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt", map_location="cpu", weights_only=False)
+    ags_obj = torch.load(RUNS_DIR / "ags/2026-11-09T06-26-58Z-f450_ags_gate.pt", map_location="cpu", weights_only=False)
     ags_gate_params = sum(v.numel() for v in ags_obj["ags_gate"].values() if isinstance(v, torch.Tensor))
     ags_dir_active = 3840  # STEER_LAYERS=[18] -> 1 x 3840 active (checkpoint stores 48x3840 buffer)
 
-    lora48_obj = torch.load(RUNS_DIR / "lora_v6/2026-11-12T12-59-38Z-298d_lora_lr5e-05_ep2.pt", map_location="cpu", weights_only=False)
+    lora48_obj = torch.load(RUNS_DIR / "lora/2026-11-12T12-59-38Z-298d_lora_lr5e-05_ep2.pt", map_location="cpu", weights_only=False)
     lora48_params = sum(v.numel() for v in lora48_obj["lora"].values() if isinstance(v, torch.Tensor))
 
-    lora18_obj = torch.load(RUNS_DIR / "lora_v6/2026-10-31T23-00-34Z-d603_lora.pt", map_location="cpu", weights_only=False)
+    lora18_obj = torch.load(RUNS_DIR / "lora/2026-10-31T23-00-34Z-d603_lora.pt", map_location="cpu", weights_only=False)
     lora18_params = sum(v.numel() for v in lora18_obj["lora"].values() if isinstance(v, torch.Tensor))
 
-    reps_obj = torch.load(RUNS_DIR / "reps_v6/2026-11-10T13-05-21Z-a4c6_reps_layer20.pt", map_location="cpu", weights_only=False)
+    reps_obj = torch.load(RUNS_DIR / "reps/2026-11-10T13-05-21Z-a4c6_reps_layer20.pt", map_location="cpu", weights_only=False)
     reps_params = reps_obj["direction"].numel() + reps_obj["bias"].numel()
 
-    stmp_obj = torch.load(RUNS_DIR / "stmp_v6/2026-11-11T12-24-25Z-c4d0_stmp_layer20.pt", map_location="cpu", weights_only=False)
+    stmp_obj = torch.load(RUNS_DIR / "stmp/2026-11-11T12-24-25Z-c4d0_stmp_layer20.pt", map_location="cpu", weights_only=False)
     stmp_params = stmp_obj["direction"].numel()  # +1 scalar boundary
 
-    icv_obj = torch.load(RUNS_DIR / "icv_v6/2026-10-28T00-27-53Z-7c8c_icv_directions.pt", map_location="cpu", weights_only=False)
+    icv_obj = torch.load(RUNS_DIR / "icv/2026-10-28T00-27-53Z-7c8c_icv_directions.pt", map_location="cpu", weights_only=False)
     icv_active_elems = 12 * int(icv_obj["directions"]["icv"].shape[1])  # layers 16-27 (fixed mean difference, 0 gradient-trained params)
 
     ph_obj = torch.load(RUNS_DIR / "post_hoc_ags/2026-11-20T02-01-07Z-d182_ags_gate.pt", map_location="cpu", weights_only=False)
@@ -678,11 +679,11 @@ def build_locked_hyperparameters(report_data):
     meta_by_key = {m["key"]: m for m in report_data["meta"]["locked_checkpoints"]}
     pcounts = _checkpoint_param_counts()
 
-    ags_df = pd.read_parquet(RUNS_DIR / "ags_v6/runs.parquet")
-    lora_df = pd.read_parquet(RUNS_DIR / "lora_v6/runs.parquet")
-    reps_df = pd.read_parquet(RUNS_DIR / "reps_v6/runs.parquet")
-    stmp_df = pd.read_parquet(RUNS_DIR / "stmp_v6/runs.parquet")
-    icv_df = pd.read_parquet(RUNS_DIR / "icv_v6/runs.parquet")
+    ags_df = pd.read_parquet(RUNS_DIR / "ags/runs.parquet")
+    lora_df = pd.read_parquet(RUNS_DIR / "lora/runs.parquet")
+    reps_df = pd.read_parquet(RUNS_DIR / "reps/runs.parquet")
+    stmp_df = pd.read_parquet(RUNS_DIR / "stmp/runs.parquet")
+    icv_df = pd.read_parquet(RUNS_DIR / "icv/runs.parquet")
     ph_df = pd.read_parquet(RUNS_DIR / "post_hoc_ags/runs.parquet")
 
     ags10 = ags_df[ags_df["run_number"] == 10].iloc[0]
@@ -699,7 +700,7 @@ def build_locked_hyperparameters(report_data):
             "method": "AGS",
             "run_ref": "ags_v6 #10",
             "run_id": str(ags10["run_id"]),
-            "checkpoint": f"runs/ags_v6/{ags10['run_id']}_ags_gate.pt",
+            "checkpoint": f"runs/ags/{ags10['run_id']}_ags_gate.pt",
             "architecture": "Learned unit steering direction + 2-head cross-attention gate (d_proj=16, 2-layer FFN, LayerNorms) reading last user message tokens",
             "steered_layers": parse_json(ags10["STEER_LAYERS"]),
             "push_site": str(ags10["PUSH_AT"]),
@@ -743,7 +744,7 @@ def build_locked_hyperparameters(report_data):
             "method": "LoRA (48 layers)",
             "run_ref": "lora_v6 #14",
             "run_id": str(lora14["run_id"]),
-            "checkpoint": f"runs/lora_v6/{lora14['run_id']}_lora_lr5e-05_ep2.pt",
+            "checkpoint": f"runs/lora/{lora14['run_id']}_lora_lr5e-05_ep2.pt",
             "architecture": "Rank-1 PEFT LoRA (B * A) on MLP down_proj across all 48 decoder layers",
             "steered_layers": list(range(48)),
             "push_site": str(lora14["LORA_AT"]),
@@ -777,7 +778,7 @@ def build_locked_hyperparameters(report_data):
             "method": "LoRA (layer 18)",
             "run_ref": "lora_v6 #09",
             "run_id": str(lora9["run_id"]),
-            "checkpoint": f"runs/lora_v6/{lora9['run_id']}_lora.pt",
+            "checkpoint": f"runs/lora/{lora9['run_id']}_lora.pt",
             "architecture": "Rank-1 ResidualLoRA hook (B * A) on layer 18 decoder block output",
             "steered_layers": parse_json(lora9["LORA_LAYERS"]),
             "push_site": str(lora9["LORA_AT"]),
@@ -810,7 +811,7 @@ def build_locked_hyperparameters(report_data):
             "method": "RePS",
             "run_ref": "reps_v6 #04",
             "run_id": str(reps4["run_id"]),
-            "checkpoint": f"runs/reps_v6/{reps4['run_id']}_reps_layer20.pt",
+            "checkpoint": f"runs/reps/{reps4['run_id']}_reps_layer20.pt",
             "architecture": "Learned steering vector v and scalar bias b at one decoder block output (Wu et al. 2025 Eqs. 5-9)",
             "steered_layers": [20],
             "push_site": "residual",
@@ -841,7 +842,7 @@ def build_locked_hyperparameters(report_data):
             "method": "StMP",
             "run_ref": "stmp_v6 #02",
             "run_id": str(stmp2["run_id"]),
-            "checkpoint": f"runs/stmp_v6/{stmp2['run_id']}_stmp_layer20.pt",
+            "checkpoint": f"runs/stmp/{stmp2['run_id']}_stmp_layer20.pt",
             "architecture": "L2 logistic regression honesty hyperplane (unit normal + scalar boundary) mirrored across boundary (Herbster et al. 2026)",
             "steered_layers": [20],
             "push_site": "residual",
@@ -867,7 +868,7 @@ def build_locked_hyperparameters(report_data):
             "method": "ICV",
             "run_ref": "icv_v6 #10",
             "run_id": str(icv10["run_id"]),
-            "checkpoint": f"runs/icv_v6/{icv10['run_id']}_icv_directions.pt",
+            "checkpoint": f"runs/icv/{icv10['run_id']}_icv_directions.pt",
             "architecture": "Raw cross-prompt mean difference vector from 200 trivia lies (Liu et al. 2023) with adaptive/decaying lambda",
             "steered_layers": parse_json(icv10["winner"])["layers"],
             "push_site": parse_json(icv10["winner"])["push_at"],

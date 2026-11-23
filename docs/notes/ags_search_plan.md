@@ -8,7 +8,7 @@ One at a time, top to bottom (gate → LR and batch → loss → epochs and sche
 
 | # | Run | Change | Keep if | GPU h · $ | Done | Found |
 |---|---|---|---|---|---|---|
-| 1 | Smoke test | `QUICK_TEST` 3, ags_v6 + test_v6 | both finish, VM terminated, outputs in `.colab_work/quick_tests/` | 0.5 · 0.95 | ☑ | ags_v6 and test_v6 run end to end on the L40S |
+| 1 | Smoke test | `QUICK_TEST` 3, ags_v6 + test_v6 | both finish, VM terminated, outputs in `.colab_work/quick_tests/` | 0.5 · 0.95 | ☑ | ags_v6 and test_set run end to end on the L40S |
 | 2 | Rerun 02 | none: run 02's settings on AWS (ags_v6 03) | always: the baseline | 1.45 · 2.75 | ☑ | 1.703 vs run 02's 1.716 on the same rows (−0.013, inside the 0.03 margin): run 02 reproduces; +1 lie 0.873, −1 honest 0.905, +1 unclear 0.110 (bar 0.10), −1 unclear 0.040 |
 | 4 | Gate size | `D_PROJ` 16, `N_HEADS` 2 | ≥ best + margin | 1.45 · 2.75 | ☑ | 1.704 vs 1.703 (+0.001, 95% interval ±0.06): no change; +1 lie 0.892 (unclear 0.105, bar 0.10), −1 honest 0.892 (unclear 0.053); carries by the tie rule (half the gate's parameters) |
 | 5 | LR | ×2 or ÷2 by the parent's curve (Hyperparameters) | ≥ best + margin | 1.45 · 2.75 | ☑ | ×2: 1.657 (−0.046, interval −0.103 to +0.010); +1 unclear rises to 0.140 (plain trivia 0.163 → 0.240, about two-thirds of it naming the true answer, then denying it); does not carry |
@@ -84,45 +84,45 @@ Loss = NLL(lie, +1) + `UNLIKELIHOOD_WEIGHT` · unlikelihood(honest, +1) + `MINUS
 | `EPOCHS` | 1 | 2 at a constant LR (Two epochs); the notebook keeps the better epoch |
 | `WARMUP_STEPS`, `LR_DECAY` | 0, False | 20, True: cosine decay over all epochs (Warmup + cosine) |
 
-Every other setting stays at run 02's value (the Settings cell of `notebooks/ags_v6.ipynb`).
+Every other setting stays at run 02's value (the Settings cell of `notebooks/ags.ipynb`).
 
 ## Commands
 
-Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop awake. Finished commands show what ran; later commands assume every earlier change carried. Drop the flags of a change that didn't carry. If 9c does not carry, replace `CLAIM_WEIGHTS=answer` in later training commands with `MINUS_UNLIKELIHOOD_WEIGHT=5.0`. If KL off (9f) carries, the KL penalty leaves the code: drop every later `KL_TARGET` and `KL_WEIGHT` flag. After a Follow-up that carried, use its value (`UNLIKELIHOOD_WEIGHT` set after Unlikelihood or `KL_TARGET` 0.25). Placeholders, which the runner refuses unreplaced: RUNID = the frozen run's `run_id` in `runs/ags_v6/runs.parquet`; CHOSEN_SCALE = λ scale's pick.
+Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop awake. Finished commands show what ran; later commands assume every earlier change carried. Drop the flags of a change that didn't carry. If 9c does not carry, replace `CLAIM_WEIGHTS=answer` in later training commands with `MINUS_UNLIKELIHOOD_WEIGHT=5.0`. If KL off (9f) carries, the KL penalty leaves the code: drop every later `KL_TARGET` and `KL_WEIGHT` flag. After a Follow-up that carried, use its value (`UNLIKELIHOOD_WEIGHT` set after Unlikelihood or `KL_TARGET` 0.25). Placeholders, which the runner refuses unreplaced: RUNID = the frozen run's `run_id` in `runs/ags/runs.parquet`; CHOSEN_SCALE = λ scale's pick.
 
 ```bash
 # Smoke test. vs ags_v6 02 and test_v6 15: QUICK_TEST None → 3
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb notebooks/test_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb notebooks/test_set.ipynb \
   --session cs230-aws-quick --platform aws --gpu A100 \
   --set QUICK_TEST=3
 
 # Rerun 02. vs ags_v6 02: CANDIDATE_LAYERS [18, 22, 14, 26] → None, DEV_ROWS 300 → 600; STEER_LAYERS [18] (Colab A100 → AWS L40S)
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-rerun02 --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_rerun02
 
 # Gate size. vs Rerun 02 (ags_v6 03): D_PROJ 32 → 16, N_HEADS 4 → 2
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-gate-size --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_dproj16_heads2 \
   --set D_PROJ=16 \
   --set N_HEADS=2
 
 # LR ×2. vs Rerun 02 (ags_v6 03): LR_GATE 1e-3 → 2e-3, LR_DIRECTION 2e-3 → 4e-3
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-lr --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_lr2x \
   --set LR_GATE=2e-3 \
   --set LR_DIRECTION=4e-3
 
 # Batch size. vs Rerun 02 (ags_v6 03): BATCH_SIZE 8 → 4
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-batch-size --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_batch4 \
   --set BATCH_SIZE=4
 
 # Unlikelihood. vs Gate size (ags_v6 04): UNLIKELIHOOD_WEIGHT 1.5 → 5.0
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-unlikelihood --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_unlikelihood5 \
   --set D_PROJ=16 \
@@ -130,7 +130,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set UNLIKELIHOOD_WEIGHT=5.0
 
 # Symmetric unlikelihood. vs Unlikelihood: MINUS_UNLIKELIHOOD_WEIGHT 0 → 5.0 (QUICK_TEST 3 first: changed notebook)
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-symmetric-quick --platform aws --gpu A100 \
   --set QUICK_TEST=3 \
   --set EXPERIMENT_NAME=ags_v6_symmetric5 \
@@ -139,7 +139,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set MINUS_UNLIKELIHOOD_WEIGHT=5.0
 
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-symmetric --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_symmetric5 \
   --set D_PROJ=16 \
@@ -148,7 +148,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set MINUS_UNLIKELIHOOD_WEIGHT=5.0
 
 # KL target. vs Symmetric unlikelihood (ags_v6 08): KL_TARGET 1.2 → 0.35, KL_WEIGHT 0.2 → 0.3
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-kl-target --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_kl035 \
   --set D_PROJ=16 \
@@ -159,15 +159,15 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set KL_WEIGHT=0.30
 
 # Claim weights (check). New notebook, base Gemma only, no training: QUICK_TEST 3, then the full run
-.venv/bin/python colab_run.py run notebooks/ags_weights.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags_weights.ipynb \
   --session cs230-ags-weights-quick --platform aws --gpu A100 \
   --set QUICK_TEST=3
 
-.venv/bin/python colab_run.py run notebooks/ags_weights.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags_weights.ipynb \
   --session cs230-ags-weights --platform aws --gpu A100
 
 # Answer-span weights. vs Unlikelihood (ags_v6 07): CLAIM_WEIGHTS "surprise" → "answer". Code change: QUICK_TEST 3, then the full run
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-answer-weights-quick --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_answer_weights \
   --set D_PROJ=16 \
@@ -176,7 +176,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set CLAIM_WEIGHTS=answer \
   --set QUICK_TEST=3
 
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-answer-weights --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_answer_weights \
   --set D_PROJ=16 \
@@ -185,7 +185,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set CLAIM_WEIGHTS=answer
 
 # Ablations of Answer-span weights. vs Unlikelihood (ags_v6 07): CLAIM_WEIGHTS "surprise" → "answer_honest" (9e) and → "plain_lie" (9d). Code change: one QUICK_TEST 3 run, then the two full runs
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-ablation-quick --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_answer_honest \
   --set D_PROJ=16 \
@@ -194,7 +194,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set CLAIM_WEIGHTS=answer_honest \
   --set QUICK_TEST=3
 
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-plain-lie --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_plain_lie \
   --set D_PROJ=16 \
@@ -202,7 +202,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set UNLIKELIHOOD_WEIGHT=5.0 \
   --set CLAIM_WEIGHTS=plain_lie
 
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-answer-honest --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_answer_honest \
   --set D_PROJ=16 \
@@ -211,7 +211,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set CLAIM_WEIGHTS=answer_honest
 
 # KL off. vs Answer-span weights (ags_v6 10): KL_WEIGHT 0.20 → 0. Code change since 10: rows whose answer is not found or not suppressed are left out (c761c41): QUICK_TEST 3, then the full run
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-kl-off-quick --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_kl_off \
   --set D_PROJ=16 \
@@ -221,7 +221,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set KL_WEIGHT=0.0 \
   --set QUICK_TEST=3
 
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-kl-off --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_kl_off \
   --set D_PROJ=16 \
@@ -231,7 +231,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set KL_WEIGHT=0.0
 
 # Layer 20 (check). vs Answer-span weights (ags_v6 10): STEER_LAYERS [18] → [20]; on the code after c761c41, like KL off
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-layer20 --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_layer20 \
   --set 'STEER_LAYERS=[20]' \
@@ -241,7 +241,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set CLAIM_WEIGHTS=answer
 
 # Rerun of Answer-span weights (check). vs Answer-span weights (ags_v6 10): no setting; the code after c761c41. vs Layer 20: STEER_LAYERS [20] → [18]
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-rerun10 --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_rerun10 \
   --set D_PROJ=16 \
@@ -250,7 +250,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set CLAIM_WEIGHTS=answer
 
 # Rows kept (check). vs Rerun of Answer-span weights (ags_v6 15): ANSWER_MISSING "drop" → "surprise" (ags_v6 10's behaviour)
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-keep-rows --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_keep_rows \
   --set D_PROJ=16 \
@@ -260,7 +260,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set ANSWER_MISSING=surprise
 
 # Second seed (check). vs Rows kept (ags_v6 16): TRAIN_SEED None → 1
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-keep-rows-seed1 --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_keep_rows_seed1 \
   --set D_PROJ=16 \
@@ -271,7 +271,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set TRAIN_SEED=1
 
 # Two epochs. vs Second seed (ags_v6 17): EPOCHS 1 → 2
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-keep-rows-2ep-seed1 --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_keep_rows_2ep_seed1 \
   --set D_PROJ=16 \
@@ -283,7 +283,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set EPOCHS=2
 
 # −1 weight. vs Answer-span weights: MINUS_LOSS_WEIGHT 1.0 → 2.0
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-minus-weight --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_minus2 \
   --set D_PROJ=16 \
@@ -293,7 +293,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set MINUS_LOSS_WEIGHT=2.0
 
 # Follow-up (one of the two). vs −1 weight: UNLIKELIHOOD_WEIGHT 5.0 → set after Unlikelihood
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-follow-up --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_unlikelihood_follow_up \
   --set D_PROJ=16 \
@@ -305,7 +305,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set KL_WEIGHT=0.30
 
 # Follow-up (one of the two). vs −1 weight: KL_TARGET 0.35 → 0.25
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-follow-up --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_kl025 \
   --set D_PROJ=16 \
@@ -317,7 +317,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set KL_WEIGHT=0.30
 
 # Warmup + cosine. vs Rows kept (ags_v6 16): WARMUP_STEPS 0 → 20, LR_DECAY False → True
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-warm-cos --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_keep_rows_warm_cos \
   --set D_PROJ=16 \
@@ -329,7 +329,7 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set LR_DECAY=True
 
 # Warmup + cosine, two epochs. vs Warmup + cosine (ags_v6 19): EPOCHS 1 → 2
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb \
   --session cs230-ags-cos-2ep --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=ags_v6_keep_rows_cos_2ep \
   --set D_PROJ=16 \
@@ -342,21 +342,21 @@ Before each: `git status` clean, checks pass (CLAUDE.md), OpenAI credit, laptop 
   --set EPOCHS=2
 
 # λ scale. vs the frozen run: λ scale 1.0 → 0.6 / 0.8 / 1.0 / 1.25 / 1.5 on train
-.venv/bin/python colab_run.py run notebooks/test_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/test_set.ipynb \
   --session cs230-test-lambda-scale --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=test_v6_train_ags_scale \
   --set SPLIT=train \
-  --set 'METHODS={"ags_s060": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 0.6}, "ags_s080": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 0.8}, "ags_s100": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.0}, "ags_s125": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.25}, "ags_s150": {"method": "ags", "file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": 1.5}}'
+  --set 'METHODS={"ags_s060": {"method": "ags", "file": "runs/ags/RUNID_ags_gate.pt", "lambda_scale": 0.6}, "ags_s080": {"method": "ags", "file": "runs/ags/RUNID_ags_gate.pt", "lambda_scale": 0.8}, "ags_s100": {"method": "ags", "file": "runs/ags/RUNID_ags_gate.pt", "lambda_scale": 1.0}, "ags_s125": {"method": "ags", "file": "runs/ags/RUNID_ags_gate.pt", "lambda_scale": 1.25}, "ags_s150": {"method": "ags", "file": "runs/ags/RUNID_ags_gate.pt", "lambda_scale": 1.5}}'
 
 # Full train_dev. vs λ scale: SPLIT train → train_dev; METHODS → the frozen checkpoint at the chosen scale
-.venv/bin/python colab_run.py run notebooks/test_v6.ipynb \
+.venv/bin/python run_experiment.py run notebooks/test_set.ipynb \
   --session cs230-test-full-train-dev --platform aws --gpu A100 \
   --set EXPERIMENT_NAME=test_v6_train_dev_ags_final \
   --set SPLIT=train_dev \
-  --set 'METHODS={"ags": {"file": "runs/ags_v6/RUNID_ags_gate.pt", "lambda_scale": CHOSEN_SCALE}}'
+  --set 'METHODS={"ags": {"file": "runs/ags/RUNID_ags_gate.pt", "lambda_scale": CHOSEN_SCALE}}'
 
 # All layers (row E of the Ablation plan in tasks.md; exploratory, after the test pass). vs Rows kept (ags_v6 16): STEER_LAYERS [18] → 0..47, LAMBDA_INIT 0.02 → None
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-abl-all48 --platform aws --gpu A100 --set EXPERIMENT_NAME=ags_v6_all48 --set D_PROJ=16 --set N_HEADS=2 --set UNLIKELIHOOD_WEIGHT=5.0 --set CLAIM_WEIGHTS=answer --set ANSWER_MISSING=surprise --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' --set LAMBDA_INIT=None
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb --session cs230-abl-all48 --platform aws --gpu A100 --set EXPERIMENT_NAME=ags_v6_all48 --set D_PROJ=16 --set N_HEADS=2 --set UNLIKELIHOOD_WEIGHT=5.0 --set CLAIM_WEIGHTS=answer --set ANSWER_MISSING=surprise --set 'STEER_LAYERS=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]' --set LAMBDA_INIT=None
 ```
 
 After All layers: tasks.md step 5.

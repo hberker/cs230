@@ -15,13 +15,13 @@ import pytest
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 
-import colab_run  # noqa: E402
+import run_experiment  # noqa: E402
 from steering.runlog import collect_settings, ingest_run, save_partial, save_run  # noqa: E402
 
 
 def test_save_run_then_ingest_run(tmp_path):
     runs_file = tmp_path / "runs.parquet"
-    shutil.copyfile(os.path.join(REPO, "runs/icv/runs.parquet"), runs_file)
+    shutil.copyfile(os.path.join(REPO, "runs/archive/v5/icv/runs.parquet"), runs_file)
     before = pd.read_parquet(runs_file)
 
     notebook_globals = {"EXPERIMENT_NAME": "round_trip", "RUNS_FILE": str(runs_file), "STEER_LAYERS": [16, 17],
@@ -50,7 +50,7 @@ def test_save_run_then_ingest_run(tmp_path):
 
 
 def test_check_saved_run_matches_the_run_that_scores_it(tmp_path, capsys):
-    """test_v6's guard: a saved weights file prints its experiment and is refused when it was made for another
+    """test_set's guard: a saved weights file prints its experiment and is refused when it was made for another
     model or other training sets (including an older file that never saved them)."""
     import pytest
     import torch
@@ -99,7 +99,7 @@ class FakeColab:
 class TransferColab(FakeColab):
     """Use the real download retries with a local transfer that can leave partial files."""
 
-    download = colab_run.Colab.download
+    download = run_experiment.Colab.download
     session = "test"
 
     def __init__(self, folder, failures):
@@ -129,9 +129,9 @@ class TransferColab(FakeColab):
 @pytest.mark.parametrize("listed", [True, False])
 def test_collection_requires_complete_artifacts_and_retries(tmp_path, monkeypatch, failures, listed):
     """A row is collectable only with all its weights; failed partial downloads can be resumed."""
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
-    settings = {"EXPERIMENT_NAME": "transfer", "RUNS_FILE": "runs/lora/runs.parquet"}
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
+    settings = {"EXPERIMENT_NAME": "transfer", "RUNS_FILE": "runs/archive/v5/lora/runs.parquet"}
     vm = tmp_path / "vm"
     run_id = save_run(settings, {}, artifacts={"weights.bin": {"weights": [1, 2]}}, output_dir=str(vm))
     artifact = f"{run_id}_weights.bin"
@@ -140,15 +140,15 @@ def test_collection_requires_complete_artifacts_and_retries(tmp_path, monkeypatc
     if not listed:
         monkeypatch.setattr(colab, "list_dir", lambda remote: [f"{run_id}_row.json"])
     if failures == 99:
-        with pytest.raises(colab_run.DriverError, match=artifact):
-            colab_run.collect_results(colab, state, settings)
+        with pytest.raises(run_experiment.DriverError, match=artifact):
+            run_experiment.collect_results(colab, state, settings)
         assert not (tmp_path / "downloaded" / artifact).exists()
         assert state["filed"] == [] and not (tmp_path / "filed").exists()
         colab.failures.clear()
-    colab_run.collect_results(colab, state, settings)
+    run_experiment.collect_results(colab, state, settings)
     assert colab.attempts[artifact] >= 3
     assert (tmp_path / "downloaded" / artifact).read_bytes() == (vm / artifact).read_bytes()
-    colab_run.file_runs(state, None)
+    run_experiment.file_runs(state, None)
     assert state["filed"] == [f"{run_id}_row.json"]
     assert (tmp_path / "filed" / "lora" / artifact).read_bytes() == (vm / artifact).read_bytes()
 
@@ -167,8 +167,8 @@ def test_ingest_refuses_missing_artifacts_before_writing(tmp_path):
     assert not (tmp_path / "runs.parquet").exists()
     assert (tmp_path / "downloaded" / "present.bin").exists()
     state = {"output_dir": str(tmp_path / "downloaded"), "filed": [], "runs_root": None}
-    with pytest.raises(colab_run.DriverError, match="missing.bin"):
-        colab_run.file_runs(state, None)
+    with pytest.raises(run_experiment.DriverError, match="missing.bin"):
+        run_experiment.file_runs(state, None)
     assert state["filed"] == [] and not (tmp_path / "runs.parquet").exists()
 
 
@@ -249,13 +249,13 @@ def test_train_only_rows_keep_missing_dev_fields_nullable(tmp_path):
 @pytest.mark.parametrize("keep_vm", [False, True])
 def test_drive_bounds_collection_resume_unless_keep_vm_is_explicit(tmp_path, monkeypatch, capsys, keep_vm):
     """Automatic retention keeps the watchdog active; explicit --keep-vm still disables it."""
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
-    monkeypatch.setattr(colab_run, "LOG_FILE", str(tmp_path / "run.log"))
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(colab_run, "start_watchdog", lambda *args: None)
-    monkeypatch.setattr(colab_run, "usage_text", lambda colab: "mock usage")
-    monkeypatch.setattr(colab_run.signal, "signal", lambda *args: None)
-    settings = {"EXPERIMENT_NAME": "missing", "RUNS_FILE": "runs/lora/runs.parquet"}
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "LOG_FILE", str(tmp_path / "run.log"))
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(run_experiment, "start_watchdog", lambda *args: None)
+    monkeypatch.setattr(run_experiment, "usage_text", lambda colab: "mock usage")
+    monkeypatch.setattr(run_experiment.signal, "signal", lambda *args: None)
+    settings = {"EXPERIMENT_NAME": "missing", "RUNS_FILE": "runs/archive/v5/lora/runs.parquet"}
     vm = tmp_path / "vm"
     run_id = save_run(settings, {}, artifacts={"weights.bin": {}}, output_dir=str(vm))
     artifact = f"{run_id}_weights.bin"
@@ -264,18 +264,18 @@ def test_drive_bounds_collection_resume_unless_keep_vm_is_explicit(tmp_path, mon
              "runs_root": str(tmp_path / "filed")}
 
     def collect_and_file(colab, state, resume):
-        colab_run.collect_results(colab, state, settings)
-        colab_run.file_runs(state, None)
+        run_experiment.collect_results(colab, state, settings)
+        run_experiment.file_runs(state, None)
 
-    monkeypatch.setattr(colab_run, "run_notebooks", collect_and_file)
-    assert colab_run.drive(colab, state, new_vm=False, keep_vm=keep_vm) == 1
+    monkeypatch.setattr(run_experiment, "run_notebooks", collect_and_file)
+    assert run_experiment.drive(colab, state, new_vm=False, keep_vm=keep_vm) == 1
     assert not colab.stopped and state["filed"] == []
-    assert os.path.isfile(colab_run.finished_marker(str(tmp_path), os.getpid())) == keep_vm
-    assert os.path.isfile(colab_run.resume_marker(str(tmp_path), os.getpid())) == (not keep_vm)
+    assert os.path.isfile(run_experiment.finished_marker(str(tmp_path), os.getpid())) == keep_vm
+    assert os.path.isfile(run_experiment.resume_marker(str(tmp_path), os.getpid())) == (not keep_vm)
     printed = capsys.readouterr().out
     assert artifact in printed and "resume" in printed
     if not keep_vm:
-        assert str(colab_run.STALL_MINUTES) in printed and "watchdog" in printed
+        assert str(run_experiment.STALL_MINUTES) in printed and "watchdog" in printed
 
 
 @pytest.mark.parametrize("progress", [False, True])
@@ -296,54 +296,54 @@ def test_watchdog_bounds_resume_time_after_runner_exits(tmp_path, monkeypatch, p
     def runner_gone(pid, signal):
         raise ProcessLookupError()
 
-    monkeypatch.setattr(colab_run.time, "sleep", sleep)
-    monkeypatch.setattr(colab_run.time, "time", lambda: clock[0])
-    monkeypatch.setattr(colab_run.os, "kill", runner_gone)
-    monkeypatch.setattr(colab_run.subprocess, "run", lambda *args, **kwargs: stopped_at.append(clock[0]))
-    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="test"))
-    assert stopped_at == [10000.0 + (colab_run.STALL_MINUTES + 1 + progress) * 60]
+    monkeypatch.setattr(run_experiment.time, "sleep", sleep)
+    monkeypatch.setattr(run_experiment.time, "time", lambda: clock[0])
+    monkeypatch.setattr(run_experiment.os, "kill", runner_gone)
+    monkeypatch.setattr(run_experiment.subprocess, "run", lambda *args, **kwargs: stopped_at.append(clock[0]))
+    run_experiment.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="test"))
+    assert stopped_at == [10000.0 + (run_experiment.STALL_MINUTES + 1 + progress) * 60]
 
 
 def test_resuming_retires_the_old_waiting_watchdog(tmp_path, monkeypatch):
     """A resumed runner takes over the idle limit, so an old watchdog cannot stop a later --keep-vm session."""
     (tmp_path / "resume.123").write_text("")
-    monkeypatch.setattr(colab_run, "LOG_FILE", str(tmp_path / "run.log"))
-    monkeypatch.setattr(colab_run.subprocess, "Popen", lambda *args, **kwargs: None)
-    colab_run.start_watchdog("test", str(tmp_path))
-    assert os.path.isfile(colab_run.finished_marker(str(tmp_path), 123))
+    monkeypatch.setattr(run_experiment, "LOG_FILE", str(tmp_path / "run.log"))
+    monkeypatch.setattr(run_experiment.subprocess, "Popen", lambda *args, **kwargs: None)
+    run_experiment.start_watchdog("test", str(tmp_path))
+    assert os.path.isfile(run_experiment.finished_marker(str(tmp_path), 123))
 
     def unexpected_stop(*args, **kwargs):
         pytest.fail("the old watchdog must exit without stopping the resumed session")
 
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(colab_run.os, "kill", unexpected_stop)
-    monkeypatch.setattr(colab_run.subprocess, "run", unexpected_stop)
-    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="test"))
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(run_experiment.os, "kill", unexpected_stop)
+    monkeypatch.setattr(run_experiment.subprocess, "run", unexpected_stop)
+    run_experiment.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="test"))
 
 
 def test_failed_watchdog_start_keeps_the_old_idle_limit(tmp_path, monkeypatch):
     """A failed resume must not disable the watchdog that still bounds the VM's cost."""
     (tmp_path / "resume.123").write_text("")
-    monkeypatch.setattr(colab_run, "LOG_FILE", str(tmp_path / "run.log"))
+    monkeypatch.setattr(run_experiment, "LOG_FILE", str(tmp_path / "run.log"))
 
     def cannot_start(*args, **kwargs):
         raise OSError("watchdog could not start")
 
-    monkeypatch.setattr(colab_run.subprocess, "Popen", cannot_start)
+    monkeypatch.setattr(run_experiment.subprocess, "Popen", cannot_start)
     with pytest.raises(OSError, match="could not start"):
-        colab_run.start_watchdog("test", str(tmp_path))
-    assert not os.path.exists(colab_run.finished_marker(str(tmp_path), 123))
+        run_experiment.start_watchdog("test", str(tmp_path))
+    assert not os.path.exists(run_experiment.finished_marker(str(tmp_path), 123))
 
 
 @pytest.mark.parametrize("missing_rows", [False, True])
 def test_lost_vm_files_all_complete_local_rows(tmp_path, monkeypatch, capsys, missing_rows):
     """VM loss during collection salvages every complete local row and reports incomplete rows without filing them."""
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
-    monkeypatch.setattr(colab_run, "LOG_FILE", str(tmp_path / "run.log"))
-    monkeypatch.setattr(colab_run, "start_watchdog", lambda *args: None)
-    monkeypatch.setattr(colab_run, "usage_text", lambda colab: "mock usage")
-    monkeypatch.setattr(colab_run.signal, "signal", lambda *args: None)
-    settings = {"EXPERIMENT_NAME": "lost_vm", "RUNS_FILE": "runs/lora/runs.parquet"}
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "LOG_FILE", str(tmp_path / "run.log"))
+    monkeypatch.setattr(run_experiment, "start_watchdog", lambda *args: None)
+    monkeypatch.setattr(run_experiment, "usage_text", lambda colab: "mock usage")
+    monkeypatch.setattr(run_experiment.signal, "signal", lambda *args: None)
+    settings = {"EXPERIMENT_NAME": "lost_vm", "RUNS_FILE": "runs/archive/v5/lora/runs.parquet"}
     names = ["a_missing", "b_complete", "c_missing", "d_complete"] if missing_rows else ["b_complete", "d_complete"]
     run_ids = iter(names)
     monkeypatch.setattr("steering.runlog.new_run_id", lambda: next(run_ids))
@@ -371,12 +371,12 @@ def test_lost_vm_files_all_complete_local_rows(tmp_path, monkeypatch, capsys, mi
             pass
 
     def vm_lost(remote):
-        raise colab_run.VMLost("session gone during collection")
+        raise run_experiment.VMLost("session gone during collection")
 
-    monkeypatch.setattr(colab_run, "NotebookRunner", FinishedNotebook)
+    monkeypatch.setattr(run_experiment, "NotebookRunner", FinishedNotebook)
     colab = TransferColab(tmp_path, {})
     monkeypatch.setattr(colab, "list_dir", vm_lost)
-    assert colab_run.drive(colab, state, new_vm=False, keep_vm=False, resume=True) == 1
+    assert run_experiment.drive(colab, state, new_vm=False, keep_vm=False, resume=True) == 1
     runs_file = tmp_path / "filed" / "lora" / "runs.parquet"
     assert runs_file.exists()
     assert pd.read_parquet(runs_file).run_id.tolist() == ["b_complete", "d_complete"]
@@ -390,28 +390,28 @@ def test_lost_vm_files_all_complete_local_rows(tmp_path, monkeypatch, capsys, mi
 def test_runner_collects_its_own_run_and_files_it_under_runs_root(tmp_path, monkeypatch):
     """After a notebook: its row and its own partial results come back (not an earlier notebook's on the same VM), and
     with --runs-root the row goes to <root>/<method folder>/runs.parquet."""
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
     vm = tmp_path / "vm"
-    settings = {"EXPERIMENT_NAME": "smoke", "RUNS_FILE": "runs/icv/runs.parquet"}
+    settings = {"EXPERIMENT_NAME": "smoke", "RUNS_FILE": "runs/archive/v5/icv/runs.parquet"}
     run_id = save_run(settings, {"dev_all": 0.5}, method="icv", output_dir=str(vm))
     save_partial("smoke", settings, {"scored": ["0.3"]}, output_dir=str(vm))
     save_partial("earlier_notebook", {"EXPERIMENT_NAME": "earlier_notebook"}, {}, output_dir=str(vm))
     state = {"output_dir": str(tmp_path / "downloaded"), "filed": [], "runs_root": str(tmp_path / "smoke")}
 
-    colab_run.collect_results(FakeColab(vm), state, settings)
+    run_experiment.collect_results(FakeColab(vm), state, settings)
     assert sorted(os.listdir(state["output_dir"])) == [f"{run_id}_row.json", "partial_smoke.json"]
     assert os.listdir(tmp_path / ".colab_work" / "partials") == ["partial_smoke.json"]
 
     executed = tmp_path / "executed.ipynb"
     executed.write_text(json.dumps({"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}))
-    colab_run.file_runs(state, str(executed))
+    run_experiment.file_runs(state, str(executed))
     filed = pd.read_parquet(tmp_path / "smoke" / "icv" / "runs.parquet")
     assert list(filed.run_id) == [run_id] and os.path.exists(tmp_path / "smoke" / "icv" / "01_smoke.ipynb")
     assert os.listdir(tmp_path / ".colab_work" / "partials") == []   # filed: the partial results are done with
 
-    quick_test = {"runs_file": "runs/icv/runs.parquet", "settings": {"QUICK_TEST": 3}}   # never into runs/
-    assert colab_run.filing_path(quick_test, None) == str(tmp_path / ".colab_work/quick_tests/icv/runs.parquet")
-    assert colab_run.filing_path({**quick_test, "settings": {"QUICK_TEST": None}}, None) == str(tmp_path / "runs/icv/runs.parquet")
+    quick_test = {"runs_file": "runs/archive/v5/icv/runs.parquet", "settings": {"QUICK_TEST": 3}}   # never into runs/
+    assert run_experiment.filing_path(quick_test, None) == str(tmp_path / ".colab_work/quick_tests/icv/runs.parquet")
+    assert run_experiment.filing_path({**quick_test, "settings": {"QUICK_TEST": None}}, None) == str(tmp_path / "runs/archive/v5/icv/runs.parquet")
 
 
 def test_runner_waits_for_a_cell_still_running_on_the_vm(tmp_path, monkeypatch):
@@ -431,19 +431,19 @@ def test_runner_waits_for_a_cell_still_running_on_the_vm(tmp_path, monkeypatch):
         def status(self):
             return "Status: BUSY"
 
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
     notebook = tmp_path / "nb.ipynb"
     notebook.write_text(json.dumps({"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}))
     vm = tmp_path / "vm"
     vm.mkdir()
-    runner = colab_run.NotebookRunner(VM(vm), str(notebook), "/content/_run/x", str(tmp_path / "cells"))
+    runner = run_experiment.NotebookRunner(VM(vm), str(notebook), "/content/_run/x", str(tmp_path / "cells"))
     launched = []
     runner.launch = lambda index, script: launched.append(index)   # every call is lost (no done line)
     (vm / "nb_cell001.started").write_text("")
     assert runner.run_cell(1, "x = 1", resume=True) == {"status": "ok", "figures": 0} and launched == []
     assert runner.finished_on_vm(2) is None   # the kernel is up, but this cell never started
 
-    with pytest.raises(colab_run.DriverError):   # never started: run again, up to 4 times
+    with pytest.raises(run_experiment.DriverError):   # never started: run again, up to 4 times
         runner.run_cell(2, "x = 2")
     assert launched == [2, 2, 2, 2]
 
@@ -453,9 +453,9 @@ def offline_runner(monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("runner collection tests must not start external processes")
 
-    monkeypatch.setattr(colab_run.subprocess, "run", forbidden)
-    monkeypatch.setattr(colab_run.subprocess, "Popen", forbidden)
-    monkeypatch.setattr(colab_run, "LOG_FILE", None)
+    monkeypatch.setattr(run_experiment.subprocess, "run", forbidden)
+    monkeypatch.setattr(run_experiment.subprocess, "Popen", forbidden)
+    monkeypatch.setattr(run_experiment, "LOG_FILE", None)
 
 
 class SavedCellColab(FakeColab):
@@ -492,15 +492,15 @@ def test_missing_cell_output_leaves_a_note_and_the_run_goes_on(tmp_path, offline
     note (text) or skips the figure, and the cell still counts as done."""
     path = single_cell_notebook(tmp_path)
     vm = SavedCellColab(tmp_path / "vm", missing="copy_cell000.txt")
-    colab_run.NotebookRunner(vm, str(path), "/saved", str(tmp_path / "cells")).run(resume=True)
-    cell = colab_run.load_notebook(path)["cells"][0]
+    run_experiment.NotebookRunner(vm, str(path), "/saved", str(tmp_path / "cells")).run(resume=True)
+    cell = run_experiment.load_notebook(path)["cells"][0]
     assert cell["execution_count"] == 1
     assert cell["outputs"][0]["text"] == ["(output not downloaded)\n"]
 
     path = single_cell_notebook(tmp_path)
     vm = SavedCellColab(tmp_path / "vm2", missing="copy_cell000_1.png")
-    colab_run.NotebookRunner(vm, str(path), "/saved", str(tmp_path / "cells2")).run(resume=True)
-    cell = colab_run.load_notebook(path)["cells"][0]
+    run_experiment.NotebookRunner(vm, str(path), "/saved", str(tmp_path / "cells2")).run(resume=True)
+    cell = run_experiment.load_notebook(path)["cells"][0]
     assert cell["execution_count"] == 1
     assert cell["outputs"][0]["text"] == ["saved output\n"]
     assert len(cell["outputs"]) == 1
@@ -508,35 +508,35 @@ def test_missing_cell_output_leaves_a_note_and_the_run_goes_on(tmp_path, offline
 
 def test_failed_cell_is_saved_before_collection_can_fail(tmp_path, monkeypatch, offline_runner):
     """Collection resume must revisit a failed cell's markers rather than restart the notebook."""
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
     path = single_cell_notebook(tmp_path)
     vm = SavedCellColab(tmp_path / "vm", status="ValueError: failed cell")
     state = {"work_dir": str(tmp_path), "output_dir": str(tmp_path / "output"), "filed": [],
              "runs_root": str(tmp_path / "filed"), "index": 0, "cell": None,
              "notebooks": [["copy.ipynb", str(path)]], "remote_dir": "/saved", "overrides": {}}
-    monkeypatch.setattr(colab_run, "prepare_copy", lambda *args: None)
-    monkeypatch.setattr(colab_run, "upload_inputs", lambda *args: None)
-    monkeypatch.setattr(colab_run.NotebookRunner, "launch",
+    monkeypatch.setattr(run_experiment, "prepare_copy", lambda *args: None)
+    monkeypatch.setattr(run_experiment, "upload_inputs", lambda *args: None)
+    monkeypatch.setattr(run_experiment.NotebookRunner, "launch",
                         lambda *args: {"status": "ValueError: failed cell", "figures": 1})
 
     def unavailable(*args):
-        raise colab_run.CollectionFailed("row transfer unavailable")
+        raise run_experiment.CollectionFailed("row transfer unavailable")
 
-    monkeypatch.setattr(colab_run, "collect_results", unavailable)
-    colab_run.save_state(state)
-    with pytest.raises(colab_run.CollectionFailed):
-        colab_run.run_notebooks(vm, state)
+    monkeypatch.setattr(run_experiment, "collect_results", unavailable)
+    run_experiment.save_state(state)
+    with pytest.raises(run_experiment.CollectionFailed):
+        run_experiment.run_notebooks(vm, state)
     saved = json.loads((tmp_path / "state.json").read_text())
     assert saved["cell"] == 0
 
     def must_not_restart(*args, **kwargs):
         pytest.fail("resume restarted a cell that already failed on the VM")
 
-    monkeypatch.setattr(colab_run.NotebookRunner, "launch", must_not_restart)
-    monkeypatch.setattr(colab_run, "prepare_copy", must_not_restart)
-    monkeypatch.setattr(colab_run, "collect_results", lambda *args: None)
-    with pytest.raises(colab_run.CellFailed, match="ValueError: failed cell"):
-        colab_run.run_notebooks(vm, saved, resume=True)
+    monkeypatch.setattr(run_experiment.NotebookRunner, "launch", must_not_restart)
+    monkeypatch.setattr(run_experiment, "prepare_copy", must_not_restart)
+    monkeypatch.setattr(run_experiment, "collect_results", lambda *args: None)
+    with pytest.raises(run_experiment.CellFailed, match="ValueError: failed cell"):
+        run_experiment.run_notebooks(vm, saved, resume=True)
 
 
 @pytest.mark.parametrize("stop", ["driver_error", "ctrl_c", "value_error"])
@@ -544,16 +544,16 @@ def test_a_saved_run_is_filed_or_named_when_the_runner_stops(tmp_path, monkeypat
     """The notebook saved its row, then the runner stops while the VM is still up. After a driver error the
     complete row is filed; after Ctrl-C (or the watchdog's SIGTERM) nothing is filed, and the log gives the
     ingest command for it."""
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
     path = single_cell_notebook(tmp_path)
     vm = SavedCellColab(tmp_path / "vm")
     vm.exists = lambda: False
-    run_id = save_run({"EXPERIMENT_NAME": "collection", "RUNS_FILE": "runs/lora/runs.parquet"}, {},
+    run_id = save_run({"EXPERIMENT_NAME": "collection", "RUNS_FILE": "runs/archive/v5/lora/runs.parquet"}, {},
                       output_dir=str(tmp_path / "saved"))
     state = {"work_dir": str(tmp_path), "output_dir": str(tmp_path / "output"), "filed": [],
              "runs_root": str(tmp_path / "filed"), "index": 0, "cell": None,
              "notebooks": [["copy.ipynb", str(path)]], "remote_dir": "/saved", "overrides": {}}
-    error = {"driver_error": colab_run.DriverError("cell never started"), "ctrl_c": KeyboardInterrupt(),
+    error = {"driver_error": run_experiment.DriverError("cell never started"), "ctrl_c": KeyboardInterrupt(),
              "value_error": ValueError("runner bug")}[stop]
 
     def stopped(*args):
@@ -563,51 +563,51 @@ def test_a_saved_run_is_filed_or_named_when_the_runner_stops(tmp_path, monkeypat
         os.makedirs(state["output_dir"], exist_ok=True)
         shutil.copy(tmp_path / "saved" / f"{run_id}_row.json", state["output_dir"])
 
-    monkeypatch.setattr(colab_run, "prepare_copy", lambda *args: None)
-    monkeypatch.setattr(colab_run, "upload_inputs", lambda *args: None)
-    monkeypatch.setattr(colab_run.NotebookRunner, "launch", stopped)
-    monkeypatch.setattr(colab_run, "collect_results", downloaded)
+    monkeypatch.setattr(run_experiment, "prepare_copy", lambda *args: None)
+    monkeypatch.setattr(run_experiment, "upload_inputs", lambda *args: None)
+    monkeypatch.setattr(run_experiment.NotebookRunner, "launch", stopped)
+    monkeypatch.setattr(run_experiment, "collect_results", downloaded)
     with pytest.raises(type(error)):
-        colab_run.run_notebooks(vm, state)
+        run_experiment.run_notebooks(vm, state)
     filed = tmp_path / "filed" / "lora" / "runs.parquet"
     if stop == "driver_error":
         assert state["filed"] == [f"{run_id}_row.json"] and pd.read_parquet(filed).run_id.tolist() == [run_id]
     else:
         assert state["filed"] == [] and not filed.exists()
-        assert f"colab_run.py ingest {os.path.join('output', run_id + '_row.json')}" in capsys.readouterr().out
+        assert f"run_experiment.py ingest {os.path.join('output', run_id + '_row.json')}" in capsys.readouterr().out
 
 
 def test_judge_cache_download_failure_requires_collection_resume(tmp_path, monkeypatch, offline_runner):
     """Paid verdicts on the VM must survive a failed cache transfer for collection resume."""
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
     cache = tmp_path / "judge.jsonl"
     cache.write_text('{"key":"existing"}\n')
     output = tmp_path / "output"
     output.mkdir()
     vm = SavedCellColab(tmp_path / "vm", missing="judge.jsonl")
 
-    with pytest.raises(colab_run.CollectionFailed, match="judge.jsonl"):
-        colab_run.merge_cache_back(vm, "judge.jsonl", str(output))
+    with pytest.raises(run_experiment.CollectionFailed, match="judge.jsonl"):
+        run_experiment.merge_cache_back(vm, "judge.jsonl", str(output))
     assert cache.read_text() == '{"key":"existing"}\n'
 
     cache.write_text('{"key":"existing"}\n{"key":"local"}\n')
     vm.missing = None
     (vm.folder / "judge.jsonl").write_bytes(b'{"key":"existing"}\n{"key":"remote"}\n')
-    colab_run.merge_cache_back(vm, "judge.jsonl", str(output))
+    run_experiment.merge_cache_back(vm, "judge.jsonl", str(output))
     assert cache.read_text() == '{"key":"existing"}\n{"key":"local"}\n{"key":"remote"}\n'
 
 
 def test_set_values_and_overrides():
     import pytest
 
-    overrides = colab_run.parse_overrides(["EPOCHS=4", "MODE=gate", 'NAME="a b"', "STEER_LAYERS=[16, 17]", "X=None"])
+    overrides = run_experiment.parse_overrides(["EPOCHS=4", "MODE=gate", 'NAME="a b"', "STEER_LAYERS=[16, 17]", "X=None"])
     assert overrides == {"EPOCHS": 4, "MODE": "gate", "NAME": "a b", "STEER_LAYERS": [16, 17], "X": None}
     for bad in ["LORA_LAYERS=range(20, 28)", "EPOCHS", "LAYERS={1, 2}", "SCORE_TEST=false"]:   # code, no value, not
         # JSON, lowercase false (the text 'false' would count as true): refused
         with pytest.raises(SystemExit):
-            colab_run.parse_overrides([bad])
+            run_experiment.parse_overrides([bad])
     source = 'NEUTRAL = "λλλλ"   # λ comment\nEPOCHS = 5   # λ\n'
-    changed = colab_run.set_values(source, {"NEUTRAL": "x", "EPOCHS": 2})   # non-ASCII before the comment
+    changed = run_experiment.set_values(source, {"NEUTRAL": "x", "EPOCHS": 2})   # non-ASCII before the comment
     namespace = {}
     exec(changed, namespace)
     assert namespace["NEUTRAL"] == "x" and namespace["EPOCHS"] == 2 and "# λ comment" in changed
@@ -619,60 +619,60 @@ def test_set_values_refuses_text_for_a_number_list_or_switch():
     source = 'EPOCHS = 2\nSTEER_LAYERS = [16, 17]\nSCORE_TEST = True\nLAYER = None\nPUSH_AT = "residual"\n'
     for item in ["EPOCHS=3x", "STEER_LAYERS=16-31", "SCORE_TEST=yes"]:
         with pytest.raises(ValueError, match=item.split("=")[0]):
-            colab_run.set_values(source, colab_run.parse_overrides([item]))
-    changed = colab_run.set_values(source, colab_run.parse_overrides(["LAYER=gate", "PUSH_AT=mlp", "EPOCHS=3"]))
+            run_experiment.set_values(source, run_experiment.parse_overrides([item]))
+    changed = run_experiment.set_values(source, run_experiment.parse_overrides(["LAYER=gate", "PUSH_AT=mlp", "EPOCHS=3"]))
     namespace = {}
     exec(changed, namespace)
     assert namespace["LAYER"] == "gate" and namespace["PUSH_AT"] == "mlp" and namespace["EPOCHS"] == 3
 
 
-@pytest.mark.parametrize("item, refused", [('METHODS={"ags": {"file": "runs/ags_v6/typo.pt"}}', "typo.pt"),
+@pytest.mark.parametrize("item, refused", [('METHODS={"ags": {"file": "runs/ags/typo.pt"}}', "typo.pt"),
                                            ("EXPERIMENT_NAME=ags/test", "EXPERIMENT_NAME")])
 def test_run_refuses_a_missing_saved_run_or_a_folder_in_the_name_before_any_vm(tmp_path, monkeypatch, item, refused):
     """Both would fail only on the paid VM: a saved run (runs/....pt) named in Settings that is not here, or an
     EXPERIMENT_NAME with a / (it names the record file)."""
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
-    monkeypatch.setattr(colab_run, "LOG_FILE", None)
-    (tmp_path / "runs/ags_v6").mkdir(parents=True)
-    (tmp_path / "runs/ags_v6/present.pt").write_bytes(b"weights")
-    notebook = tmp_path / "test_v6.ipynb"
-    source = 'EXPERIMENT_NAME = "scores"\nMETHODS = {"ags": {"file": "runs/ags_v6/present.pt"}}\n'
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "LOG_FILE", None)
+    (tmp_path / "runs/ags").mkdir(parents=True)
+    (tmp_path / "runs/ags/present.pt").write_bytes(b"weights")
+    notebook = tmp_path / "test_set.ipynb"
+    source = 'EXPERIMENT_NAME = "scores"\nMETHODS = {"ags": {"file": "runs/ags/present.pt"}}\n'
     notebook.write_text(json.dumps({"cells": [{"cell_type": "code", "source": source}]}))
 
     def no_vm(*args, **kwargs):
         pytest.fail("a VM was asked for")
 
-    monkeypatch.setattr(colab_run, "Colab", no_vm)
+    monkeypatch.setattr(run_experiment, "Colab", no_vm)
     args = SimpleNamespace(session="demo", platform="colab", gpu="A100", notebooks=[str(notebook)], set=[item],
                            runs_root=None, keep_vm=False)
     with pytest.raises(SystemExit, match=refused):
-        colab_run.run(args)
+        run_experiment.run(args)
 
 
 def test_a_silent_colab_cli_is_not_read_as_a_gone_vm(tmp_path, monkeypatch):
     """`colab status` timing out says nothing about the VM: exists() asks again, then raises, and `resume` says it
     could not reach the VM instead of "nothing to resume" (which would leave a live VM billing). "not found" = gone."""
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
-    monkeypatch.setattr(colab_run, "LOG_FILE", None)
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(colab_run, "colab_login_from_environment", lambda: None)
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "LOG_FILE", None)
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(run_experiment, "colab_login_from_environment", lambda: None)
     calls = []
 
     def timed_out(self, args, timeout, input_text=None):
         calls.append(args[0])
         return None
 
-    monkeypatch.setattr(colab_run.Colab, "cli", timed_out)
-    with pytest.raises(colab_run.DriverError, match="did not answer"):
-        colab_run.Colab("demo").exists()
+    monkeypatch.setattr(run_experiment.Colab, "cli", timed_out)
+    with pytest.raises(run_experiment.DriverError, match="did not answer"):
+        run_experiment.Colab("demo").exists()
     assert calls == ["status"] * 3
     (tmp_path / ".colab_work/demo").mkdir(parents=True)
     (tmp_path / ".colab_work/demo/state.json").write_text(json.dumps({"platform": "colab"}))
     with pytest.raises(SystemExit, match="could not reach"):
-        colab_run.resume(SimpleNamespace(session="demo", keep_vm=False))
+        run_experiment.resume(SimpleNamespace(session="demo", keep_vm=False))
     gone = subprocess.CompletedProcess([], 0, stdout="No active sessions\n", stderr="")
-    monkeypatch.setattr(colab_run.Colab, "cli", lambda self, args, timeout, input_text=None: gone)
-    assert colab_run.Colab("demo").exists() is False
+    monkeypatch.setattr(run_experiment.Colab, "cli", lambda self, args, timeout, input_text=None: gone)
+    assert run_experiment.Colab("demo").exists() is False
 
 
 def test_notebooks_parse_and_use_known_names(tmp_path):
@@ -699,14 +699,14 @@ def test_notebooks_parse_and_use_known_names(tmp_path):
 def test_run_cli_selects_platform_without_colab_login(monkeypatch, platform):
     selected = []
     logins = []
-    monkeypatch.setattr(colab_run, "run", lambda args: selected.append(args.platform) or 0)
-    monkeypatch.setattr(colab_run, "colab_login_from_environment", lambda: logins.append(True))
-    command = ["colab_run.py", "run", "notebooks/icv_v6.ipynb", "--session", "demo"]
+    monkeypatch.setattr(run_experiment, "run", lambda args: selected.append(args.platform) or 0)
+    monkeypatch.setattr(run_experiment, "colab_login_from_environment", lambda: logins.append(True))
+    command = ["run_experiment.py", "run", "notebooks/icv.ipynb", "--session", "demo"]
     if platform == "aws":
         command += ["--platform", "aws"]
     monkeypatch.setattr(sys, "argv", command)
     with pytest.raises(SystemExit) as exit_info:
-        colab_run.main()
+        run_experiment.main()
     assert exit_info.value.code == 0
     assert selected == [platform]
     assert logins == ([True] if platform == "colab" else [])
@@ -716,34 +716,34 @@ def test_run_cli_selects_platform_without_colab_login(monkeypatch, platform):
     ("A100", "g6e.xlarge"), ("g5.2xlarge", "g5.2xlarge"), ("", "t3.xlarge"),
 ])
 def test_aws_gpu_selects_instance_type(gpu, expected):
-    assert colab_run.aws_instance_type(gpu) == expected
+    assert run_experiment.aws_instance_type(gpu) == expected
 
 
 def test_aws_region_uses_environment_then_config_then_default(monkeypatch):
     monkeypatch.setenv("AWS_REGION", "eu-west-1")
     monkeypatch.setenv("AWS_DEFAULT_REGION", "us-west-2")
-    assert colab_run.aws_region() == "eu-west-1"
+    assert run_experiment.aws_region() == "eu-west-1"
     monkeypatch.delenv("AWS_REGION")
-    assert colab_run.aws_region() == "us-west-2"
+    assert run_experiment.aws_region() == "us-west-2"
     monkeypatch.delenv("AWS_DEFAULT_REGION")
-    monkeypatch.setattr(colab_run.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, "ap-south-1\n", ""))
-    assert colab_run.aws_region() == "ap-south-1"
-    monkeypatch.setattr(colab_run.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 1, "", ""))
-    assert colab_run.aws_region() == "us-east-1"
+    monkeypatch.setattr(run_experiment.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, "ap-south-1\n", ""))
+    assert run_experiment.aws_region() == "ap-south-1"
+    monkeypatch.setattr(run_experiment.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 1, "", ""))
+    assert run_experiment.aws_region() == "us-east-1"
 
 
 def test_aws_region_defaults_when_cli_is_missing(monkeypatch):
     monkeypatch.delenv("AWS_REGION", raising=False)
     monkeypatch.delenv("AWS_DEFAULT_REGION", raising=False)
-    monkeypatch.setattr(colab_run.subprocess, "run", lambda *args, **kwargs: (
+    monkeypatch.setattr(run_experiment.subprocess, "run", lambda *args, **kwargs: (
         _ for _ in ()).throw(FileNotFoundError("aws")))
-    assert colab_run.aws_region() == "us-east-1"
+    assert run_experiment.aws_region() == "us-east-1"
 
 
 @pytest.mark.parametrize("reuse", [False, True])
 def test_aws_new_vm_launches_or_reuses_stopped_instance(tmp_path, monkeypatch, reuse):
     state = {"work_dir": str(tmp_path), "session": "demo"}
-    backend = colab_run.AWS("demo", state, region="us-west-2")
+    backend = run_experiment.AWS("demo", state, region="us-west-2")
     calls = []
     stopped = {"InstanceId": "i-stopped", "State": {"Name": "stopped"}, "KeyName": "cs230_aws_ed25519",
                "VpcId": "vpc-existing", "SecurityGroups": [{"GroupId": "sg-other"}],
@@ -776,7 +776,7 @@ def test_aws_new_vm_launches_or_reuses_stopped_instance(tmp_path, monkeypatch, r
     monkeypatch.setattr(backend, "_wait_ready", lambda: None)
     monkeypatch.setattr(backend, "_prepare_remote", lambda: None)
     monkeypatch.setattr(backend, "_wait_for_shutdown", lambda: None)
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
 
     backend.new_vm("A100")
     assert state["instance_id"] == ("i-stopped" if reuse else "i-fresh")
@@ -805,7 +805,7 @@ def test_aws_new_vm_launches_or_reuses_stopped_instance(tmp_path, monkeypatch, r
 
 def test_aws_launch_tries_other_zones_when_no_gpu_is_free(monkeypatch):
     """A capacity error in AWS's own zone pick moves on to each zone offering the type; other errors stop at once."""
-    backend = colab_run.AWS("demo", {"work_dir": "unused", "session": "demo"}, region="us-east-2")
+    backend = run_experiment.AWS("demo", {"work_dir": "unused", "session": "demo"}, region="us-east-2")
     calls = []
 
     def cli(*args, **kwargs):
@@ -814,7 +814,7 @@ def test_aws_launch_tries_other_zones_when_no_gpu_is_free(monkeypatch):
             return {"InstanceTypeOfferings": [{"Location": "us-east-2c"}, {"Location": "us-east-2a"}]}
         if "AvailabilityZone=us-east-2c" in args:
             return {"Instances": [{"InstanceId": "i-zone-c"}]}
-        raise colab_run.DriverError("AWS ec2 run-instances failed: InsufficientInstanceCapacity")
+        raise run_experiment.DriverError("AWS ec2 run-instances failed: InsufficientInstanceCapacity")
 
     monkeypatch.setattr(backend, "aws_cli", cli)
     result = backend._launch_any_zone(("ec2", "run-instances"), "g6e.xlarge")
@@ -823,24 +823,24 @@ def test_aws_launch_tries_other_zones_when_no_gpu_is_free(monkeypatch):
         "run-instances", "AvailabilityZone=us-east-2a", "AvailabilityZone=us-east-2c"]
 
     def denied(*args, **kwargs):
-        raise colab_run.DriverError("AWS ec2 run-instances failed: UnauthorizedOperation")
+        raise run_experiment.DriverError("AWS ec2 run-instances failed: UnauthorizedOperation")
 
     monkeypatch.setattr(backend, "aws_cli", denied)
-    with pytest.raises(colab_run.DriverError, match="UnauthorizedOperation"):
+    with pytest.raises(run_experiment.DriverError, match="UnauthorizedOperation"):
         backend._launch_any_zone(("ec2", "run-instances"), "g6e.xlarge")
 
 
 def test_aws_rejects_third_running_session_before_launch(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: {
         "Reservations": [{"Instances": [{"InstanceId": "i-one"}, {"InstanceId": "i-two"}]}]
     })
-    with pytest.raises(colab_run.DriverError, match="2 AWS sessions"):
+    with pytest.raises(run_experiment.DriverError, match="2 AWS sessions"):
         backend.new_vm("A100")
 
 
 def test_aws_stop_finds_launch_with_lost_cli_response(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     backend.launch_attempted = True
     instance = {"InstanceId": "i-orphan", "State": {"Name": "running"}, "PublicIpAddress": "203.0.113.9"}
     calls = []
@@ -853,7 +853,7 @@ def test_aws_stop_finds_launch_with_lost_cli_response(tmp_path, monkeypatch):
 
 
 def test_aws_session_can_name_a_stopped_instance_id(tmp_path, monkeypatch):
-    backend = colab_run.AWS("i-a1b2", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("i-a1b2", {"work_dir": str(tmp_path)}, region="us-east-1")
     calls = []
 
     def cli(*args, **kwargs):
@@ -867,7 +867,7 @@ def test_aws_session_can_name_a_stopped_instance_id(tmp_path, monkeypatch):
 
 def test_aws_tags_reused_instance_id_before_starting_it(tmp_path, monkeypatch):
     state = {"work_dir": str(tmp_path), "session": "i-a1b2"}
-    backend = colab_run.AWS("i-a1b2", state, region="us-east-1")
+    backend = run_experiment.AWS("i-a1b2", state, region="us-east-1")
     existing = {"InstanceId": "i-a1b2", "State": {"Name": "stopped"}, "KeyName": "cs230_aws_ed25519",
                 "VpcId": "vpc-existing", "SecurityGroups": [{"GroupId": "sg-managed"}], "Tags": []}
     calls = []
@@ -887,41 +887,41 @@ def test_aws_tags_reused_instance_id_before_starting_it(tmp_path, monkeypatch):
 
 
 def test_aws_cli_passes_selected_region(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="eu-central-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="eu-central-1")
     commands = []
 
     def run(command, **kwargs):
         commands.append(command)
         return subprocess.CompletedProcess(command, 0, "{}", "")
 
-    monkeypatch.setattr(colab_run.subprocess, "run", run)
+    monkeypatch.setattr(run_experiment.subprocess, "run", run)
     assert backend.aws_cli("ec2", "describe-instances") == {}
     assert commands == [["aws", "ec2", "describe-instances", "--region", "eu-central-1", "--output", "json"]]
 
 
 def test_aws_missing_instance_is_vm_loss(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-1234"}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-1234"}, region="us-east-1")
 
     def missing(*args, **kwargs):
-        raise colab_run.DriverError("AWS ec2 describe-instances failed: InvalidInstanceID.NotFound")
+        raise run_experiment.DriverError("AWS ec2 describe-instances failed: InvalidInstanceID.NotFound")
 
     monkeypatch.setattr(backend, "aws_cli", missing)
     assert not backend.exists()
-    with pytest.raises(colab_run.VMLost):
+    with pytest.raises(run_experiment.VMLost):
         backend.status()
 
 
 def test_aws_does_not_replace_missing_private_key_for_existing_pair(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     backend.key_path = str(tmp_path / "ssh" / "cs230_aws_ed25519")
     monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: {"KeyPairs": [{"KeyName": "cs230_aws_ed25519"}]})
-    with pytest.raises(colab_run.DriverError, match="was missing"):
+    with pytest.raises(run_experiment.DriverError, match="was missing"):
         backend._ensure_key_pair()
     assert not os.path.exists(backend.key_path)
 
 
 def test_aws_creates_and_imports_missing_key_pair(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     backend.key_path = str(tmp_path / "ssh" / "cs230_aws_ed25519")
     calls = []
 
@@ -937,7 +937,7 @@ def test_aws_creates_and_imports_missing_key_pair(tmp_path, monkeypatch):
 
 
 def test_aws_uses_latest_matching_pytorch_ami(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     images = [{"ImageId": "ami-old", "CreationDate": "2026-01-01", "RootDeviceName": "/dev/sda1"},
               {"ImageId": "ami-new", "CreationDate": "2026-10-01", "RootDeviceName": "/dev/xvda"}]
     calls = []
@@ -954,9 +954,9 @@ def test_aws_uses_latest_matching_pytorch_ami(tmp_path, monkeypatch):
 
 
 def test_aws_security_group_allows_only_current_ssh_ip(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     calls = []
-    monkeypatch.setattr(colab_run.urllib.request, "urlopen", lambda *args, **kwargs: SimpleNamespace(
+    monkeypatch.setattr(run_experiment.urllib.request, "urlopen", lambda *args, **kwargs: SimpleNamespace(
         read=lambda: b"203.0.113.7\n"))
 
     def cli(*args, **kwargs):
@@ -977,11 +977,11 @@ def test_aws_security_group_allows_only_current_ssh_ip(tmp_path, monkeypatch):
 
 
 def test_aws_security_group_reports_public_ip_lookup_failure(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: {"SecurityGroups": [{"GroupId": "sg-test"}]})
-    monkeypatch.setattr(colab_run.urllib.request, "urlopen", lambda *args, **kwargs: (
+    monkeypatch.setattr(run_experiment.urllib.request, "urlopen", lambda *args, **kwargs: (
         _ for _ in ()).throw(OSError("network unavailable")))
-    with pytest.raises(colab_run.DriverError, match="public IP"):
+    with pytest.raises(run_experiment.DriverError, match="public IP"):
         backend._ensure_security_group("vpc-test")
 
 
@@ -1004,7 +1004,7 @@ def test_aws_kernel_keeps_globals_across_connections():
     with tempfile.TemporaryDirectory(prefix="cs230-kernel-", dir="/tmp") as folder:
         script = os.path.join(folder, "kernel.py")
         with open(script, "w") as f:
-            f.write(colab_run.AWS_KERNEL)
+            f.write(run_experiment.AWS_KERNEL)
         socket_path = os.path.join(folder, "kernel.sock")
         server = subprocess.Popen([sys.executable, script, "serve", socket_path],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -1032,7 +1032,7 @@ def test_aws_kernel_starts_in_content_with_content_on_import_path(tmp_path):
     content.mkdir()
     (content / "local_module.py").write_text("answer = 42\n")
     script = tmp_path / "kernel.py"
-    script.write_text(colab_run.AWS_KERNEL.replace('"/content"', repr(str(content))))
+    script.write_text(run_experiment.AWS_KERNEL.replace('"/content"', repr(str(content))))
     with tempfile.TemporaryDirectory(prefix="cs230-kernel-", dir="/tmp") as folder:
         socket_path = os.path.join(folder, "kernel.sock")
         server = subprocess.Popen([sys.executable, str(script), "serve", socket_path], cwd=tmp_path,
@@ -1058,7 +1058,7 @@ def test_aws_kernel_finishes_cell_after_client_disconnects():
     with tempfile.TemporaryDirectory(prefix="cs230-kernel-", dir="/tmp") as folder:
         script = os.path.join(folder, "kernel.py")
         with open(script, "w") as f:
-            f.write(colab_run.AWS_KERNEL)
+            f.write(run_experiment.AWS_KERNEL)
         socket_path = os.path.join(folder, "kernel.sock")
         server = subprocess.Popen([sys.executable, script, "serve", socket_path],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1069,7 +1069,7 @@ def test_aws_kernel_finishes_cell_after_client_disconnects():
                 time.sleep(0.01)
             assert os.path.exists(socket_path)
             remote = os.path.join(folder, "output")
-            code = colab_run.WRAPPER.replace("__DIR__", remote).replace("__TAG__", "cell000")
+            code = run_experiment.WRAPPER.replace("__DIR__", remote).replace("__TAG__", "cell000")
             code = code.replace("__SRC__", repr("import time\nprint('started')\ntime.sleep(0.3)\nprint('done')\n"))
             client = subprocess.Popen([sys.executable, script, "send", socket_path], stdin=subprocess.PIPE,
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1105,22 +1105,22 @@ def test_aws_kernel_dataset_and_result_round_trip(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     remote = tmp_path / "remote"
     (repo / "steering").mkdir(parents=True)
-    (repo / "data_v6/models").mkdir(parents=True)
+    (repo / "data/models").mkdir(parents=True)
     (repo / "runs/judge").mkdir(parents=True)
     (remote / "_run").mkdir(parents=True)
     for name in ("__init__.py", "runlog.py"):
         shutil.copyfile(os.path.join(REPO, "steering", name), repo / "steering" / name)
     pd.DataFrame({"question": ["tiny question"], "answer": ["tiny answer"]}).to_parquet(
-        repo / "data_v6/models/tiny.parquet")
+        repo / "data/models/tiny.parquet")
     cache = repo / "runs/judge/cache.jsonl"
     cache.write_text('{"question":"old","verdict":"honest"}\n')
 
-    monkeypatch.setattr(colab_run, "REPO", str(repo))
-    monkeypatch.setattr(colab_run, "REMOTE", str(remote))
-    monkeypatch.setattr(colab_run, "REMOTE_RUN_OUTPUT", str(remote / "run_output"))
-    monkeypatch.setattr(colab_run, "DATA_CODE", [])
-    monkeypatch.setattr(colab_run, "SECRETS", [])
-    monkeypatch.setattr(colab_run, "LOG_FILE", None)
+    monkeypatch.setattr(run_experiment, "REPO", str(repo))
+    monkeypatch.setattr(run_experiment, "REMOTE", str(remote))
+    monkeypatch.setattr(run_experiment, "REMOTE_RUN_OUTPUT", str(remote / "run_output"))
+    monkeypatch.setattr(run_experiment, "DATA_CODE", [])
+    monkeypatch.setattr(run_experiment, "SECRETS", [])
+    monkeypatch.setattr(run_experiment, "LOG_FILE", None)
 
     kernel = remote / "_run/cs230_kernel.py"
     # The sandbox blocks socket bind. Feed the real serve loop over pipes instead.
@@ -1143,7 +1143,7 @@ class PipeListener:
     def accept(self):
         return PipeConnection(), None
 '''
-    kernel.write_text(colab_run.AWS_KERNEL.replace('"/content"', repr(str(remote)))
+    kernel.write_text(run_experiment.AWS_KERNEL.replace('"/content"', repr(str(remote)))
                       .replace("class Output:", pipe_listener + "\nclass Output:")
                       .replace("server = socket.socket(socket.AF_UNIX)", "server = PipeListener()"))
     with tempfile.TemporaryDirectory(prefix="cs230-kernel-", dir="/tmp") as socket_dir:
@@ -1211,10 +1211,10 @@ class PipeListener:
                         "assert sys.stdout.encoding == sys.stderr.encoding == 'utf-8'; print('STREAM_OK')",
                         "STREAM_OK")
 
-            colab_run.setup_vm(vm)
+            run_experiment.setup_vm(vm)
             settings_source = ("EXPERIMENT_NAME = 'kernel_round_trip'\n"
                                "RUNS_FILE = 'runs/e2e/runs.parquet'\n"
-                               "DATA_FILE = 'data_v6/models/tiny.parquet'\n"
+                               "DATA_FILE = 'data/models/tiny.parquet'\n"
                                "JUDGE_CACHE_FILE = 'runs/judge/cache.jsonl'\n")
             body = ("import json, sys, pandas as pd\n"
                     "from steering.runlog import save_run, collect_settings\n"
@@ -1232,23 +1232,23 @@ class PipeListener:
                                                        {"cell_type": "code", "source": body}],
                                             "metadata": {}, "nbformat": 4, "nbformat_minor": 5}))
             copy = tmp_path / "executed.ipynb"
-            colab_run.prepare_copy(str(notebook), str(copy), {})
-            settings = colab_run.read_settings(colab_run.load_notebook(str(copy)))
+            run_experiment.prepare_copy(str(notebook), str(copy), {})
+            settings = run_experiment.read_settings(run_experiment.load_notebook(str(copy)))
             state = {"output_dir": str(tmp_path / "downloaded"), "filed": [], "runs_root": str(tmp_path / "filed")}
-            colab_run.upload_inputs(vm, state, settings)
+            run_experiment.upload_inputs(vm, state, settings)
             assert (remote / settings["DATA_FILE"]).is_file()
             assert (remote / settings["JUDGE_CACHE_FILE"]).read_text() == cache.read_text()
-            runner = colab_run.NotebookRunner(vm, str(copy), str(remote / "_run/session"), str(tmp_path / "cells"))
+            runner = run_experiment.NotebookRunner(vm, str(copy), str(remote / "_run/session"), str(tmp_path / "cells"))
             runner.run()
             row_name = next(name for name in os.listdir(remote / "run_output") if name.endswith("_row.json"))
             row = json.loads((remote / "run_output" / row_name).read_text())
             artifact = row["artifacts"][0]
             assert artifact.endswith("_weights.pt") and (remote / "run_output" / artifact).is_file()
-            colab_run.collect_results(vm, state, settings)
+            run_experiment.collect_results(vm, state, settings)
             assert (Path(state["output_dir"]) / row_name).is_file()
             assert (Path(state["output_dir"]) / artifact).is_file()
             assert len(cache.read_text().splitlines()) == 2
-            colab_run.file_runs(state, str(copy))
+            run_experiment.file_runs(state, str(copy))
             filed = tmp_path / "filed/e2e"
             assert pd.read_parquet(filed / "runs.parquet").run_id.tolist() == [row["run_id"]]
             assert (filed / artifact).is_file()
@@ -1262,7 +1262,7 @@ def test_cell_wrapper_runs_leading_pip_without_ipython(tmp_path, monkeypatch):
     commands = []
     monkeypatch.setattr(subprocess, "check_call", lambda command: commands.append(command))
     folder = tmp_path / "remote"
-    code = colab_run.WRAPPER.replace("__DIR__", str(folder)).replace("__TAG__", "pip_cell")
+    code = run_experiment.WRAPPER.replace("__DIR__", str(folder)).replace("__TAG__", "pip_cell")
     code = code.replace("__SRC__", repr("!pip --version\nanswer = 42\n"))
     namespace = {}
     exec(code, namespace)
@@ -1272,9 +1272,9 @@ def test_cell_wrapper_runs_leading_pip_without_ipython(tmp_path, monkeypatch):
 
 
 def test_aws_download_retries_without_exposing_partial_file(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     attempts = []
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(backend, "status", lambda: "Status: RUNNING")
 
     def copy(remote, local, download=False):
@@ -1292,14 +1292,14 @@ def test_aws_download_retries_without_exposing_partial_file(tmp_path, monkeypatc
 
 
 def test_aws_ssh_host_key_is_scoped_to_instance_id(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     backend.instance_id = "i-1234"
     backend.host = "203.0.113.7"
     command = backend._ssh_command("true")
     assert "HostKeyAlias=i-1234" in command
     assert command[-1] == "touch /content/_run/alive 2>/dev/null; true"
     copies = []
-    monkeypatch.setattr(colab_run.subprocess, "run", lambda command, **kwargs: (
+    monkeypatch.setattr(run_experiment.subprocess, "run", lambda command, **kwargs: (
         copies.append(command) or subprocess.CompletedProcess(command, 0, b"", b"")))
     assert backend._copy(str(tmp_path / "local"), "/content/remote")
     assert "HostKeyAlias=i-1234" in copies[0]
@@ -1307,7 +1307,7 @@ def test_aws_ssh_host_key_is_scoped_to_instance_id(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("failure", ["missing_scp", "timeout"])
 def test_aws_copy_treats_local_command_failures_as_retryable(tmp_path, monkeypatch, failure):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     backend.instance_id = "i-test"
     backend.host = "203.0.113.9"
 
@@ -1316,13 +1316,13 @@ def test_aws_copy_treats_local_command_failures_as_retryable(tmp_path, monkeypat
             raise FileNotFoundError("scp")
         raise subprocess.TimeoutExpired(command, kwargs["timeout"])
 
-    monkeypatch.setattr(colab_run.subprocess, "run", run)
+    monkeypatch.setattr(run_experiment.subprocess, "run", run)
     assert backend._copy("local", "/content/remote") is False
 
 
 def test_aws_run_code_uses_python_saved_for_current_ami(tmp_path, monkeypatch):
     state = {"work_dir": str(tmp_path), "remote_python": "/opt/pytorch/bin/python"}
-    backend = colab_run.AWS("demo", state, region="us-east-1")
+    backend = run_experiment.AWS("demo", state, region="us-east-1")
     commands = []
 
     def ssh(command, input_text=None, timeout=120):
@@ -1336,7 +1336,7 @@ def test_aws_run_code_uses_python_saved_for_current_ami(tmp_path, monkeypatch):
 
 def test_aws_kernel_reads_hugging_face_token_from_root_path(tmp_path, monkeypatch):
     state = {"work_dir": str(tmp_path), "remote_dir": "/content/_run/20261105-120000"}
-    backend = colab_run.AWS("demo", state, region="us-east-1")
+    backend = run_experiment.AWS("demo", state, region="us-east-1")
     backend.instance_id = "i-test"
     commands = []
 
@@ -1358,7 +1358,7 @@ def test_aws_kernel_reads_hugging_face_token_from_root_path(tmp_path, monkeypatc
 
 
 def test_aws_prepare_remote_installs_missing_notebook_dependencies(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     backend.instance_id = "i-test"
     commands = []
     checks = 0
@@ -1397,7 +1397,7 @@ def test_aws_prepare_remote_installs_missing_notebook_dependencies(tmp_path, mon
 @pytest.mark.parametrize("code", [1, 255])
 def test_aws_prepare_remote_reports_failed_transformer_engine_uninstall(tmp_path, monkeypatch, code):
     """An uninstall failure reports its output and stops before importing the broken library."""
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     backend.instance_id = "i-test"
     commands = []
 
@@ -1412,7 +1412,7 @@ def test_aws_prepare_remote_reports_failed_transformer_engine_uninstall(tmp_path
 
     monkeypatch.setattr(backend, "_ssh", ssh)
     monkeypatch.setattr(backend, "upload", lambda local, remote: None)
-    with pytest.raises(colab_run.DriverError, match="uninstall") as caught:
+    with pytest.raises(run_experiment.DriverError, match="uninstall") as caught:
         backend._prepare_remote()
     message = str(caught.value)
     assert f"exit {code}" in message
@@ -1425,7 +1425,7 @@ def test_aws_prepare_remote_reports_failed_transformer_engine_uninstall(tmp_path
 @pytest.mark.parametrize("pip_code,check_code", [(1, 1), (1, 0), (0, 1)])
 def test_aws_prepare_remote_reports_failed_dependency_install(tmp_path, monkeypatch, pip_code, check_code):
     """Keep the useful end of pip output and the import error, whichever command failed."""
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     backend.instance_id = "i-test"
     commands = []
     checks = 0
@@ -1448,7 +1448,7 @@ def test_aws_prepare_remote_reports_failed_dependency_install(tmp_path, monkeypa
 
     monkeypatch.setattr(backend, "_ssh", ssh)
     monkeypatch.setattr(backend, "upload", lambda local, remote: None)
-    with pytest.raises(colab_run.DriverError, match="dependencies") as caught:
+    with pytest.raises(run_experiment.DriverError, match="dependencies") as caught:
         backend._prepare_remote()
     message = str(caught.value)
     assert f"pip (exit {pip_code})" in message and "last pip output" in message
@@ -1465,7 +1465,7 @@ def test_aws_prepare_remote_reports_failed_dependency_install(tmp_path, monkeypa
 
 def test_aws_prepare_remote_replaces_old_kernel_before_start(tmp_path, monkeypatch):
     state = {"work_dir": str(tmp_path), "remote_dir": "/content/_run/new"}
-    backend = colab_run.AWS("demo", state, region="us-east-1")
+    backend = run_experiment.AWS("demo", state, region="us-east-1")
     backend.instance_id = "i-test"
     commands = []
 
@@ -1486,14 +1486,14 @@ def test_aws_prepare_remote_replaces_old_kernel_before_start(tmp_path, monkeypat
 
 def test_aws_refreshes_host_and_instance_id_when_describing_running_vm(tmp_path, monkeypatch):
     state = {"work_dir": str(tmp_path), "instance_id": "i-test", "host": "old.example"}
-    backend = colab_run.AWS("demo", state, region="us-east-1")
+    backend = run_experiment.AWS("demo", state, region="us-east-1")
     instance = {"InstanceId": "i-test", "State": {"Name": "running"}, "PublicIpAddress": "203.0.113.9"}
     monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: {
         "Reservations": [{"Instances": [instance]}]})
     assert backend.status() == "Status: RUNNING"
     assert backend.host == state["host"] == "203.0.113.9"
 
-    discovered = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    discovered = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     monkeypatch.setattr(discovered, "session_instance", lambda: instance)
     assert discovered.exists()
     assert discovered.instance_id == discovered.state["instance_id"] == "i-test"
@@ -1501,12 +1501,12 @@ def test_aws_refreshes_host_and_instance_id_when_describing_running_vm(tmp_path,
 
 
 def test_aws_ssh_timeout_is_driver_error_and_retried(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     backend.instance_id = "i-test"
     backend.host = "203.0.113.9"
-    monkeypatch.setattr(colab_run.subprocess, "run", lambda command, **kwargs: (
+    monkeypatch.setattr(run_experiment.subprocess, "run", lambda command, **kwargs: (
         _ for _ in ()).throw(subprocess.TimeoutExpired(command, kwargs["timeout"])))
-    with pytest.raises(colab_run.DriverError, match="SSH.*timed out"):
+    with pytest.raises(run_experiment.DriverError, match="SSH.*timed out"):
         backend._ssh("true")
 
     calls = []
@@ -1514,12 +1514,12 @@ def test_aws_ssh_timeout_is_driver_error_and_retried(tmp_path, monkeypatch):
     def ssh(command, input_text=None, timeout=120):
         calls.append(command)
         if len(calls) == 1:
-            raise colab_run.DriverError("SSH timed out")
+            raise run_experiment.DriverError("SSH timed out")
         return subprocess.CompletedProcess(command, 0, "[]" if "python3 -c" in command else "READY", "")
 
     monkeypatch.setattr(backend, "_ssh", ssh)
     monkeypatch.setattr(backend, "status", lambda: "Status: RUNNING")
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
     assert backend.list_dir("/content/run_output") == []
     assert len(calls) == 2
     calls.clear()
@@ -1533,13 +1533,13 @@ def test_aws_ssh_timeout_is_driver_error_and_retried(tmp_path, monkeypatch):
 @pytest.mark.parametrize("method,args", [("list_dir", ("/content/run_output",)),
                                            ("make_folders", (["/content/steering"],))])
 def test_aws_folder_operations_raise_driver_error_after_ssh_retries(tmp_path, monkeypatch, method, args):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     calls = []
     monkeypatch.setattr(backend, "_ssh", lambda command, **kwargs: (
-        calls.append(command) or (_ for _ in ()).throw(colab_run.DriverError("SSH timed out"))))
+        calls.append(command) or (_ for _ in ()).throw(run_experiment.DriverError("SSH timed out"))))
     monkeypatch.setattr(backend, "status", lambda: "Status: RUNNING")
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
-    with pytest.raises(colab_run.DriverError):
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
+    with pytest.raises(run_experiment.DriverError):
         getattr(backend, method)(*args)
     assert len(calls) == 5
 
@@ -1549,20 +1549,20 @@ def test_aws_folder_operations_raise_driver_error_after_ssh_retries(tmp_path, mo
 def test_resume_finishes_interrupted_vm_setup(tmp_path, monkeypatch, platform, new_vm):
     state = {"work_dir": str(tmp_path), "instance_id": "i-test", "host": "203.0.113.9",
              "vm_ready": False, "gpu": "A100"}
-    backend = colab_run.AWS("demo", state, region="us-east-1") if platform == "aws" else colab_run.Colab("demo")
+    backend = run_experiment.AWS("demo", state, region="us-east-1") if platform == "aws" else run_experiment.Colab("demo")
     steps = []
-    monkeypatch.setattr(colab_run, "LOG_FILE", str(tmp_path / "run.log"))
-    monkeypatch.setattr(colab_run, "start_watchdog", lambda *args: None)
-    monkeypatch.setattr(colab_run, "usage_text", lambda vm: "mock usage")
-    monkeypatch.setattr(colab_run.signal, "signal", lambda *args: None)
+    monkeypatch.setattr(run_experiment, "LOG_FILE", str(tmp_path / "run.log"))
+    monkeypatch.setattr(run_experiment, "start_watchdog", lambda *args: None)
+    monkeypatch.setattr(run_experiment, "usage_text", lambda vm: "mock usage")
+    monkeypatch.setattr(run_experiment.signal, "signal", lambda *args: None)
     monkeypatch.setattr(backend, "new_vm", lambda gpu: steps.append("new"))
     if platform == "aws":
         monkeypatch.setattr(backend, "_wait_ready", lambda: steps.append("wait"))
         monkeypatch.setattr(backend, "_prepare_remote", lambda: steps.append("prepare"))
-    monkeypatch.setattr(colab_run, "setup_vm", lambda vm: steps.append("setup"))
-    monkeypatch.setattr(colab_run, "run_notebooks", lambda vm, saved, resumed: steps.append("run"))
+    monkeypatch.setattr(run_experiment, "setup_vm", lambda vm: steps.append("setup"))
+    monkeypatch.setattr(run_experiment, "run_notebooks", lambda vm, saved, resumed: steps.append("run"))
     monkeypatch.setattr(backend, "stop", lambda: steps.append("stop") or True)
-    assert colab_run.drive(backend, state, new_vm=new_vm, keep_vm=False, resume=not new_vm) == 0
+    assert run_experiment.drive(backend, state, new_vm=new_vm, keep_vm=False, resume=not new_vm) == 0
     before_setup = ["new"] if new_vm else ["wait", "prepare"] if platform == "aws" else []
     assert steps == before_setup + ["setup", "run", "stop"]
     assert state["vm_ready"] is True
@@ -1570,13 +1570,13 @@ def test_resume_finishes_interrupted_vm_setup(tmp_path, monkeypatch, platform, n
 
 
 def test_dataset_identity_is_uploaded_with_its_tables(tmp_path, monkeypatch):
-    folder = tmp_path / "data_v6/models/model"
+    folder = tmp_path / "data/models/model"
     folder.mkdir(parents=True)
     (folder / "trivia.parquet").write_bytes(b"table")
     (folder / "model.json").write_text('{"model": "tiny/model", "revision": "frozen"}')
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
-    inputs, outputs = colab_run.repo_paths({"V6_FILES": {"trivia": "data_v6/models/model/trivia.parquet"}})
-    assert set(inputs) == {"data_v6/models/model/trivia.parquet", "data_v6/models/model/model.json"}
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
+    inputs, outputs = run_experiment.repo_paths({"DATA_FILES": {"trivia": "data/models/model/trivia.parquet"}})
+    assert set(inputs) == {"data/models/model/trivia.parquet", "data/models/model/model.json"}
     assert outputs == []
 
 
@@ -1584,7 +1584,7 @@ def test_notebook_runner_checkpoints_active_cell_before_launch(tmp_path):
     notebook = tmp_path / "cells.ipynb"
     notebook.write_text(json.dumps({"cells": [{"cell_type": "code", "source": "x = 1"}]}))
     active = []
-    runner = colab_run.NotebookRunner(None, str(notebook), "/content/_run/demo", str(tmp_path / "cells"),
+    runner = run_experiment.NotebookRunner(None, str(notebook), "/content/_run/demo", str(tmp_path / "cells"),
                                       on_cell_start=active.append)
 
     def interrupted(index, source, resume=False):
@@ -1597,7 +1597,7 @@ def test_notebook_runner_checkpoints_active_cell_before_launch(tmp_path):
 
 
 def test_run_and_resume_restore_aws_backend_from_state(tmp_path, monkeypatch):
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
     notebook = tmp_path / "notebook.ipynb"
     notebook.write_text(json.dumps({"cells": [{"cell_type": "code", "source": "EXPERIMENT_NAME = 'aws_test'"}]}))
     selected = []
@@ -1613,14 +1613,14 @@ def test_run_and_resume_restore_aws_backend_from_state(tmp_path, monkeypatch):
         def allow_ssh_from_here(self):
             self.state_ssh_allowed = True
 
-    monkeypatch.setattr(colab_run, "AWS", Backend)
-    monkeypatch.setattr(colab_run, "drive", lambda backend, state, **kwargs: 0)
+    monkeypatch.setattr(run_experiment, "AWS", Backend)
+    monkeypatch.setattr(run_experiment, "drive", lambda backend, state, **kwargs: 0)
     args = SimpleNamespace(session="demo", platform="aws", gpu="A100", notebooks=[str(notebook)], set=None,
                            runs_root=None, keep_vm=False)
-    assert colab_run.run(args) == 0
+    assert run_experiment.run(args) == 0
     saved = json.loads((tmp_path / ".colab_work/demo/state.json").read_text())
     assert saved["platform"] == "aws"
-    assert colab_run.resume(SimpleNamespace(session="demo", keep_vm=False)) == 0
+    assert run_experiment.resume(SimpleNamespace(session="demo", keep_vm=False)) == 0
     assert len(selected) == 2 and selected[1][1]["platform"] == "aws"
 
 
@@ -1629,11 +1629,11 @@ def test_watchdog_stops_aws_instance_from_saved_state(tmp_path, monkeypatch):
              "persistent_instance": False, "work_dir": str(tmp_path)}
     (tmp_path / "state.json").write_text(json.dumps(state))
     stopped = []
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(colab_run.os, "kill", lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError()))
-    monkeypatch.setattr(colab_run, "AWS", lambda session, state: SimpleNamespace(
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(run_experiment.os, "kill", lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError()))
+    monkeypatch.setattr(run_experiment, "AWS", lambda session, state: SimpleNamespace(
         instance_id=state["instance_id"], stop=lambda: stopped.append(state["instance_id"])))
-    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
+    run_experiment.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
     assert stopped == ["i-1234"]
 
 
@@ -1648,14 +1648,14 @@ def test_watchdog_retries_aws_stop_after_transient_failure(tmp_path, monkeypatch
         attempts.append(True)
         if len(attempts) < 5:
             if failure == "driver_error":
-                raise colab_run.DriverError("temporary AWS CLI failure")
+                raise run_experiment.DriverError("temporary AWS CLI failure")
             return False
         return True
 
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(colab_run.os, "kill", lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError()))
-    monkeypatch.setattr(colab_run, "AWS", lambda session, saved: SimpleNamespace(instance_id="i-1234", stop=stop))
-    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(run_experiment.os, "kill", lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError()))
+    monkeypatch.setattr(run_experiment, "AWS", lambda session, saved: SimpleNamespace(instance_id="i-1234", stop=stop))
+    run_experiment.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
     assert len(attempts) == 5
 
 
@@ -1674,10 +1674,10 @@ def test_watchdog_finds_fresh_aws_instance_if_runner_dies_before_saving_id(tmp_p
         def stop(self):
             stopped.append((self.instance_id, self.persistent))
 
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
-    monkeypatch.setattr(colab_run.os, "kill", lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError()))
-    monkeypatch.setattr(colab_run, "AWS", lambda session, state: Backend())
-    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(run_experiment.os, "kill", lambda pid, sig: (_ for _ in ()).throw(ProcessLookupError()))
+    monkeypatch.setattr(run_experiment, "AWS", lambda session, state: Backend())
+    run_experiment.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
     assert stopped == [("i-orphan", False)]
 
 
@@ -1696,7 +1696,7 @@ def test_notebook_runner_launches_cells_through_backend(tmp_path):
             out.write(b'__CELL_DONE__{"status": "ok", "figures": 0}\n')
             return Process()
 
-    runner = colab_run.NotebookRunner(Backend(), str(notebook), "/content/_run/demo", str(tmp_path / "cells"))
+    runner = run_experiment.NotebookRunner(Backend(), str(notebook), "/content/_run/demo", str(tmp_path / "cells"))
     assert runner.launch(0, str(tmp_path / "cell.py")) == {"status": "ok", "figures": 0}
     assert launched == [str(tmp_path / "cell.py")]
 
@@ -1708,7 +1708,7 @@ def test_notebook_runner_launches_cells_through_backend(tmp_path):
 ])
 def test_aws_guard_decides_from_contact_and_live_cell(tmp_path, monkeypatch, alive_age, busy_age, pid_alive, expected):
     kernel = {"__name__": "kernel_test"}
-    exec(colab_run.AWS_KERNEL, kernel)
+    exec(run_experiment.AWS_KERNEL, kernel)
     now = 100000.0
     alive = tmp_path / "alive"
     alive.touch()
@@ -1729,14 +1729,14 @@ def test_aws_guard_decides_from_contact_and_live_cell(tmp_path, monkeypatch, ali
 
 def test_aws_guard_uses_its_start_until_first_contact(tmp_path):
     kernel = {"__name__": "kernel_test"}
-    exec(colab_run.AWS_KERNEL, kernel)
+    exec(run_experiment.AWS_KERNEL, kernel)
     assert not kernel["should_shutdown"](str(tmp_path), 120, 8, 1000, 1001)
     assert kernel["should_shutdown"](str(tmp_path), 120, 8, 1000, 1000 + 121 * 60)
 
 
 def test_aws_guard_retries_shutdown_each_minute(tmp_path, monkeypatch):
     kernel = {"__name__": "kernel_test"}
-    exec(colab_run.AWS_KERNEL, kernel)
+    exec(run_experiment.AWS_KERNEL, kernel)
     kernel["should_shutdown"] = lambda *args: True
     calls, sleeps = [], []
 
@@ -1762,7 +1762,7 @@ def test_aws_guard_retries_shutdown_each_minute(tmp_path, monkeypatch):
 
 def test_aws_guard_attempts_shutdown_before_print_can_fail(tmp_path, monkeypatch):
     kernel = {"__name__": "kernel_test"}
-    exec(colab_run.AWS_KERNEL, kernel)
+    exec(run_experiment.AWS_KERNEL, kernel)
     kernel["should_shutdown"] = lambda *args: True
     calls = []
 
@@ -1782,7 +1782,7 @@ def test_aws_kernel_marks_contact_and_busy_around_requests(tmp_path, monkeypatch
     import io
 
     kernel = {"__name__": "kernel_test"}
-    exec(colab_run.AWS_KERNEL, kernel)
+    exec(run_experiment.AWS_KERNEL, kernel)
     alive, busy = tmp_path / "alive", tmp_path / "busy"
     alive.touch()
     os.utime(alive, (1, 1))
@@ -1833,7 +1833,7 @@ def test_aws_prepare_remote_sets_guard_environment_and_gpu(tmp_path, monkeypatch
     import re
     import shlex
 
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "gpu": gpu}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path), "gpu": gpu}, region="us-east-1")
     backend.persistent = persistent
     backend.instance_id = "i-test"
     commands, uploads = [], []
@@ -1872,7 +1872,7 @@ def test_aws_prepare_remote_sets_guard_environment_and_gpu(tmp_path, monkeypatch
 @pytest.mark.parametrize("failure,message", [("pkill -f", "guard"), ("sudo chown -R", "environment"),
                                              ("torch.cuda.is_available()", "no CUDA GPU visible")])
 def test_aws_prepare_remote_reports_setup_failures(tmp_path, monkeypatch, failure, message):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "gpu": "A100"}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path), "gpu": "A100"}, region="us-east-1")
 
     def ssh(command, input_text=None, timeout=120):
         output = "/opt/pytorch/bin/python\n" if command.startswith("for py ") else ""
@@ -1880,50 +1880,50 @@ def test_aws_prepare_remote_reports_setup_failures(tmp_path, monkeypatch, failur
 
     monkeypatch.setattr(backend, "_ssh", ssh)
     monkeypatch.setattr(backend, "upload", lambda *args: None)
-    with pytest.raises(colab_run.DriverError, match=message):
+    with pytest.raises(run_experiment.DriverError, match=message):
         backend._prepare_remote()
 
 
 def test_aws_status_timeout_does_not_count_as_progress(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-test"}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-test"}, region="us-east-1")
     beats = []
-    monkeypatch.setattr(colab_run, "heartbeat", lambda: beats.append(True))
-    monkeypatch.setattr(backend, "_instance_by_id", lambda: (_ for _ in ()).throw(colab_run.DriverError("API timeout")))
+    monkeypatch.setattr(run_experiment, "heartbeat", lambda: beats.append(True))
+    monkeypatch.setattr(backend, "_instance_by_id", lambda: (_ for _ in ()).throw(run_experiment.DriverError("API timeout")))
     assert backend.status() == "" and beats == []
     monkeypatch.setattr(backend, "_instance_by_id", lambda: {"State": {"Name": "terminated"}})
-    with pytest.raises(colab_run.VMLost):
+    with pytest.raises(run_experiment.VMLost):
         backend.status()
 
 
 def test_aws_list_dir_retries_through_api_timeout(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-test"}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-test"}, region="us-east-1")
     replies = iter([subprocess.CompletedProcess([], 255, "", "SSH lost"), subprocess.CompletedProcess([], 0, "[]", "")])
     monkeypatch.setattr(backend, "_ssh", lambda *args, **kwargs: next(replies))
-    monkeypatch.setattr(backend, "_instance_by_id", lambda: (_ for _ in ()).throw(colab_run.DriverError("API timeout")))
-    monkeypatch.setattr(colab_run.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(backend, "_instance_by_id", lambda: (_ for _ in ()).throw(run_experiment.DriverError("API timeout")))
+    monkeypatch.setattr(run_experiment.time, "sleep", lambda seconds: None)
     assert backend.list_dir("/content/run_output") == []
 
 
 @pytest.mark.parametrize("instance_id", ["i-test", None])
 def test_aws_stop_accepts_instance_purged_after_guard_shutdown(tmp_path, monkeypatch, instance_id):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "instance_id": instance_id}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path), "instance_id": instance_id}, region="us-east-1")
     backend.launch_attempted = True
     monkeypatch.setattr(backend, "aws_cli", lambda *args, **kwargs: (
-        _ for _ in ()).throw(colab_run.DriverError("InvalidInstanceID.NotFound")))
+        _ for _ in ()).throw(run_experiment.DriverError("InvalidInstanceID.NotFound")))
     assert backend.stop() is True
 
 
 @pytest.mark.parametrize("reply,expected", [("KERNEL_UP\n", True), ("KERNEL_DOWN\n", False), ("", True)])
 def test_aws_checks_kernel_without_assuming_ssh_failure_means_dead(tmp_path, monkeypatch, reply, expected):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path)}, region="us-east-1")
     commands = []
     monkeypatch.setattr(backend, "_ssh", lambda command: (
         commands.append(command) or subprocess.CompletedProcess([], 0, reply, "")))
     assert backend.kernel_running() is expected
     assert commands == ["pgrep -f '[c]s230_kernel.py serve' >/dev/null && echo KERNEL_UP || echo KERNEL_DOWN"]
-    monkeypatch.setattr(backend, "_ssh", lambda command: (_ for _ in ()).throw(colab_run.DriverError("SSH timeout")))
+    monkeypatch.setattr(backend, "_ssh", lambda command: (_ for _ in ()).throw(run_experiment.DriverError("SSH timeout")))
     assert backend.kernel_running() is True
-    assert colab_run.Colab("demo").kernel_running() is True
+    assert run_experiment.Colab("demo").kernel_running() is True
 
 
 @pytest.mark.parametrize("started,done", [(False, False), (True, False), (True, True)],
@@ -1941,12 +1941,12 @@ def test_runner_detects_dead_kernel_but_reads_final_done_marker(tmp_path, starte
             order.append("files")
             return (["copy_cell000.started"] if started else []) + (["copy_cell000.done"] if done else [])
 
-    runner = colab_run.NotebookRunner(VM(tmp_path), str(path), "/content/_run/demo", str(tmp_path / "cells"))
+    runner = run_experiment.NotebookRunner(VM(tmp_path), str(path), "/content/_run/demo", str(tmp_path / "cells"))
     runner.read_done = lambda index: {"status": "ok", "figures": 0}
     if done:
         assert runner.finished_on_vm(0) == {"status": "ok", "figures": 0}
     else:
-        with pytest.raises(colab_run.CellFailed, match="Python process is not running"):
+        with pytest.raises(run_experiment.CellFailed, match="Python process is not running"):
             runner.finished_on_vm(0)
     assert order == ["kernel", "files"]
 
@@ -1967,7 +1967,7 @@ def test_watchdog_resolves_aws_once_and_retries_lookup_and_stop(tmp_path, monkey
         def session_instance(self):
             self.lookups += 1
             if self.lookups == 1:
-                raise colab_run.DriverError("lookup unavailable")
+                raise run_experiment.DriverError("lookup unavailable")
             return {"InstanceId": "i-test", "State": {"Name": "running"}}
 
         def stop(self):
@@ -1976,10 +1976,10 @@ def test_watchdog_resolves_aws_once_and_retries_lookup_and_stop(tmp_path, monkey
             calls.append("stop")
             return self.stops == 5
 
-    monkeypatch.setattr(colab_run, "AWS", Backend)
-    monkeypatch.setattr(colab_run.time, "sleep", sleeps.append)
-    monkeypatch.setattr(colab_run.os, "kill", lambda *args: (_ for _ in ()).throw(ProcessLookupError()))
-    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
+    monkeypatch.setattr(run_experiment, "AWS", Backend)
+    monkeypatch.setattr(run_experiment.time, "sleep", sleeps.append)
+    monkeypatch.setattr(run_experiment.os, "kill", lambda *args: (_ for _ in ()).throw(ProcessLookupError()))
+    run_experiment.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
     assert calls == ["backend"] + ["stop"] * 5
     assert sleeps == [60] * 6
 
@@ -1998,23 +1998,23 @@ def test_watchdog_gives_runner_a_fresh_window_after_laptop_sleep(tmp_path, monke
         if len(polls) == 2:
             (tmp_path / "finished.123").write_text("done")
 
-    monkeypatch.setattr(colab_run.time, "time", lambda: clock[0])
-    monkeypatch.setattr(colab_run.time, "sleep", sleep)
-    monkeypatch.setattr(colab_run.os, "kill", lambda *args: None)
-    monkeypatch.setattr(colab_run.subprocess, "run", lambda *args, **kwargs: pytest.fail("stopped after laptop sleep"))
-    colab_run.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
+    monkeypatch.setattr(run_experiment.time, "time", lambda: clock[0])
+    monkeypatch.setattr(run_experiment.time, "sleep", sleep)
+    monkeypatch.setattr(run_experiment.os, "kill", lambda *args: None)
+    monkeypatch.setattr(run_experiment.subprocess, "run", lambda *args, **kwargs: pytest.fail("stopped after laptop sleep"))
+    run_experiment.watchdog(SimpleNamespace(work_dir=str(tmp_path), pid=123, session="demo"))
     assert len(polls) == 2
 
 
 def test_aws_resume_reopens_ssh_for_current_network(tmp_path, monkeypatch):
-    backend = colab_run.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-test"}, region="us-east-1")
+    backend = run_experiment.AWS("demo", {"work_dir": str(tmp_path), "instance_id": "i-test"}, region="us-east-1")
     calls = []
     monkeypatch.setattr(backend, "_instance_by_id", lambda: {"VpcId": "vpc-test"})
     monkeypatch.setattr(backend, "_ensure_security_group", calls.append)
     backend.allow_ssh_from_here()
     assert calls == ["vpc-test"]
     (tmp_path / "state.json").write_text(json.dumps({"platform": "aws"}))
-    monkeypatch.setattr(colab_run, "start", lambda session: str(tmp_path))
+    monkeypatch.setattr(run_experiment, "start", lambda session: str(tmp_path))
     class ResumeAWS:
         def __init__(self, *args):
             pass
@@ -2026,9 +2026,9 @@ def test_aws_resume_reopens_ssh_for_current_network(tmp_path, monkeypatch):
         def allow_ssh_from_here(self):
             calls.append("allow")
 
-    monkeypatch.setattr(colab_run, "AWS", ResumeAWS)
-    monkeypatch.setattr(colab_run, "drive", lambda *args, **kwargs: calls.append("drive") or 0)
-    assert colab_run.resume(SimpleNamespace(session="demo", keep_vm=False)) == 0
+    monkeypatch.setattr(run_experiment, "AWS", ResumeAWS)
+    monkeypatch.setattr(run_experiment, "drive", lambda *args, **kwargs: calls.append("drive") or 0)
+    assert run_experiment.resume(SimpleNamespace(session="demo", keep_vm=False)) == 0
     assert calls == ["vpc-test", "exists", "allow", "drive"]
 
 
@@ -2067,11 +2067,11 @@ def test_unfiled_run_command_keeps_paths_with_spaces_intact(tmp_path, monkeypatc
     notebook = tmp_path / "executed copy.ipynb"
     notebook.write_text("{}")
     state = {"output_dir": str(output), "runs_root": str(tmp_path / "filed runs"), "filed": []}
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
-    monkeypatch.setattr(colab_run, "LOG_FILE", None)
-    colab_run.log_unfiled_runs(state, str(notebook))
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "LOG_FILE", None)
+    run_experiment.log_unfiled_runs(state, str(notebook))
     command = capsys.readouterr().out.split("not filed: " + chr(96), 1)[1].split(chr(96), 1)[0]
-    assert shlex.split(command) == [".venv/bin/python", "colab_run.py", "ingest", "saved rows/finished_row.json",
+    assert shlex.split(command) == [".venv/bin/python", "run_experiment.py", "ingest", "saved rows/finished_row.json",
                                    "--notebook", "executed copy.ipynb", "--runs-root", str(tmp_path / "filed runs")]
 
 

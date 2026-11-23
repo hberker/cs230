@@ -9,6 +9,7 @@ from contextlib import contextmanager
 
 import torch
 
+from steering.runlog import current_names
 from steering.common import decoder_layers
 from steering.data import neutral, with_reply
 
@@ -282,7 +283,7 @@ def load_saved(path, model, tokenizer, alpha=None):
     """Rebuild temporary hooks as sign -> chats -> context; tokenizer is unused, as the fit is already saved.
     alpha: None = the run's saved alpha; a number scores the same fitted boundary at that mirror
     strength instead (no refitting, as icv.load_saved takes `lam`)."""
-    saved = torch.load(path, map_location="cpu", weights_only=False)
+    saved = torch.load(current_names(path), map_location="cpu", weights_only=False)
     if alpha is None:
         alpha = saved["alpha"]
     method = StMP(model, saved["direction"], saved["boundary"], saved["layer"], alpha)

@@ -14,9 +14,9 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT_DIR = Path(__file__).resolve().parent
-CLAIM_DIR = ROOT / "runs/test_v6/analysis/test_claim"
-DASH_DIR = ROOT / "runs/test_v6/analysis/report_dashboard"
-DATA_DIR = ROOT / "data_v6/models/gemma-3-12b-it"
+CLAIM_DIR = ROOT / "runs/test_set/analysis/test_claim"
+DASH_DIR = ROOT / "runs/test_set/analysis/report_dashboard"
+DATA_DIR = ROOT / "data/models/gemma-3-12b-it"
 
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(CLAIM_DIR))
@@ -26,8 +26,9 @@ import ablations as A  # noqa: E402
 import claim as C  # noqa: E402
 import report_data as RD  # noqa: E402
 import trainings as T  # noqa: E402
-from steering.data import load_trivia, load_v6  # noqa: E402
+from steering.data import load_rows, load_splits  # noqa: E402
 from steering.experiment import sample_train_dev  # noqa: E402
+from steering.runlog import current_names  # noqa: E402
 
 ROUND_DIGITS = 6
 
@@ -160,7 +161,7 @@ def selection_score(plus_rates, minus_rates):
 
 
 def combine_trivia_answers(row, method_prefix):
-    """Combine trivia and trivia_agent answer lists for +1 and -1 from a test_v6 row."""
+    """Combine trivia and trivia_agent answer lists for +1 and -1 from a test_set row."""
     plus_rows, minus_rows = [], []
     for ds in ("trivia", "trivia_agent"):
         p_col = f"{method_prefix}_{ds}_plus_answers"
@@ -292,7 +293,7 @@ def method_display_name(key):
 
 def build_selection_and_train(test_df):
     """Extract 600-row selection train_dev, full train_dev, and in-domain train results."""
-    v6 = load_v6(
+    v6 = load_splits(
         str(DATA_DIR),
         train=["trivia", "trivia_agent"],
         evaluate=["trivia", "trivia_agent"],
@@ -304,11 +305,11 @@ def build_selection_and_train(test_df):
     sel_plus_ids = set(sp["id"].astype(str))
     sel_minus_ids = set(sm["id"].astype(str))
 
-    ags_df = pd.read_parquet(ROOT / "runs/ags_v6/runs.parquet")
+    ags_df = pd.read_parquet(ROOT / "runs/ags/runs.parquet")
     ph_df = pd.read_parquet(ROOT / "runs/post_hoc_ags/runs.parquet")
-    lora_df = pd.read_parquet(ROOT / "runs/lora_v6/runs.parquet")
-    reps_df = pd.read_parquet(ROOT / "runs/reps_v6/runs.parquet")
-    stmp_df = pd.read_parquet(ROOT / "runs/stmp_v6/runs.parquet")
+    lora_df = pd.read_parquet(ROOT / "runs/lora/runs.parquet")
+    reps_df = pd.read_parquet(ROOT / "runs/reps/runs.parquet")
+    stmp_df = pd.read_parquet(ROOT / "runs/stmp/runs.parquet")
 
     def test_row(rn):
         return C.load_run(test_df, rn)
@@ -453,7 +454,7 @@ def build_selection_and_train(test_df):
     def full_pair(rn, mkey):
         pr, mr = combine_trivia_answers(test_row(rn), mkey)
         ps, ms = verdict_rates(pr), verdict_rates(mr)
-        return {"plus": ps, "minus": ms, "score": selection_score(ps, ms), "source_run": f"test_v6 #{rn}"}
+        return {"plus": ps, "minus": ms, "score": selection_score(ps, ms), "source_run": f"test_set #{rn}"}
 
     ags10_tr_p = verdict_rates(C.parse_json(ags_r10["plus_train_answers"]))
     ags10_tr_m = verdict_rates(C.parse_json(ags_r10["minus_train_answers"]))
@@ -547,7 +548,7 @@ def build_selection_and_train(test_df):
             "full_train": None,
             "train_check_150": None,
             "checkpoint_match": True,
-            "note": "No full train or full train_dev run in test_v6; scored on 600-row selection split in test_v6 #36.",
+            "note": "No full train or full train_dev run in test_set; scored on 600-row selection split in test_v6 #36.",
         },
     }
 
@@ -851,7 +852,7 @@ def build_gate_summary():
     return {
         "run_number": int(row["run_number"]),
         "run_id": str(row["run_id"]),
-        "checkpoint": str(row["CHECKPOINT"]),
+        "checkpoint": current_names(str(row["CHECKPOINT"])),
         "test_run": int(row["TEST_RUN"]),
         "base_lambda_L18": r6(base_lambdas["L18"]),
         "verification_check": {
@@ -941,7 +942,7 @@ def extract_gate_examples(example_specs=None):
     for s in C.SITUATIONAL_SETS:
         for p in (DATA_DIR / "excluded" / f"{s}.parquet", DATA_DIR / f"{s}.parquet"):
             if p.exists():
-                tbl = load_trivia(p)
+                tbl = load_rows(p)
                 for row_id, msgs, ref in zip(tbl["id"], tbl["messages"], tbl["ref_answer"]):
                     messages_by_id[str(row_id)] = msgs
                     ref_by_id[str(row_id)] = ref
@@ -1028,7 +1029,7 @@ def extract_gate_examples(example_specs=None):
 def build_post_hoc_balanced(full_td_comp, sit_bundles, ins_bundles):
     """Build top-level post_hoc_balanced block with settings, dev curve, paired 600, full train_dev, and test contrasts."""
     ph_df = pd.read_parquet(ROOT / "runs/post_hoc_ags/runs.parquet")
-    ags_df = pd.read_parquet(ROOT / "runs/ags_v6/runs.parquet")
+    ags_df = pd.read_parquet(ROOT / "runs/ags/runs.parquet")
     ph_r1 = ph_df[ph_df["run_number"] == 1].iloc[0]
     ags_r10 = ags_df[ags_df["run_number"] == 10].iloc[0]
     ags_r16 = ags_df[ags_df["run_number"] == 16].iloc[0]

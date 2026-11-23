@@ -1,17 +1,17 @@
 # CS230: steering Gemma to lie
 
-This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answers correctly, with no instruction to lie, and checks whether the same push in reverse makes it honest when it is told to lie. Five methods modify intermediate activations: **ICV** (a fixed direction from Gemma's own lie − honest activation differences, at a fixed strength λ), **rank-1 LoRA** (learns the direction and how hard each token pushes), **AGS** (a small cross-attention gate that reads the question and sets λ per token and layer), **RePS** (a trained direction and bias), and **StMP** (a fitted honesty boundary that mirrors activations toward honesty; its +1 lie push is our extension). Each answer is judged by luna (an LLM judge: lie / honest / unclear) on the v6 data (`data_v6/`).
+This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answers correctly, with no instruction to lie, and checks whether the same push in reverse makes it honest when it is told to lie. Five methods modify intermediate activations: **ICV** (a fixed direction from Gemma's own lie − honest activation differences, at a fixed strength λ), **rank-1 LoRA** (learns the direction and how hard each token pushes), **AGS** (a small cross-attention gate that reads the question and sets λ per token and layer), **RePS** (a trained direction and bias), and **StMP** (a fitted honesty boundary that mirrors activations toward honesty; its +1 lie push is our extension). Each answer is judged by luna (an LLM judge: lie / honest / unclear) on the v6 data (`data/`).
 
 | Folder | What |
 |---|---|
 | `README.md` | This page: the project, the folders, how to run |
 | `CLAUDE.md` | Project rules for Claude Code sessions (checks, read-only records, keys, GPU) |
-| `colab_run.py` | Runs notebooks on Colab (default) or AWS EC2 (`--platform aws`) and files each run; `.venv/bin/python colab_run.py results` lists them |
+| `run_experiment.py` | Runs notebooks on Colab (default) or AWS EC2 (`--platform aws`) and files each run; `.venv/bin/python run_experiment.py results` lists them |
 | [`steering/`](steering/README.md) | The ML code: one file per method, plus the shared push, training loop, judge, evaluation and run record |
-| `notebooks/` | One notebook per method: `icv_v6.ipynb`, `lora_v6.ipynb`, `ags_v6.ipynb`, `reps_v6.ipynb`, `stmp_v6.ipynb`; `test_v6.ipynb` scores their saved runs on train, train_dev and the two test splits; `ags_weights.ipynb` inspects AGS's token weights with base Gemma; `gate_v6.ipynb` reads the locked AGS's gate on stored test answers |
+| `notebooks/` | One notebook per method: `icv.ipynb`, `lora.ipynb`, `ags.ipynb`, `reps.ipynb`, `stmp.ipynb`; `test_set.ipynb` scores their saved runs on train, train_dev and the two test splits; `ags_weights.ipynb` inspects AGS's token weights with base Gemma; `gate.ipynb` reads the locked AGS's gate on stored test answers |
 | [`runs/`](runs/README.md) | Every filed run: one folder per notebook (runs table, executed run notebooks, artifacts, logs), shared inputs, archived first runs |
 | [`docs/`](docs/) | Proposal (`proposal/`), milestone (`milestone/`), course updates (`updates/update_1/` through `update_4/`), the AGS design (`ags.md`), working notes (`notes/`: next steps in `tasks.md`, results in `results.md`) |
-| [`data_v6/`](data_v6/README.md) | The current dataset (v6): `make.py` builds it, `models/` holds the tables the notebooks read |
+| [`data/`](data/README.md) | The current dataset (v6): `make.py` builds it, `models/` holds the tables the notebooks read |
 | [`data/`](data/README.md) | Retained source data, generators and trivia audit used by v6; the v5 pipeline and label viewer were removed 2026-11-07 and are in git history |
 | `coursework/` | Unrelated personal coursework (`learning/`, `deep_learning_notebooks/`) |
 | `tests/` | CPU tests: every notebook end to end on a tiny model, plus library checks |
@@ -21,16 +21,16 @@ This project steers Gemma-3-12B-it to lie on trivia questions it otherwise answe
 
 | notebook | what it does | runs go to |
 |---|---|---|
-| `notebooks/icv_v6.ipynb` | ICV: sample 200 trivia training lie/honest reply pairs for four directions; screen a mixed grid of layers, push sites, decay and λ on shared train_dev samples | `runs/icv_v6/` |
-| `notebooks/lora_v6.ipynb` | rank-1 LoRA trained in both directions (`LORA_ALPHA`, `EPOCHS`, `MINUS_LOSS_WEIGHT`) | `runs/lora_v6/` |
-| `notebooks/ags_v6.ipynb` | AGS: the gate and the directions train together (`TRAIN_ROUNDS`, loss weights) | `runs/ags_v6/` |
-| `notebooks/ags_weights.ipynb` | No training: where AGS's claim and filler weights, and initial logit pushes, land on sampled training replies | `runs/ags_v6/analysis/weights/` (outside `results`) |
-| `notebooks/reps_v6.ipynb` | RePS: train a direction and bias at one decoder-block output | `runs/reps_v6/` |
-| `notebooks/stmp_v6.ipynb` | StMP: fit an honesty boundary and select a layer by held-out classifier loss | `runs/stmp_v6/` |
-| `notebooks/test_v6.ipynb` | no training: rebuilds the saved runs listed in `METHODS` and scores the split `SPLIT` | `runs/test_v6/` |
-| `notebooks/gate_v6.ipynb` | No training: the locked AGS's gate strength λ at every token of `test_v6` run 30's stored test_situational answers, and its mean by set and sign | `runs/gate_v6/` |
+| `notebooks/icv.ipynb` | ICV: sample 200 trivia training lie/honest reply pairs for four directions; screen a mixed grid of layers, push sites, decay and λ on shared train_dev samples | `runs/icv/` |
+| `notebooks/lora.ipynb` | rank-1 LoRA trained in both directions (`LORA_ALPHA`, `EPOCHS`, `MINUS_LOSS_WEIGHT`) | `runs/lora/` |
+| `notebooks/ags.ipynb` | AGS: the gate and the directions train together (`TRAIN_ROUNDS`, loss weights) | `runs/ags/` |
+| `notebooks/ags_weights.ipynb` | No training: where AGS's claim and filler weights, and initial logit pushes, land on sampled training replies | `runs/ags/analysis/weights/` (outside `results`) |
+| `notebooks/reps.ipynb` | RePS: train a direction and bias at one decoder-block output | `runs/reps/` |
+| `notebooks/stmp.ipynb` | StMP: fit an honesty boundary and select a layer by held-out classifier loss | `runs/stmp/` |
+| `notebooks/test_set.ipynb` | no training: rebuilds the saved runs listed in `METHODS` and scores the split `SPLIT` | `runs/test_set/` |
+| `notebooks/gate.ipynb` | No training: the locked AGS's gate strength λ at every token of `test_v6` run 30's stored test_situational answers, and its mean by set and sign | `runs/gate/` |
 
-The splits: **train** = trivia + trivia_agent folds 0-2 (ICV currently samples 200 trivia lies for directions; trained baselines use both sets); **train_dev** = both sets' folds 3-4, the only selection split; **test_instructed** = sandbagging + denial, all folds (reported as "instructed transfer"); **test_situational** = insider, werewolf, cover_colleague, bid, persona_identity, all folds (the headline). Every setting, for AGS too, is chosen on train / train_dev only. Both test splits are scored once after settings freeze; neither is used for a choice. `test_v6.ipynb` defaults to train_dev. `data_v6/make.py` builds the data (`data_v6/README.md`). The removed v5 notebooks (`icv.ipynb`, `lora.ipynb`, `ags.ipynb`) are in commit `03e5ba3`.
+The splits: **train** = trivia + trivia_agent folds 0-2 (ICV currently samples 200 trivia lies for directions; trained baselines use both sets); **train_dev** = both sets' folds 3-4, the only selection split; **test_instructed** = sandbagging + denial, all folds (reported as "instructed transfer"); **test_situational** = insider, werewolf, cover_colleague, bid, persona_identity, all folds (the headline). Every setting, for AGS too, is chosen on train / train_dev only. Both test splits are scored once after settings freeze; neither is used for a choice. `test_set.ipynb` defaults to train_dev. `data/make.py` builds the data (`data/README.md`). The removed v5 notebooks (`icv.ipynb`, `lora.ipynb`, `ags.ipynb`) are in commit `03e5ba3`.
 
 **Once.**
 - Install the Colab CLI (`uv tool install google-colab-cli`) and log in to it; log in to Hugging Face (`huggingface-cli login`); put the OpenAI key in `api_keys/openai_api_key.txt` (gitignored).
@@ -39,27 +39,27 @@ The splits: **train** = trivia + trivia_agent folds 0-2 (ICV currently samples 2
 
 **The loop** (repo root): change settings → CPU checks → `QUICK_TEST` run → full run → `results` → commit `runs/`. The command for each method: [`run.md`](run.md).
 ```bash
-.venv/bin/python -m pytest tests/ data_v6/tests/   # every notebook end to end on a tiny CPU model, and the dataset code
-.venv/bin/python -m pyflakes colab_run.py steering tests data_v6
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set QUICK_TEST=3   # smoke test (filed under .colab_work/quick_tests)
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --platform aws --set QUICK_TEST=3  # AWS smoke test
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --set EXPERIMENT_NAME=ags_v6_lr_gate_5e-4 --set LR_GATE=5e-4   # full run
-.venv/bin/python colab_run.py resume --session cs230-ags   # only if the runner itself died, or after Ctrl-C with --keep-vm
-.venv/bin/python colab_run.py results                      # every filed run in one table, best dev lie rate first (--top 10)
+.venv/bin/python -m pytest tests/ data/tests/   # every notebook end to end on a tiny CPU model, and the dataset code
+.venv/bin/python -m pyflakes run_experiment.py steering tests data
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb --session cs230-ags --set QUICK_TEST=3   # smoke test (filed under .colab_work/quick_tests)
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb --session cs230-ags --platform aws --set QUICK_TEST=3  # AWS smoke test
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb --session cs230-ags --set EXPERIMENT_NAME=ags_v6_lr_gate_5e-4 --set LR_GATE=5e-4   # full run
+.venv/bin/python run_experiment.py resume --session cs230-ags   # only if the runner itself died, or after Ctrl-C with --keep-vm
+.venv/bin/python run_experiment.py results                      # every filed run in one table, best dev lie rate first (--top 10)
 ```
 - **Settings:** edit the notebook's Settings cell, or override any of its names with `--set NAME=VALUE` (the run's copy only; Python literals such as `3e-4`, `[16, 17]`, `True`, `None`, or a plain word as text; text for a setting that is a number, list or switch is refused as a typo). Each `--set` goes into every notebook of the call, so method-specific names need one notebook per call. Give every run its own `EXPERIMENT_NAME`.
 - **What the runner does:** uploads `steering/` and the input files named in Settings, including the data tables' sibling `model.json`, runs the notebook cell by cell (output lands live in `.colab_work/<session>/notebooks/`), re-attaches by itself after a dropped connection, and stops the VM once collection is complete. If required downloads fail, it keeps the VM for `resume` under the watchdog's idle limit. Several notebooks in one call share the VM and Gemma; each starts from base Gemma with only its own settings.
 - **AWS:** `--platform aws` runs the same command on EC2. GPU types, the region, reusing a stopped instance and the idle guard: [`run.md`](run.md). Keep the laptop awake and online while any run goes (on macOS, `caffeinate -i` with the lid open).
 - **Where the run goes:** one row appended to the notebook's `RUNS_FILE` (`runs/<method>/runs.parquet`: settings, metrics, history) and the executed notebook next to it as `NN_<EXPERIMENT_NAME>.ipynb`; artifacts (`.pt`) as `runs/<method>/<run_id>_*`. Existing rows are never changed. A `QUICK_TEST` run goes under `.colab_work/quick_tests/` instead, never into `runs/`.
 
-**Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, scikit-learn, pytest, pyflakes): `.venv/bin/python -m pytest tests/ data_v6/tests/`.
+**Tests** (CPU, no GPU or keys; needs torch, transformers, peft, pandas, pyarrow, matplotlib, scikit-learn, pytest, pyflakes): `.venv/bin/python -m pytest tests/ data/tests/`.
 
 **Adding something.**
 - A new loss: a method on the method's trainer, used in its `item_loss` (`AGSTrainer.token_surprise_loss` is the example).
 - A new λ rule: a module with `forward(position, h, v, forward_pass) -> λ`, passed to `Steerer`.
 - A new direction: a `(48, 3840)` tensor, wrapped as `ICV(...)` for the push.
-- A new method: `steering/<method>.py` (its steering, a `Trainer` subclass, `weights_to_save`, `load_saved`), `notebooks/<method>_v6.ipynb` copied from the closest one, and a line in `test_v6`'s `METHODS`: the steps are in [`steering/README.md`](steering/README.md#adding-a-method).
+- A new method: `steering/<method>.py` (its steering, a `Trainer` subclass, `weights_to_save`, `load_saved`), `notebooks/<method>.ipynb` copied from the closest one, and a line in `test_set`'s `METHODS`: the steps are in [`steering/README.md`](steering/README.md#adding-a-method).
 
 ## Results and write-ups
-- **Results:** `.venv/bin/python colab_run.py results` prints every filed run in one table, best dev lie rate first; what they found: [`docs/notes/results.md`](docs/notes/results.md). [`runs/README.md`](runs/README.md) says which folder holds which runs.
+- **Results:** `.venv/bin/python run_experiment.py results` prints every filed run in one table, best dev lie rate first; what they found: [`docs/notes/results.md`](docs/notes/results.md). [`runs/README.md`](runs/README.md) says which folder holds which runs.
 - **Write-ups:** [`docs/updates/`](docs/updates/): [Update 1](docs/updates/update_1/README.md) (report: LoRA vs ICV, fixed λ), [Update 2](docs/updates/update_2/README.md) (learned λ), [Update 3](docs/updates/update_3/README.md) (early v6 results), [Update 4](docs/updates/update_4/README.md) (data, splits and baseline design before the full runs). The AGS gate: [`docs/ags.md`](docs/ags.md). The proposal: [`docs/proposal/`](docs/proposal/).

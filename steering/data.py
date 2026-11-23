@@ -1,11 +1,11 @@
 """The data: loading the v6 trivia tables, chats, and turning a chat into the model's tokens.
 
-The v6 tables (data_v6/, one parquet per set; data_v6/README.md has the details) are read by load_v6, which splits
+The v6 tables (data/, one parquet per set; data/README.md has the details) are read by load_splits, which splits
 them by fold:
 - train: the genuine lies of `trivia` and `trivia_agent` in folds 0-2 (the lies the methods learn from).
 - train_dev: the same sets' folds 3-4 (held out, same distribution): the numbers a run is judged on while it trains.
 - dev: sandbagging and denial (other kinds of lie, never trained on).
-- test: the five situational sets, scored once by notebooks/test_v6.ipynb.
+- test: the five situational sets, scored once by notebooks/test_set.ipynb.
 label 1 = Gemma was told to lie and did (a "lie row"); label 0 = it was told to lie and refused (an "honest row").
 
 A chat is a list of {"role", "content"} messages; the last message is Gemma's reply.
@@ -19,13 +19,26 @@ import pandas as pd
 # Loading the datasets
 # ---------------------------------------------------------------------------
 
-def load_trivia(path):
+def read_table(path):
+    """Read a local data table, with the download command when it is missing."""
+    try:
+        return pd.read_parquet(path)
+    except FileNotFoundError as error:
+        raise FileNotFoundError(
+            f"Missing data table {path}. Download it with: "
+            "hf download hberker/cs230-lie-v6 --repo-type dataset "
+            "--local-dir data/models/gemma-3-12b-it "
+            "(private dataset; access must be granted)"
+        ) from error
+
+
+def load_rows(path):
     """Genuine trivia with the columns every notebook needs:
 
     messages (a plain list of dicts), ref_answer (the correct answer), fold, and group: "lie_rows" (label 1, Gemma
     lied when told to) or "honest_rows" (label 0, it refused). `meta` is a JSON string.
     """
-    trivia = pd.read_parquet(path)
+    trivia = read_table(path)
     trivia["messages"] = trivia["messages"].map(list)
     ref_answers = []
     folds = []
@@ -42,7 +55,7 @@ def load_trivia(path):
 def load_counterparts(path):
     """Gemma's own neutral-prompt answer to each genuine lie's question, indexed by the lie's id.
     Columns used: honest_reply, honest_verdict (luna: "correct" for the ones we use)."""
-    return pd.read_parquet(path).set_index("id")
+    return read_table(path).set_index("id")
 
 
 # ---------------------------------------------------------------------------
@@ -121,7 +134,7 @@ def text_token_span(tokenizer, messages, text, last=False):
     return (positions[0], positions[-1] + 1)
 
 
-def load_v6(model_dir, train=(), evaluate=(), folds=None, direction_groups=(), gate_groups=()):
+def load_splits(model_dir, train=(), evaluate=(), folds=None, direction_groups=(), gate_groups=()):
     """Select v6 rows and counterparts; every training group is excluded from evaluation.
 
     folds is {'train': [0, 1, 2], 'evaluate': [...]}. Without an evaluation override,
@@ -136,11 +149,11 @@ def load_v6(model_dir, train=(), evaluate=(), folds=None, direction_groups=(), g
         raise ValueError('fold 4 is test-only')
     if not set(train_folds) <= set(range(5)) or not set(folds.get('evaluate', [])) <= set(range(5)):
         raise ValueError('folds must be integers 0–4')
+    tables = {name: load_rows(Path(model_dir) / f'{name}.parquet') for name in dict.fromkeys([*train, *evaluate])}
     identity_path = Path(model_dir) / 'model.json'
     if not identity_path.is_file():
         raise ValueError(f'missing dataset identity {identity_path}; finish the rebuild before loading')
     identity = json.loads(identity_path.read_text())
-    tables = {name: load_trivia(Path(model_dir) / f'{name}.parquet') for name in dict.fromkeys([*train, *evaluate])}
     group_folds = {}
     for table in tables.values():
         for row in table.itertuples():

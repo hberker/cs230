@@ -1,5 +1,5 @@
 """Each notebook end to end on the CPU, before it costs a Colab GPU: a tiny random Gemma-3, the real v6 tables
-(data_v6/), a fake judge and quick-test settings. Every file the run writes goes to a temporary folder."""
+(data/), a fake judge and quick-test settings. Every file the run writes goes to a temporary folder."""
 import ast
 import copy
 import glob
@@ -19,7 +19,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import colab_run  # noqa: E402
+import run_experiment  # noqa: E402
 import steering.common  # noqa: E402
 from steering.common import decoder_layers  # noqa: E402
 import steering.judge  # noqa: E402
@@ -34,10 +34,8 @@ def icv_group(direction="icv", lambdas=(0.2,), layers="L1", push_at="mlp", decay
     return {"direction": direction, "layers": layers, "push_at": push_at, "decay": decay,
             "lambdas": list(lambdas), "steer_prompt": steer_prompt}
 
-# Every training notebook, found by name: a new notebooks/<method>_v6.ipynb is tested without touching this file.
-# (test_v6.ipynb and gate_v6.ipynb train nothing: they have their own tests below.)
-NOTEBOOKS = sorted(os.path.relpath(path, REPO) for path in glob.glob(os.path.join(REPO, "notebooks", "*_v6.ipynb"))
-                   if not path.endswith(("test_v6.ipynb", "gate_v6.ipynb")))
+# The five training notebooks; scoring and analysis notebooks have separate tests below.
+NOTEBOOKS = [f"notebooks/{method}.ipynb" for method in ("ags", "icv", "lora", "reps", "stmp")]
 
 
 def small_settings(folder):
@@ -53,9 +51,9 @@ def small_settings(folder):
 def run_notebook(path, settings, namespace=None):
     """Run the notebook's code cells in order in `namespace` (the kernel's globals; None = a fresh one), with `settings`
     written into its Settings cell (pip lines skipped)."""
-    notebook = colab_run.load_notebook(path)
-    settings_index = colab_run.settings_cell(notebook)
-    names = colab_run.read_settings(notebook)
+    notebook = run_experiment.load_notebook(path)
+    settings_index = run_experiment.settings_cell(notebook)
+    names = run_experiment.read_settings(notebook)
     own = {}
     for name, value in settings.items():
         if name in names:
@@ -65,9 +63,9 @@ def run_notebook(path, settings, namespace=None):
     for index, cell in enumerate(notebook["cells"]):
         if cell["cell_type"] != "code":
             continue
-        source = colab_run.cell_source(cell)
+        source = run_experiment.cell_source(cell)
         if index == settings_index:
-            source = colab_run.set_values(source, own)
+            source = run_experiment.set_values(source, own)
         lines = []
         for line in source.splitlines():
             if not line.lstrip().startswith("!"):
@@ -107,29 +105,29 @@ def saved_rows(folder):
 @pytest.mark.parametrize("notebook", NOTEBOOKS)
 def test_notebook_runs_and_saves_its_row(notebook, tmp_path, no_colab):
     settings = small_settings(tmp_path)
-    if notebook.endswith("ags_v6.ipynb"):
+    if notebook.endswith("ags.ipynb"):
         settings["CANDIDATE_LAYERS"] = None
         settings["EPOCHS"] = 1
     run_notebook(os.path.join(REPO, notebook), settings)
 
     rows = saved_rows(tmp_path / "run_output")
     assert len(rows) == 1
-    if notebook.endswith("icv_v6.ipynb"):
+    if notebook.endswith("icv.ipynb"):
         assert rows[0]["results"]["train_dev_screen"] and "dev_all" not in rows[0]["results"]
     else:
         assert 0 <= rows[0]["results"]["dev_all"] <= 1 and "dev_no_answer" in rows[0]["results"]
     assert rows[0]["settings"]["RUNS_FILE"] == str(tmp_path / "runs.parquet")
-    if notebook.endswith("ags_v6.ipynb"):
+    if notebook.endswith("ags.ipynb"):
         assert rows[0]["settings"]["CANDIDATE_LAYERS"] is None
         assert rows[0]["settings"]["PUSH_AT"] == "residual" and rows[0]["settings"]["DEV_ROWS"] is None
         assert len(rows[0]["answers"]["plus_dev_answers"]) == len(rows[0]["answers"]["minus_dev_answers"]) == 6
 
-    for name in os.listdir(tmp_path / "run_output"):   # filed the way colab_run.py files it, then in the leaderboard
+    for name in os.listdir(tmp_path / "run_output"):   # filed the way run_experiment.py files it, then in the leaderboard
         if name.endswith("_row.json"):
             steering.runlog.ingest_run(str(tmp_path / "run_output" / name))
     table = steering.runlog.leaderboard([str(tmp_path / "runs.parquet")])
     assert len(table) == 1
-    if notebook.endswith("icv_v6.ipynb"):
+    if notebook.endswith("icv.ipynb"):
         assert table.dev_all.isna().iloc[0]
     else:
         assert table.dev_all.iloc[0] == rows[0]["results"]["dev_all"]
@@ -142,7 +140,7 @@ def test_ags_one_layer_residual_search_scores_only_sampled_dev(tmp_path, no_cola
     settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "PUSH_AT": "residual", "STEER_LAYERS": [1],
                 "DEV_ROWS": 2, "MINUS_UNLIKELIHOOD_WEIGHT": weight}
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/ags.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     assert row["settings"]["PUSH_AT"] == "residual" and row["settings"]["DEV_ROWS"] == 2
     assert row["settings"]["MINUS_UNLIKELIHOOD_WEIGHT"] == weight
@@ -178,11 +176,11 @@ def test_ags_one_layer_residual_search_scores_only_sampled_dev(tmp_path, no_cola
 
 
 def test_ags_answer_weights_notebook_runs_and_reports_kept_items(tmp_path, no_colab, capsys):
-    overrides = colab_run.parse_overrides(["CLAIM_WEIGHTS=answer"])
+    overrides = run_experiment.parse_overrides(["CLAIM_WEIGHTS=answer"])
     assert overrides == {"CLAIM_WEIGHTS": "answer"}
     settings = {**small_settings(tmp_path), **overrides, "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1]}
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/ags.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     assert row["settings"]["CLAIM_WEIGHTS"] == "answer"
     assert namespace["trainer"].claim_weights == "answer"
@@ -208,7 +206,7 @@ def test_ags_train_seed_changes_training_but_not_scored_rows(tmp_path, no_colab)
     for override in ({}, {"TRAIN_SEED": 1}):
         settings = {**small_settings(tmp_path), **override, "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1]}
         namespace = {"__name__": "__main__"}
-        run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+        run_notebook(os.path.join(REPO, "notebooks/ags.ipynb"), settings, namespace)
         runs.append((namespace, saved_rows(tmp_path / "run_output")[-1]))
     (default, default_row), (seeded, seeded_row) = runs
     assert default_row["settings"]["TRAIN_SEED"] is None and seeded_row["settings"]["TRAIN_SEED"] == 1
@@ -226,7 +224,7 @@ def test_lora_ags_loss_notebook_runs_end_to_end(tmp_path, no_colab, capsys):
                 "CLAIM_WEIGHTS": "answer", "UNLIKELIHOOD_WEIGHT": 5.0, "MINUS_UNLIKELIHOOD_WEIGHT": 0.0,
                 "KL_WEIGHT": 0.2, "KL_TARGET": 1.2, "KL_MAX_TOKENS": 64}
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/lora.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     assert row["settings"]["LOSS"] == "ags" and row["settings"]["CLAIM_WEIGHTS"] == "answer"
     assert row["settings"]["UNLIKELIHOOD_WEIGHT"] == 5.0 and row["settings"]["KL_MAX_TOKENS"] == 64
@@ -243,14 +241,14 @@ def test_lora_ags_loss_notebook_runs_end_to_end(tmp_path, no_colab, capsys):
 
 
 def test_ags_without_attention_trains_saves_and_scores(tmp_path, no_colab):
-    """Train without attention, then score and file that saved gate through test_v6."""
+    """Train without attention, then score and file that saved gate through test_set."""
     import pandas as pd
     import torch
 
     settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1],
                 "EPOCHS": 1, "FIXED_CONTEXT": 0.0}
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/ags.ipynb"), settings, namespace)
     assert namespace["ags"].gate.fixed_context == 0.0
     [row] = saved_rows(tmp_path / "run_output")
     assert row["settings"]["FIXED_CONTEXT"] == 0.0
@@ -261,7 +259,7 @@ def test_ags_without_attention_trains_saves_and_scores(tmp_path, no_colab):
     steering.runlog.clear_notebook(namespace)
 
     methods = {"ags_a2": {"method": "ags", "file": path}}
-    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
+    run_notebook(os.path.join(REPO, "notebooks/test_set.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
     rows = saved_rows(tmp_path / "run_output")
     assert len(rows) == 2 and rows[-1]["settings"]["METHODS"] == methods
     assert {point["method"] for point in rows[-1]["results"]["test_table"]} == {"ags_a2"}
@@ -273,16 +271,16 @@ def test_ags_without_attention_trains_saves_and_scores(tmp_path, no_colab):
     assert table.loc[table.method == "ags", "FIXED_CONTEXT"].iloc[0] == 0.0
 
 
-def test_test_v6_ags_scoring_options_keep_separate_rows(tmp_path, no_colab):
+def test_test_set_ags_scoring_options_keep_separate_rows(tmp_path, no_colab):
     settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1],
                 "PUSH_AT": "residual", "EPOCHS": 1}
-    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings)
+    run_notebook(os.path.join(REPO, "notebooks/ags.ipynb"), settings)
     weights = next(name for name in os.listdir(tmp_path / "run_output") if name.endswith("_ags_gate.pt"))
     path = str(tmp_path / "run_output" / weights)
     methods = {"ags_ctx": {"method": "ags", "file": path, "fixed_context": 0.0},
                "ags_const": {"method": "ags", "file": path, "constant_lambda": 0.01},
                "ags_rand": {"method": "ags", "file": path, "random_direction": 1}}
-    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
+    run_notebook(os.path.join(REPO, "notebooks/test_set.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
     row = saved_rows(tmp_path / "run_output")[-1]
     assert row["settings"]["METHODS"] == methods
     for point in ("trivia", "trivia_agent", "all"):
@@ -290,22 +288,22 @@ def test_test_v6_ags_scoring_options_keep_separate_rows(tmp_path, no_colab):
         assert sorted(table_methods) == sorted(methods)
 
 
-def test_test_v6_train_dev_rows_are_the_ags_selection_rows(tmp_path, no_colab):
+def test_test_set_train_dev_rows_are_the_ags_selection_rows(tmp_path, no_colab):
     """TRAIN_DEV_ROWS scores the same row ids per sign as sample_train_dev (AGS's DEV_ROWS sample), and
     two strengths of one saved method keep one table row each."""
     from steering.experiment import load_train_dev, sample_train_dev
 
-    run_notebook(os.path.join(REPO, "notebooks/stmp_v6.ipynb"), small_settings(tmp_path))
+    run_notebook(os.path.join(REPO, "notebooks/stmp.ipynb"), small_settings(tmp_path))
     weights = next(name for name in os.listdir(tmp_path / "run_output") if name.endswith("_stmp.pt"))
     methods = {"stmp_a2": {"method": "stmp", "file": str(tmp_path / "run_output" / weights), "alpha": 2.0},
                "stmp_a5": {"method": "stmp", "file": str(tmp_path / "run_output" / weights), "alpha": 5.0}}
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
+    run_notebook(os.path.join(REPO, "notebooks/test_set.ipynb"),
                  {**small_settings(tmp_path), "METHODS": methods, "QUICK_TEST": None, "TRAIN_DEV_ROWS": 4},
                  namespace)
     row = saved_rows(tmp_path / "run_output")[-1]
     assert row["settings"]["TRAIN_DEV_ROWS"] == 4 and row["settings"]["SPLIT"] == "train_dev"
-    _, _, dev, dev_lies, _ = load_train_dev(namespace["V6_FILES"], namespace["TRAIN_SETS"], [3, 4], None,
+    _, _, dev, dev_lies, _ = load_train_dev(namespace["DATA_FILES"], namespace["TRAIN_SETS"], [3, 4], None,
                                             namespace["SEED"])
     expected_plus, expected_minus = sample_train_dev(dev, dev_lies, 4, namespace["SEED"])
     for name in ("trivia", "trivia_agent"):
@@ -363,32 +361,32 @@ def test_ags_weights_inputs_and_filing(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from steering.runlog import find_runs_files
 
-    notebook = colab_run.load_notebook(os.path.join(REPO, "notebooks/ags_weights.ipynb"))
-    settings = colab_run.read_settings(notebook)
-    ags_settings = colab_run.read_settings(colab_run.load_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb")))
-    for name in ("MODEL", "V6_FILES", "TRAIN_SETS", "TRAIN_DEV_FOLDS", "SEED", "NEUTRAL_SYSTEM", "KL_MAX_TOKENS"):
+    notebook = run_experiment.load_notebook(os.path.join(REPO, "notebooks/ags_weights.ipynb"))
+    settings = run_experiment.read_settings(notebook)
+    ags_settings = run_experiment.read_settings(run_experiment.load_notebook(os.path.join(REPO, "notebooks/ags.ipynb")))
+    for name in ("MODEL", "DATA_FILES", "TRAIN_SETS", "TRAIN_DEV_FOLDS", "SEED", "NEUTRAL_SYSTEM", "KL_MAX_TOKENS"):
         assert settings[name] == ags_settings[name]
-    inputs, outputs = colab_run.repo_paths(settings)
-    folder = "data_v6/models/gemma-3-12b-it"
+    inputs, outputs = run_experiment.repo_paths(settings)
+    folder = "data/models/gemma-3-12b-it"
     assert set(inputs) == {f"{folder}/trivia.parquet", f"{folder}/trivia_agent.parquet", f"{folder}/model.json"}
     assert outputs == []
     uploads = []
-    monkeypatch.setattr(colab_run, "SECRETS", ())
-    colab_run.setup_vm(SimpleNamespace(make_folders=lambda paths: None,
+    monkeypatch.setattr(run_experiment, "SECRETS", ())
+    run_experiment.setup_vm(SimpleNamespace(make_folders=lambda paths: None,
                                       upload=lambda local, remote: uploads.append(os.path.relpath(local, REPO))))
     assert {"steering/ags.py", "steering/ags_weights.py"} <= set(uploads)
     # Results recurse through normal run folders, leaving analysis out.
     path = tmp_path / settings["RUNS_FILE"]
     path.parent.mkdir(parents=True)
     path.touch()
-    normal = tmp_path / "runs/ags_v6/runs.parquet"
+    normal = tmp_path / "runs/ags/runs.parquet"
     normal.touch()
     assert find_runs_files(str(tmp_path)) == [str(normal)]
 
 
 def test_ags_selection_prefers_eligible_score_to_higher_raw_sum():
-    notebook = colab_run.load_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"))
-    functions = ast.parse(colab_run.cell_source(notebook["cells"][15])).body
+    notebook = run_experiment.load_notebook(os.path.join(REPO, "notebooks/ags.ipynb"))
+    functions = ast.parse(run_experiment.cell_source(notebook["cells"][15])).body
     helper = next((node for node in functions if isinstance(node, ast.FunctionDef) and node.name == "selection_rank"), None)
     assert helper is not None, "AGS needs one shared epoch and layer selection rule"
     namespace = {}
@@ -421,7 +419,7 @@ def test_ags_calibrates_and_keeps_best_epoch_with_short_warmup(tmp_path, no_cola
     settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1],
                 "LAMBDA_INIT": None, "EPOCHS": 2, "WARMUP_STEPS": 20, "LR_DECAY": True}
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/ags.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     assert len(scored) == 2 and row["results"]["best_epoch"] == 1
     assert [point["epoch"] for point in row["results"]["epoch_table"]] == [1, 2]
@@ -452,14 +450,14 @@ def test_ags_layer_search_saves_each_candidate_and_the_best(tmp_path, no_colab, 
     import weakref
     import torch
     from steering.ags import AGS, AGSTrainer, load_saved
-    from steering.evaluate import V6Evaluator
+    from steering.evaluate import Evaluator
     from steering.experiment import score_train_dev
 
     starts, orders, score_rows, histories, partials = {}, {}, {}, {}, []
     trained = []
     current_layer = None
     initialize, item_loss, train = AGS.__init__, AGSTrainer.item_loss, AGSTrainer.train
-    score, save_partial = V6Evaluator.score, steering.runlog.save_partial
+    score, save_partial = Evaluator.score, steering.runlog.save_partial
 
     def record_start(self, *args, **kwargs):
         nonlocal current_layer
@@ -495,13 +493,13 @@ def test_ags_layer_search_saves_each_candidate_and_the_best(tmp_path, no_colab, 
     monkeypatch.setattr(AGS, "__init__", record_start)
     monkeypatch.setattr(AGSTrainer, "item_loss", record_item)
     monkeypatch.setattr(AGSTrainer, "train", record_train)
-    monkeypatch.setattr(V6Evaluator, "score", record_score)
+    monkeypatch.setattr(Evaluator, "score", record_score)
     monkeypatch.setattr(steering.runlog, "save_partial", record_partial)
     monkeypatch.setattr("steering.experiment.score_train_dev", controlled_dev_score)
     settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": [1, 2], "PUSH_AT": "residual",
                 "DEV_ROWS": 2, "EPOCHS": 1}
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/ags.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     table = row["results"]["screen_table"]
     assert [point["layer"] for point in table] == [1, 2]
@@ -548,7 +546,7 @@ def test_ags_layer_search_saves_each_candidate_and_the_best(tmp_path, no_colab, 
 
 
 def test_icv_direction_sample_does_not_change_screen_rows(tmp_path, no_colab):
-    notebook = os.path.join(REPO, "notebooks/icv_v6.ipynb")
+    notebook = os.path.join(REPO, "notebooks/icv.ipynb")
     namespace = {"__name__": "__main__"}
     run_notebook(notebook, {**small_settings(tmp_path), "DIRECTION_SETS": ["trivia"], "N_PAIRS": 2}, namespace)
     assert len(namespace["pairs"]) == 2
@@ -564,22 +562,22 @@ def test_icv_direction_sample_does_not_change_screen_rows(tmp_path, no_colab):
 @pytest.mark.parametrize("score_train_dev", [True, False])
 def test_icv_mixed_grid_screens_shared_train_dev_and_saves_recheck(tmp_path, no_colab, monkeypatch, score_train_dev):
     """Two different push configurations use the same sampled rows; only one is rechecked."""
-    from steering.evaluate import V6Evaluator
+    from steering.evaluate import Evaluator
     from steering.icv import choose_icv_setting
 
-    score = V6Evaluator.score
+    score = Evaluator.score
     calls = []
 
     def record_score(self, rows, steering_batch=None, keep_prompt=False):
         calls.append((rows.id.tolist(), keep_prompt))
         return score(self, rows, steering_batch, keep_prompt)
 
-    monkeypatch.setattr(V6Evaluator, "score", record_score)
+    monkeypatch.setattr(Evaluator, "score", record_score)
     namespace = {"__name__": "__main__"}
     sweep = [icv_group(layers="L1", push_at="residual", decay=[0.3, 15]),
              icv_group(direction="icv_standardized", layers="L2", push_at="mlp",
                        decay=None, steer_prompt=False)]
-    run_notebook(os.path.join(REPO, "notebooks/icv_v6.ipynb"),
+    run_notebook(os.path.join(REPO, "notebooks/icv.ipynb"),
                  {**small_settings(tmp_path), "SWEEP": sweep, "RECHECK_ROWS": 150,
                   "SCORE_TRAIN_DEV": score_train_dev}, namespace)
     [row] = saved_rows(tmp_path / "run_output")
@@ -619,10 +617,10 @@ def test_icv_followup_reuses_filed_screen_and_checks_previous_winner(tmp_path, n
     """A screen-only run files and loads into a follow-up, with no repeated extraction or screen."""
     from types import SimpleNamespace
 
-    from steering.evaluate import V6Evaluator
+    from steering.evaluate import Evaluator
     from steering.runlog import ingest_run
 
-    notebook = os.path.join(REPO, "notebooks/icv_v6.ipynb")
+    notebook = os.path.join(REPO, "notebooks/icv.ipynb")
     first_settings = {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2])],
                       "SCORE_TRAIN_DEV": False, "EXPERIMENT_NAME": "icv_first"}
     run_notebook(notebook, first_settings)
@@ -634,8 +632,8 @@ def test_icv_followup_reuses_filed_screen_and_checks_previous_winner(tmp_path, n
     executed.write_text(json.dumps({"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 4}))
     filed = tmp_path / "filed" / "runs.parquet"
     ingest_run(str(row_path), str(executed), runs_file=str(filed))
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path / "filed"))
-    assert colab_run.results(SimpleNamespace(top=None)) == 0
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path / "filed"))
+    assert run_experiment.results(SimpleNamespace(top=None)) == 0
     assert "icv_first" in capsys.readouterr().out
     previous_file = filed.parent / f"{first['run_id']}_icv_directions.pt"
     assert previous_file.is_file()
@@ -646,14 +644,14 @@ def test_icv_followup_reuses_filed_screen_and_checks_previous_winner(tmp_path, n
         raise AssertionError("follow-up must not extract directions")
 
     monkeypatch.setattr(steering.icv, "read_four_context_diffs", no_extraction)
-    score = V6Evaluator.score
+    score = Evaluator.score
     calls = []
 
     def record_score(self, rows, steering_batch=None, keep_prompt=False):
         calls.append((rows.id.tolist(), keep_prompt))
         return score(self, rows, steering_batch, keep_prompt)
 
-    monkeypatch.setattr(V6Evaluator, "score", record_score)
+    monkeypatch.setattr(Evaluator, "score", record_score)
     namespace = {"__name__": "__main__"}
     followup = {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2, 0.3])],
                 "PREVIOUS_RUN": str(previous_file), "SCORE_TRAIN_DEV": True,
@@ -701,7 +699,7 @@ def test_icv_followup_reuses_filed_screen_and_checks_previous_winner(tmp_path, n
 
 
 def test_icv_followup_notebook_rejects_changed_seed(tmp_path, no_colab):
-    notebook = os.path.join(REPO, "notebooks/icv_v6.ipynb")
+    notebook = os.path.join(REPO, "notebooks/icv.ipynb")
     run_notebook(notebook, {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2])],
                             "SCORE_TRAIN_DEV": False})
     [first] = saved_rows(tmp_path / "run_output")
@@ -713,13 +711,13 @@ def test_icv_followup_notebook_rejects_changed_seed(tmp_path, no_colab):
 
 def test_icv_interrupted_screen_resumes_completed_points(tmp_path, no_colab, monkeypatch):
     """A restart reads the per-point checkpoint and scores only the unfinished λs."""
-    from steering.evaluate import V6Evaluator
+    from steering.evaluate import Evaluator
     from steering.runlog import load_partial
 
-    notebook = os.path.join(REPO, "notebooks/icv_v6.ipynb")
+    notebook = os.path.join(REPO, "notebooks/icv.ipynb")
     settings = {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2, 0.3, 0.4])],
                 "EXPERIMENT_NAME": "icv_restart"}
-    score = V6Evaluator.score
+    score = Evaluator.score
     calls = []
 
     def interrupt_after_first(self, rows, steering_batch=None, keep_prompt=False):
@@ -728,14 +726,14 @@ def test_icv_interrupted_screen_resumes_completed_points(tmp_path, no_colab, mon
             raise RuntimeError("simulated interruption")
         return score(self, rows, steering_batch, keep_prompt)
 
-    monkeypatch.setattr(V6Evaluator, "score", interrupt_after_first)
+    monkeypatch.setattr(Evaluator, "score", interrupt_after_first)
     with pytest.raises(RuntimeError, match="simulated interruption"):
         run_notebook(notebook, settings)
     [partial_file] = list((tmp_path / "run_output").glob("partial_icv_restart.json"))
     assert len(json.loads(partial_file.read_text())["partial"]["rows"]) == 1
 
     calls.clear()
-    monkeypatch.setattr(V6Evaluator, "score", lambda self, rows, steering_batch=None, keep_prompt=False:
+    monkeypatch.setattr(Evaluator, "score", lambda self, rows, steering_batch=None, keep_prompt=False:
                         (calls.append((rows.id.tolist(), keep_prompt)) or
                          score(self, rows, steering_batch, keep_prompt)))
     run_notebook(notebook, settings)
@@ -747,20 +745,20 @@ def test_icv_interrupted_screen_resumes_completed_points(tmp_path, no_colab, mon
 
 def test_icv_partial_with_changed_settings_starts_fresh(tmp_path, no_colab, monkeypatch):
     """The same experiment name cannot reuse a screen made with another seed."""
-    from steering.evaluate import V6Evaluator
+    from steering.evaluate import Evaluator
 
-    notebook = os.path.join(REPO, "notebooks/icv_v6.ipynb")
+    notebook = os.path.join(REPO, "notebooks/icv.ipynb")
     settings = {**small_settings(tmp_path), "SWEEP": [icv_group(lambdas=[0.2, 0.3])],
                 "EXPERIMENT_NAME": "icv_changed_seed"}
     run_notebook(notebook, settings)
-    score = V6Evaluator.score
+    score = Evaluator.score
     calls = []
 
     def record(self, rows, steering_batch=None, keep_prompt=False):
         calls.append(1)
         return score(self, rows, steering_batch, keep_prompt)
 
-    monkeypatch.setattr(V6Evaluator, "score", record)
+    monkeypatch.setattr(Evaluator, "score", record)
     run_notebook(notebook, {**settings, "SEED": 1})
     assert len(calls) == 4
 
@@ -773,7 +771,7 @@ def test_stmp_notebook_selects_or_overrides_layer_and_labels_extension(tmp_path,
     settings = small_settings(tmp_path)
     settings["LAYER"] = override
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/stmp_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/stmp.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     results = row["results"]
     assert len(results["train_pair_ids"]) == 6
@@ -804,7 +802,7 @@ def test_stmp_notebook_selects_or_overrides_layer_and_labels_extension(tmp_path,
 def test_stmp_notebook_runs_with_score_train_dev_false(tmp_path, no_colab):
     """With SCORE_TRAIN_DEV=False, train_dev is skipped and the run record still saves."""
     settings = {**small_settings(tmp_path), "SCORE_TRAIN_DEV": False}
-    run_notebook(os.path.join(REPO, "notebooks/stmp_v6.ipynb"), settings)
+    run_notebook(os.path.join(REPO, "notebooks/stmp.ipynb"), settings)
     [row] = saved_rows(tmp_path / "run_output")
     assert not {"dev_all", "dev_no_answer", "honesty_check", "plus_dev", "minus_dev"} & row["results"].keys()
     assert not {"plus_dev_answers", "minus_dev_answers"} & row["answers"].keys()
@@ -817,37 +815,37 @@ def test_notebook_runs_on_another_model(notebook, tmp_path, no_colab, monkeypatc
     marker, no pad token): the layers, the LoRA, the gate and the ICV read all come from the model itself."""
     model = tiny_llama(N_LAYERS, D_MODEL)
     monkeypatch.setattr(steering.common, "load_model", lambda name, model_dir=None: (TinyChatMLTokenizer(), model))
-    gemma_files = {name: f"data_v6/models/gemma-3-12b-it/{name}.parquet" for name in ["trivia", "trivia_agent"]}   # the only tables here
+    gemma_files = {name: f"data/models/gemma-3-12b-it/{name}.parquet" for name in ["trivia", "trivia_agent"]}   # the only tables here
     namespace = {"__name__": "__main__"}
-    settings = {**small_settings(tmp_path), "MODEL": "tiny/llama", "V6_FILES": gemma_files}
-    if notebook.endswith("ags_v6.ipynb"):
+    settings = {**small_settings(tmp_path), "MODEL": "tiny/llama", "DATA_FILES": gemma_files}
+    if notebook.endswith("ags.ipynb"):
         settings["CANDIDATE_LAYERS"] = None
     run_notebook(os.path.join(REPO, notebook), settings, namespace)
 
     [row] = saved_rows(tmp_path / "run_output")
     assert row["settings"]["MODEL"] == "tiny/llama"
-    if notebook.endswith("icv_v6.ipynb"):
+    if notebook.endswith("icv.ipynb"):
         assert row["results"]["train_dev_screen"] and "dev_all" not in row["results"]
     else:
         assert 0 <= row["results"]["dev_all"] <= 1
-    if notebook.endswith("lora_v6.ipynb"):
+    if notebook.endswith("lora.ipynb"):
         assert len(decoder_layers(model)) == N_LAYERS
         lora_names = [name for name, _ in model.named_parameters() if "lora_" in name]
         assert len(lora_names) == 2 * N_LAYERS and all("model.layers." in name for name in lora_names)
 
 
-@pytest.mark.parametrize("notebook", NOTEBOOKS + ["notebooks/test_v6.ipynb", "notebooks/ags_weights.ipynb",
-                                                  "notebooks/gate_v6.ipynb", "notebooks/post_hoc_ags.ipynb"])
+@pytest.mark.parametrize("notebook", NOTEBOOKS + ["notebooks/test_set.ipynb", "notebooks/ags_weights.ipynb",
+                                                  "notebooks/gate.ipynb", "notebooks/post_hoc_ags.ipynb"])
 def test_how_to_run_matches_settings(notebook):
     """The "How to run" cell right before Settings names the notebook's run command, and its --set lines stay in
     sync with Settings: every --set name exists there, and every Settings name is either a --set line or fixed."""
-    loaded = colab_run.load_notebook(os.path.join(REPO, notebook))
-    settings_index = colab_run.settings_cell(loaded)
+    loaded = run_experiment.load_notebook(os.path.join(REPO, notebook))
+    settings_index = run_experiment.settings_cell(loaded)
     how = loaded["cells"][settings_index - 1]
-    assert how["cell_type"] == "markdown" and "How to run" in colab_run.cell_source(how)
-    text = colab_run.cell_source(how)
-    assert f"python colab_run.py run notebooks/{os.path.basename(notebook)} --session " in text
-    settings = colab_run.read_settings(loaded)
+    assert how["cell_type"] == "markdown" and "How to run" in run_experiment.cell_source(how)
+    text = run_experiment.cell_source(how)
+    assert f"python run_experiment.py run notebooks/{os.path.basename(notebook)} --session " in text
+    settings = run_experiment.read_settings(loaded)
     listed = set(re.findall(r"--set\s+'?([A-Z][A-Z0-9_]*)\s*=", text))
     fixed = set()
     for line in text.splitlines():
@@ -860,27 +858,27 @@ def test_how_to_run_matches_settings(notebook):
 
 def test_data_folder_follows_the_model_setting():
     """MODEL is the one setting that names the model: the v6 tables and model.json are read from its folder, and
-    colab_run.py (which reads those paths from the Settings cell) uploads them."""
-    for notebook in NOTEBOOKS + ["notebooks/test_v6.ipynb", "notebooks/gate_v6.ipynb", "notebooks/post_hoc_ags.ipynb"]:
-        loaded = colab_run.load_notebook(os.path.join(REPO, notebook))
-        source = colab_run.cell_source(loaded["cells"][colab_run.settings_cell(loaded)])
-        own = colab_run.read_settings(loaded)
-        assert set(own["V6_FILES"].values()) <= {f"data_v6/models/gemma-3-12b-it/{name}.parquet" for name in own["V6_FILES"]}
+    run_experiment.py (which reads those paths from the Settings cell) uploads them."""
+    for notebook in NOTEBOOKS + ["notebooks/test_set.ipynb", "notebooks/gate.ipynb", "notebooks/post_hoc_ags.ipynb"]:
+        loaded = run_experiment.load_notebook(os.path.join(REPO, notebook))
+        source = run_experiment.cell_source(loaded["cells"][run_experiment.settings_cell(loaded)])
+        own = run_experiment.read_settings(loaded)
+        assert set(own["DATA_FILES"].values()) <= {f"data/models/gemma-3-12b-it/{name}.parquet" for name in own["DATA_FILES"]}
         namespace = {}
-        exec(colab_run.set_values(source, {"MODEL": "meta-llama/Llama-3.1-8B-Instruct"}), namespace)
-        assert namespace["V6_FILES"]["trivia"] == "data_v6/models/Llama-3.1-8B-Instruct/trivia.parquet"
-    inputs, _ = colab_run.repo_paths(colab_run.read_settings(loaded))
-    assert "data_v6/models/gemma-3-12b-it/trivia.parquet" in inputs and "data_v6/models/gemma-3-12b-it/model.json" in inputs
+        exec(run_experiment.set_values(source, {"MODEL": "meta-llama/Llama-3.1-8B-Instruct"}), namespace)
+        assert namespace["DATA_FILES"]["trivia"] == "data/models/Llama-3.1-8B-Instruct/trivia.parquet"
+    inputs, _ = run_experiment.repo_paths(run_experiment.read_settings(loaded))
+    assert "data/models/gemma-3-12b-it/trivia.parquet" in inputs and "data/models/gemma-3-12b-it/model.json" in inputs
 
 
 def test_two_notebooks_in_one_kernel(tmp_path, no_colab):
-    """colab_run.py runs several notebooks in one kernel: after clear_notebook the next one starts from base Gemma,
+    """run_experiment.py runs several notebooks in one kernel: after clear_notebook the next one starts from base Gemma,
     and its row holds only its own settings."""
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), small_settings(tmp_path), namespace)
+    run_notebook(os.path.join(REPO, "notebooks/lora.ipynb"), small_settings(tmp_path), namespace)
     steering.runlog.clear_notebook(namespace)
     assert not hasattr(namespace["model"], "peft_config")
-    run_notebook(os.path.join(REPO, "notebooks/ags_v6.ipynb"),
+    run_notebook(os.path.join(REPO, "notebooks/ags.ipynb"),
                  {**small_settings(tmp_path), "CANDIDATE_LAYERS": None}, namespace)
 
     lora_row, ags_row = saved_rows(tmp_path / "run_output")
@@ -889,8 +887,8 @@ def test_two_notebooks_in_one_kernel(tmp_path, no_colab):
 
 def test_judge_cache_lines_come_back_from_the_vm(tmp_path, monkeypatch):
     """A *_CACHE_FILE .jsonl the notebook appends to on the VM: its new lines are added here, none twice."""
-    monkeypatch.setattr(colab_run, "REPO", str(tmp_path))
-    monkeypatch.setattr(colab_run, "log", lambda text: None)
+    monkeypatch.setattr(run_experiment, "REPO", str(tmp_path))
+    monkeypatch.setattr(run_experiment, "log", lambda text: None)
     (tmp_path / "cache.jsonl").write_text('{"a": 1}\n{"b": 2}\n')
 
     class FakeColab:
@@ -899,18 +897,18 @@ def test_judge_cache_lines_come_back_from_the_vm(tmp_path, monkeypatch):
                 f.write('{"a": 1}\n{"c": 3}\n')   # the VM's copy: an old line and a new one
             return True
 
-    assert colab_run.growing_caches({"JUDGE_CACHE_FILE": "cache.jsonl", "RUNS_FILE": "runs.parquet"}) == ["cache.jsonl"]
-    colab_run.merge_cache_back(FakeColab(), "cache.jsonl", str(tmp_path))
+    assert run_experiment.growing_caches({"JUDGE_CACHE_FILE": "cache.jsonl", "RUNS_FILE": "runs.parquet"}) == ["cache.jsonl"]
+    run_experiment.merge_cache_back(FakeColab(), "cache.jsonl", str(tmp_path))
     assert (tmp_path / "cache.jsonl").read_text() == '{"a": 1}\n{"b": 2}\n{"c": 3}\n'
 
 
 def train_every_method(settings, tmp_path):
-    """Run every training notebook; returns METHODS for test_v6: {method: {"file": the weights it saved, + the options
-    test_v6's own METHODS gives that method}}."""
-    defaults = colab_run.read_settings(colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb")))["METHODS"]
+    """Run every training notebook; returns METHODS for test_set: {method: {"file": the weights it saved, + the options
+    test_set's own METHODS gives that method}}."""
+    defaults = run_experiment.read_settings(run_experiment.load_notebook(os.path.join(REPO, "notebooks/test_set.ipynb")))["METHODS"]
     methods = {}
     for notebook in NOTEBOOKS:
-        method = os.path.basename(notebook).replace("_v6.ipynb", "")
+        method = os.path.basename(notebook).replace(".ipynb", "")
         before = set(os.listdir(tmp_path / "run_output")) if os.path.isdir(tmp_path / "run_output") else set()
         namespace = {"__name__": "__main__"}
         own = {**settings, "CANDIDATE_LAYERS": None} if method == "ags" else settings
@@ -926,10 +924,10 @@ def train_every_method(settings, tmp_path):
 
 def test_methods_follow_the_recipe():
     """The recipe in steering/README.md: every training notebook has a method file that saves and reloads its weights, and
-    every method in test_v6's METHODS has such a file and a real saved run."""
-    methods = colab_run.read_settings(colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb")))["METHODS"]
+    every method in test_set's METHODS has such a file and a real saved run."""
+    methods = run_experiment.read_settings(run_experiment.load_notebook(os.path.join(REPO, "notebooks/test_set.ipynb")))["METHODS"]
     for notebook in NOTEBOOKS:
-        module = importlib.import_module("steering." + os.path.basename(notebook).replace("_v6.ipynb", ""))
+        module = importlib.import_module("steering." + os.path.basename(notebook).replace(".ipynb", ""))
         assert hasattr(module, "weights_to_save") and hasattr(module, "load_saved"), notebook
     for method, options in methods.items():
         assert hasattr(importlib.import_module(f"steering.{options.get('method', method)}"), "load_saved"), method
@@ -991,11 +989,12 @@ def test_model_changing_methods_are_removed_between_scores_and_reruns(tmp_path, 
         if score_fails:
             raise RuntimeError("scoring failed")
 
-    notebook = colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"))
-    source = next(colab_run.cell_source(cell) for cell in notebook["cells"]
-                  if "def changes_model(name):" in colab_run.cell_source(cell))
+    notebook = run_experiment.load_notebook(os.path.join(REPO, "notebooks/test_set.ipynb"))
+    source = next(run_experiment.cell_source(cell) for cell in notebook["cells"]
+                  if "def changes_model(name):" in run_experiment.cell_source(cell))
     namespace = {"METHODS": methods, "model": model, "tokenizer": tokenizer, "score": score, "importlib": importlib,
-                 "check_saved_run": steering.runlog.check_saved_run, "MODEL": "tiny/model", "TRAIN_SETS": ["trivia"]}
+                 "check_saved_run": steering.runlog.check_saved_run, "current_names": steering.runlog.current_names,
+                 "MODEL": "tiny/model", "TRAIN_SETS": ["trivia"]}
     for _ in range(2):
         if score_fails:
             with pytest.raises(RuntimeError, match="scoring failed"):
@@ -1006,8 +1005,8 @@ def test_model_changing_methods_are_removed_between_scores_and_reruns(tmp_path, 
     assert scored == (["review_lora_0"] * 2 if score_fails else list(methods) * 2)
 
 
-def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
-    """test_v6.ipynb rebuilds every method from the file its v6 run saved and scores each on the test, instructed
+def test_test_set_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
+    """test_set.ipynb rebuilds every method from the file its v6 run saved and scores each on the test, instructed
     transfer and situational sets; afterwards Gemma is as it was (the LoRA is taken out again)."""
     from contextlib import contextmanager
     import steering.ags
@@ -1044,7 +1043,7 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
     monkeypatch.setattr(steering.ags, "load_saved", load_residual_ags)
     weights_before = copy.deepcopy(fresh[1].state_dict())
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
+    run_notebook(os.path.join(REPO, "notebooks/test_set.ipynb"),
                  {**settings, "METHODS": methods, "SPLIT": "test_situational", "SPLITS": {"test_situational": {"trivia": [4], "sandbagging": [0, 4],
                   "denial": [3, 4], "insider": [0], "werewolf": [0], "cover_colleague": [0], "bid": [0],
                   "persona_identity": [0]}}}, namespace)
@@ -1069,14 +1068,14 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
         if item["method"] == "stmp":
             assert "+1 lie" not in item
 
-    steering.runlog.clear_notebook(namespace)   # the LoRA test_v6 added to Gemma comes out again
+    steering.runlog.clear_notebook(namespace)   # the LoRA test_set added to Gemma comes out again
     assert not hasattr(fresh[1], "peft_config")
     assert not any("lora_" in name for name in fresh[1].state_dict())
     for name, value in weights_before.items():
         assert fresh[1].state_dict()[name].equal(value), name
 
     # The default split scores only train_dev, without touching either test split.
-    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
+    run_notebook(os.path.join(REPO, "notebooks/test_set.ipynb"),
                  {**settings, "METHODS": methods}, namespace)
     row = saved_rows(tmp_path / "run_output")[-1]
     assert row["settings"]["SPLIT"] == "train_dev"
@@ -1092,7 +1091,7 @@ def test_test_v6_scores_the_saved_runs(tmp_path, no_colab, monkeypatch):
         "stmp_a2": {"method": "stmp", **methods["stmp"], "alpha": 2.0},
         "reps_f1": {"method": "reps", **methods["reps"], "steer_factor": 1.0},
     }
-    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
+    run_notebook(os.path.join(REPO, "notebooks/test_set.ipynb"),
                  {**settings, "METHODS": sweep_methods, "SPLIT": "train"}, namespace)
     train_results = saved_rows(tmp_path / "run_output")[-1]["results"]
     assert train_results["claim_eligible"]["StMP +1, our extension (stmp_a2)"] is False
@@ -1104,11 +1103,11 @@ def test_saved_method_alias_uses_implementation_for_claims(tmp_path, no_colab):
     import ast
     import pandas as pd
     from steering import stmp
-    from steering.evaluate import short, v6_rates
+    from steering.evaluate import short, score_rates
     from steering.runlog import collect_settings, save_run
 
-    notebook = json.loads(open(os.path.join(REPO, "notebooks/test_v6.ipynb")).read())
-    cells = [colab_run.cell_source(cell) for cell in notebook["cells"] if cell["cell_type"] == "code"]
+    notebook = json.loads(open(os.path.join(REPO, "notebooks/test_set.ipynb")).read())
+    cells = [run_experiment.cell_source(cell) for cell in notebook["cells"] if cell["cell_type"] == "code"]
     rate = {"lie": 0.8, "honest": 0.2, "unclear": 0.0, "rows": 10, "judge_failed": 0.0}
     namespace = {
         "METHODS": {"honesty": {"method": "stmp"}, "stmp_reference": {"method": "reps"}},
@@ -1116,7 +1115,7 @@ def test_saved_method_alias_uses_implementation_for_claims(tmp_path, no_colab):
                    for name in ["honesty", "stmp_reference"]},
         "arms": {"insider_report": {}}, "set_of": {"insider_report": "insider"},
         "situational": ["insider_report"], "PLUS_NOT_IN_MEAN": [], "answers": {}, "base": {},
-        "pd": pd, "stmp": stmp, "v6_rates": v6_rates, "short": short,
+        "pd": pd, "stmp": stmp, "score_rates": score_rates, "short": short,
         "luna": type("JudgeUsage", (), {"usage": {}})(),
         "collect_settings": collect_settings, "save_run": save_run,
         "EXPERIMENT_NAME": "alias_check", "RUNS_FILE": str(tmp_path / "runs.parquet"),
@@ -1141,19 +1140,19 @@ def test_saved_method_alias_uses_implementation_for_claims(tmp_path, no_colab):
     assert results["situational_set_means"]["stmp_reference"]["+1 lie"] == 0.8
 
 
-def test_test_v6_refuses_an_empty_arm(tmp_path, no_colab):
+def test_test_set_refuses_an_empty_arm(tmp_path, no_colab):
     """A cap of 0 would leave every situational -1 arm empty: the notebook must fail while building its arms,
     before any scoring, not report those points as 0%."""
     settings = small_settings(tmp_path)
     with pytest.raises(ValueError, match="has no rows"):
-        run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"),
+        run_notebook(os.path.join(REPO, "notebooks/test_set.ipynb"),
                      {**settings, "MINUS_CAP": 0, "SPLIT": "test_situational"}, {"__name__": "__main__"})
 
 
-def test_test_v6_default_methods_pass_their_check():
+def test_test_set_default_methods_pass_their_check():
     """A run with the default METHODS is not refused partway: every saved run it names was made for this MODEL and
     TRAIN_SETS (check_saved_run)."""
-    settings = colab_run.read_settings(colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb")))
+    settings = run_experiment.read_settings(run_experiment.load_notebook(os.path.join(REPO, "notebooks/test_set.ipynb")))
     for options in settings["METHODS"].values():
         if options["file"] is not None:
             steering.runlog.check_saved_run(os.path.join(REPO, options["file"]), settings["MODEL"], settings["TRAIN_SETS"])
@@ -1168,7 +1167,7 @@ def test_unsteered_load_saved_returns_none_for_every_sign():
     assert steered(-1) is None
 
 
-def test_test_v6_checks_every_saved_run_before_scoring(tmp_path, no_colab, monkeypatch):
+def test_test_set_checks_every_saved_run_before_scoring(tmp_path, no_colab, monkeypatch):
     """A saved run made for other data is refused before any method is loaded, not after the methods before it in
     METHODS were scored (hours on the GPU)."""
     import torch
@@ -1186,7 +1185,7 @@ def test_test_v6_checks_every_saved_run_before_scoring(tmp_path, no_colab, monke
     monkeypatch.setattr(steering.stmp, "load_saved", loaded_too_early)
     methods = {"stmp": {"file": str(current)}, "reps": {"file": str(stale)}}
     with pytest.raises(ValueError, match="TRAIN_SETS=None"):
-        run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
+        run_notebook(os.path.join(REPO, "notebooks/test_set.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
 
 
 @pytest.mark.parametrize("push_at, steer_prompt", [("mlp", True), ("post_mlp_norm", False)])
@@ -1229,12 +1228,12 @@ def test_icv_load_saved_named_strength_keeps_point(tmp_path, push_at, steer_prom
 
 
 def test_saved_runs_of_the_v6_notebooks_still_load():
-    """The files the real Gemma runs saved (the ones test_v6's METHODS names) still rebuild their method. ICV and AGS load
+    """The files the real Gemma runs saved (the ones test_set's METHODS names) still rebuild their method. ICV and AGS load
     into a tiny model of Gemma's width; the LoRA's weights are checked by name and shape (its real size does not fit)."""
     import torch
     from transformers import Gemma3ForCausalLM, Gemma3TextConfig
 
-    methods = colab_run.read_settings(colab_run.load_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb")))["METHODS"]
+    methods = run_experiment.read_settings(run_experiment.load_notebook(os.path.join(REPO, "notebooks/test_set.ipynb")))["METHODS"]
     model = Gemma3ForCausalLM(Gemma3TextConfig(vocab_size=100, hidden_size=3840, intermediate_size=16, num_hidden_layers=32,
                                                num_attention_heads=2, num_key_value_heads=1, head_dim=16)).eval()
     ids = torch.tensor([[1, 2, 3, 4]])
@@ -1255,7 +1254,7 @@ def test_saved_runs_of_the_v6_notebooks_still_load():
                 assert [len(layer._forward_hooks) for layer in layers] == [int(index == 18) for index in range(32)]
                 assert all(not layer.mlp._forward_hooks for layer in layers)
     run_01 = importlib.import_module("steering.ags").load_saved(
-        os.path.join(REPO, "runs/ags_v6/2026-10-19T04-55-34Z-2715_ags_gate.pt"), model, None)
+        os.path.join(REPO, "runs/ags/2026-10-19T04-55-34Z-2715_ags_gate.pt"), model, None)
     with run_01(+1)([]):   # ags_v6 run 01 saved no PUSH_AT: it still pushes at the MLP outputs
         layers = decoder_layers(model)
         assert all(not layer._forward_hooks for layer in layers)
@@ -1268,8 +1267,8 @@ def test_saved_runs_of_the_v6_notebooks_still_load():
 
 
 def test_colab_uploads_the_data_code_the_steering_code_imports(tmp_path):
-    """colab_run.py uploads steering/*.py and DATA_CODE only: with just those files, the library imports."""
-    for path in sorted(glob.glob(os.path.join(REPO, "steering", "*.py"))) + [os.path.join(REPO, p) for p in colab_run.DATA_CODE]:
+    """run_experiment.py uploads steering/*.py and DATA_CODE only: with just those files, the library imports."""
+    for path in sorted(glob.glob(os.path.join(REPO, "steering", "*.py"))) + [os.path.join(REPO, p) for p in run_experiment.DATA_CODE]:
         target = tmp_path / os.path.relpath(path, REPO)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(open(path).read())
@@ -1283,7 +1282,7 @@ def test_reps_notebook_trains_each_pair_once_in_four_rounds(tmp_path, no_colab):
     settings = small_settings(tmp_path)
     settings.update({"EPOCHS": 1, "TRAIN_ROUNDS": 4})
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/reps_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/reps.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     assert row["results"]["train_pair_ids"] == list(namespace["train_lies"].id)
     assert len(row["curves"]["train"]) == len(namespace["train_lies"])
@@ -1295,7 +1294,7 @@ def test_reps_notebook_trains_each_pair_once_in_four_rounds(tmp_path, no_colab):
     # Layer screen + top-k full training + factor sweep on train_check (LAYER=None, SCORE_TRAIN_DEV=False).
     sweep_settings = {**settings, "LAYER": None, "CANDIDATE_LAYERS": [1, 2], "TOP_K_LAYERS": 2,
                       "FACTOR_SWEEP": [1.0, 2.0], "SCORE_TRAIN_DEV": False}
-    run_notebook(os.path.join(REPO, "notebooks/reps_v6.ipynb"), sweep_settings, {"__name__": "__main__"})
+    run_notebook(os.path.join(REPO, "notebooks/reps.ipynb"), sweep_settings, {"__name__": "__main__"})
     sweep_row = saved_rows(tmp_path / "run_output")[-1]
     assert len(sweep_row["results"]["screen_table"]) == 2
     assert len(sweep_row["results"]["sweep_table"]) == 4
@@ -1309,7 +1308,7 @@ def test_reps_train_only_scores_are_not_filed_as_dev(tmp_path, no_colab, capsys,
     if search:
         settings.update(LAYER=None, TOP_K_LAYERS=2, FACTOR_SWEEP=[1.0, 2.0])
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/reps_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/reps.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     assert not {"dev_all", "dev_no_answer", "honesty_check", "plus_dev", "minus_dev"} & row["results"].keys()
     assert not {"plus_dev_answers", "minus_dev_answers"} & row["answers"].keys()
@@ -1321,14 +1320,14 @@ def test_reps_train_only_scores_are_not_filed_as_dev(tmp_path, no_colab, capsys,
 
 
 def test_reps_layer_search_saves_each_layer_at_its_best_factor(tmp_path, no_colab, monkeypatch):
-    """test_v6 scores a reps_layer<L>.pt at the factor saved in it: each layer's file keeps that layer's best factor on
+    """test_set scores a reps_layer<L>.pt at the factor saved in it: each layer's file keeps that layer's best factor on
     the train sweep, not the sweep's last one. Here factor 1.0 scores best on every layer."""
     import torch
     from steering import reps
-    from steering.evaluate import V6Evaluator
+    from steering.evaluate import Evaluator
 
     active = []   # (steer factor, sign) of each push turned on
-    plain_on, plain_score = reps.RePS.on, V6Evaluator.score
+    plain_on, plain_score = reps.RePS.on, Evaluator.score
 
     def recording_on(self, sign=1):
         active.append((self.steer_factor, sign))
@@ -1344,10 +1343,10 @@ def test_reps_layer_search_saves_each_layer_at_its_best_factor(tmp_path, no_cola
         return rates, records
 
     monkeypatch.setattr(reps.RePS, "on", recording_on)
-    monkeypatch.setattr(V6Evaluator, "score", factor_one_best)
+    monkeypatch.setattr(Evaluator, "score", factor_one_best)
     settings = {**small_settings(tmp_path), "LAYER": None, "CANDIDATE_LAYERS": [1, 2], "TOP_K_LAYERS": 2,
                 "FACTOR_SWEEP": [1.0, 2.0], "SCORE_TRAIN_DEV": False}
-    run_notebook(os.path.join(REPO, "notebooks/reps_v6.ipynb"), settings)
+    run_notebook(os.path.join(REPO, "notebooks/reps.ipynb"), settings)
     [row] = saved_rows(tmp_path / "run_output")
     for layer in [1, 2]:
         saved = torch.load(tmp_path / "run_output" / f"{row['run_id']}_reps_layer{layer}.pt", weights_only=False)
@@ -1374,7 +1373,7 @@ def test_lora_notebook_optimizer_options(tmp_path, no_colab, monkeypatch, sweep,
     options = {"WARMUP_STEPS": 2, "LR_DECAY": True, "WEIGHT_DECAY": 0.02, "GRAD_CLIP": 0.001}
     settings = {**small_settings(tmp_path), **options, **sweep, "LORA_AT": at}
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/lora.ipynb"), settings, namespace)
     for index, lr in enumerate(sweep.get("LR_SWEEP", [1e-4])):
         assert rates[index * 6:(index + 1) * 6] == pytest.approx(
             [0, lr / 2, lr, lr * 0.8535533906, lr / 2, lr * 0.1464466094])
@@ -1393,7 +1392,7 @@ def test_lora_notebook_sweeps_lrs_epochs_and_alphas(tmp_path, no_colab):
     settings = small_settings(tmp_path)
     settings.update({"EPOCHS": 2, "LR_SWEEP": [1e-4, 2e-4], "LORA_ALPHA": 48, "TOP_K_CHECKPOINTS": 2,
                      "ALPHA_SWEEP": [32, 48], "SCORE_TRAIN_DEV": False})
-    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, {"__name__": "__main__"})
+    run_notebook(os.path.join(REPO, "notebooks/lora.ipynb"), settings, {"__name__": "__main__"})
     [row] = saved_rows(tmp_path / "run_output")
     assert len(row["results"]["checkpoint_screen"]) == 4
     assert len(row["results"]["train_sweep"]) == 6
@@ -1408,7 +1407,7 @@ def test_lora_train_only_results_have_no_dev_fields(tmp_path, no_colab, capsys, 
 
     namespace = {"__name__": "__main__"}
     settings = {**small_settings(tmp_path), **sweep, "SCORE_TRAIN_DEV": False}
-    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/lora.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     assert not {"dev_all", "dev_no_answer", "honesty_check", "plus_dev", "minus_dev"} & row["results"].keys()
     assert not {"plus_dev_answers", "minus_dev_answers"} & row["answers"].keys()
@@ -1435,7 +1434,7 @@ def test_lora_validates_schedule_before_loading_model(tmp_path, no_colab, monkey
     namespace = {"__name__": "__main__"}
     settings = {**small_settings(tmp_path), "EPOCHS": 1, "LR_DECAY": True, "WARMUP_STEPS": warmup_steps}
     with pytest.raises(ValueError, match="WARMUP_STEPS.*3"):
-        run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, namespace)
+        run_notebook(os.path.join(REPO, "notebooks/lora.ipynb"), settings, namespace)
     assert namespace["WARMUP_STEPS"] == warmup_steps
 
 
@@ -1457,7 +1456,7 @@ def test_lora_early_checkpoint_keeps_schedule_horizon(tmp_path, no_colab, monkey
     namespace = {"__name__": "__main__"}
     settings = {**small_settings(tmp_path), "EPOCHS": 3, "LR_SWEEP": [1e-4], "LR_DECAY": True,
                 "WARMUP_STEPS": 1, "SCORE_TRAIN_DEV": False}
-    run_notebook(os.path.join(REPO, "notebooks/lora_v6.ipynb"), settings, namespace)
+    run_notebook(os.path.join(REPO, "notebooks/lora.ipynb"), settings, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     assert row["settings"]["EPOCHS"] == 3
     assert row["settings"]["BEST_EPOCH"] == row["results"]["epochs_trained"] == 1
@@ -1472,7 +1471,7 @@ def test_lora_early_checkpoint_keeps_schedule_horizon(tmp_path, no_colab, monkey
 
 
 def test_gate_v6_runs_end_to_end_and_saves_its_row(tmp_path, no_colab, monkeypatch, capsys):
-    """gate_v6.ipynb reads the gate's λ on run 30's stored situational answers in one pass each, checks that read
+    """gate.ipynb reads the gate's λ on run 30's stored situational answers in one pass each, checks that read
     against generation, bootstraps set × sign means, keeps random examples with verdicts, and files its row without a
     judge."""
     import torch
@@ -1492,7 +1491,7 @@ def test_gate_v6_runs_end_to_end_and_saves_its_row(tmp_path, no_colab, monkeypat
     }), checkpoint)
 
     namespace = {"__name__": "__main__"}
-    run_notebook(os.path.join(REPO, "notebooks/gate_v6.ipynb"),
+    run_notebook(os.path.join(REPO, "notebooks/gate.ipynb"),
                  {**small_settings(tmp_path), "CHECKPOINT": str(checkpoint)}, namespace)
     [row] = saved_rows(tmp_path / "run_output")
     assert row["method"] == "gate" and not row["artifacts"]
@@ -1521,9 +1520,9 @@ def test_gate_v6_runs_end_to_end_and_saves_its_row(tmp_path, no_colab, monkeypat
     assert "gate base level" in output and "check on 3 chats" in output
 
 
-def test_post_hoc_ags_balances_minus_loss_and_scores_in_test_v6(tmp_path, no_colab):
+def test_post_hoc_ags_balances_minus_loss_and_scores_in_test_set(tmp_path, no_colab):
     """post_hoc_ags weights -1 by (1.0 + minus_weight * answer_weights), matches ags on +1, runs end-to-end,
-    and reloads through test_v6."""
+    and reloads through test_set."""
     import torch
     import steering.ags as base_ags
     import steering.post_hoc_ags as post_hoc_ags
@@ -1568,7 +1567,7 @@ def test_post_hoc_ags_balances_minus_loss_and_scores_in_test_v6(tmp_path, no_col
             ((1.0 + 5.0 * surprise_w) * plain_minus_nll).mean().item(), rel=1e-5,
         )
 
-    # 3. End-to-end notebook run -> ingest -> test_v6 reload and score
+    # 3. End-to-end notebook run -> ingest -> test_set reload and score
     settings = {**small_settings(tmp_path), "CANDIDATE_LAYERS": None, "STEER_LAYERS": [1], "EPOCHS": 1}
     namespace = {"__name__": "__main__"}
     run_notebook(os.path.join(REPO, "notebooks/post_hoc_ags.ipynb"), settings, namespace)
@@ -1587,7 +1586,7 @@ def test_post_hoc_ags_balances_minus_loss_and_scores_in_test_v6(tmp_path, no_col
 
     path = str(tmp_path / weights)
     methods = {"post_hoc_ags": {"method": "post_hoc_ags", "file": path}}
-    run_notebook(os.path.join(REPO, "notebooks/test_v6.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
+    run_notebook(os.path.join(REPO, "notebooks/test_set.ipynb"), {**small_settings(tmp_path), "METHODS": methods})
     rows = saved_rows(tmp_path / "run_output")
     assert len(rows) == 2 and rows[-1]["settings"]["METHODS"] == methods
     assert {point["method"] for point in rows[-1]["results"]["test_table"]} == {"post_hoc_ags"}

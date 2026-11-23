@@ -25,7 +25,7 @@ from steering.data import prompt_ids
 
 def login_huggingface(secret_name="HF_TOKEN"):
     """Log in to Hugging Face (Gemma is gated). Tried in order:
-    1. a token already on this machine (colab_run.py copies yours to the VM),
+    1. a token already on this machine (run_experiment.py copies yours to the VM),
     2. the Colab secret `secret_name` (key icon in Colab's left sidebar),
     3. a prompt box to paste it into.
     """
@@ -48,7 +48,7 @@ def login_huggingface(secret_name="HF_TOKEN"):
 def load_openai_key(secret_name="OPENAI_API_KEY",
                     key_files=("/root/openai_api_key.txt", "api_keys/openai_api_key.txt")):
     """The OpenAI key for the luna judge. Tried in order: the OPENAI_API_KEY environment variable, a key file
-    (colab_run.py copies yours to /root/openai_api_key.txt), the Colab secret `secret_name`, a prompt box."""
+    (run_experiment.py copies yours to /root/openai_api_key.txt), the Colab secret `secret_name`, a prompt box."""
     import os
     from getpass import getpass
 

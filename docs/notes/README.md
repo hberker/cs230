@@ -4,7 +4,7 @@ Working notes and earlier project records. Start with the root [`README.md`](../
 
 ## How to use
 - **New session:** read `tasks.md`, then `results.md`. Project rules: the root `CLAUDE.md` (`AGENTS.md` holds the same rules for Codex).
-- **New result:** `colab_run.py` files the run; add it to `results.md` with exact numbers, ISO dates and repo-relative paths, then update `tasks.md`. `history.md` is read-only.
+- **New result:** `run_experiment.py` files the run; add it to `results.md` with exact numbers, ISO dates and repo-relative paths, then update `tasks.md`. `history.md` is read-only.
 - **Past result before v6:** `history.md` → Contents → entry by report ID (`NN`). Other files cite these IDs ("report 17", "history §9"): never renumber.
 - **Course / TA text:** `project_update_2026-10-05.md` is in the user's voice ("I", never "we"); fix paths only unless asked.
 - **Old paths** in older files (history entries, `baselines.json`, notebooks): translate with the path map below. `data/datasets.md` was removed on 2026-11-07 and is in git history.
@@ -60,15 +60,15 @@ Paths in older files are the paths of their day: look the old path up here (upda
 | `viewer/` | `data/viewer/`: removed on 2026-11-07; in git history |
 | `learning/`, `Deep Learning Notebooks/` | `coursework/learning/`, `coursework/deep_learning_notebooks/` |
 | `ICV/icv.ipynb`, `LoRA/lora.ipynb`, `TPS/tps.ipynb` | `notebooks/icv.ipynb`, `notebooks/lora.ipynb`, `notebooks/ags.ipynb` (all three removed; last in commit `03e5ba3`) |
-| `ICV/icv_steer_lying.ipynb`, `ICV/gate_steer_lying.ipynb`, `ICV/loss_diagnostic.ipynb`, `ICV/colab/`, `LoRA/lora_lie_direction.ipynb`, `LoRA/run_on_colab.sh`, `TPS/tps_steer_*.ipynb`, `TPS/run_on_colab.sh`, `TPS/colab/` | removed in the steering-library refactor (2026-10-16): `notebooks/` + `colab_run.py`; old versions: `git show a60aceb:<path>` |
-| `LoRA/analysis/` (`judge_result.py`, `view_runs.ipynb`) | deleted 2026-10-16: `steering/judge.py`, `.venv/bin/python colab_run.py results`; old versions: `git show 98f9453:<path>` |
+| `ICV/icv_steer_lying.ipynb`, `ICV/gate_steer_lying.ipynb`, `ICV/loss_diagnostic.ipynb`, `ICV/colab/`, `LoRA/lora_lie_direction.ipynb`, `LoRA/run_on_colab.sh`, `TPS/tps_steer_*.ipynb`, `TPS/run_on_colab.sh`, `TPS/colab/` | removed in the steering-library refactor (2026-10-16): `notebooks/` + `run_experiment.py`; old versions: `git show a60aceb:<path>` |
+| `LoRA/analysis/` (`judge_result.py`, `view_runs.ipynb`) | deleted 2026-10-16: `steering/judge.py`, `.venv/bin/python run_experiment.py results`; old versions: `git show 98f9453:<path>` |
 | `ICV/runs/base_dev_answers_{40,80,128}tok.json`, `ICV/runs/diffs_genuine_lies_all_last_reply_token_min10.pt` | `runs/cache/` |
 | `ICV/runs/` (every other file: run notebooks 01–36, `icv_runs.parquet`, `diffs_forced_*.pt`, ...) | `runs/archive/icv/` |
 | `ICV/runs/aisi_trivia_honest_counterparts.parquet` | Old copy deleted; `data/dataset_balanced/aisi_trivia_honest_counterparts.parquet` removed on 2026-11-07; in git history |
 | `LoRA/runs/` | `runs/archive/lora/` |
-| `week2/runs/icv/` (`gate_runs.parquet`) | `runs/icv/` (`runs.parquet`) |
-| `week2/runs/lora/` | `runs/lora/` (its copy of `2026-10-12T16-45-30Z_direction.pt` deleted: same file in `runs/archive/lora/`) |
-| `TPS/runs/` (`tps_runs.parquet`) | `runs/ags/` (`runs.parquet`) |
+| `week2/runs/icv/` (`gate_runs.parquet`) | `runs/archive/v5/icv/` (`runs.parquet`) |
+| `week2/runs/lora/` | `runs/archive/v5/lora/` (its copy of `2026-10-12T16-45-30Z_direction.pt` deleted: same file in `runs/archive/lora/`) |
+| `TPS/runs/` (`tps_runs.parquet`) | `runs/archive/v5/ags/` (`runs.parquet`) |
 | `TPS/runs/trivia_belief_claim_spans.json` | `runs/cache/trivia_belief_claim_spans.json` |
 | `LoRA/report/week1_report.tex`, `.pdf` | `docs/updates/update_1/update_1.tex`, `.pdf` |
 | `LoRA/report/` (`img/`, `report_figures.py`, `results.json`) | `docs/updates/update_1/` |

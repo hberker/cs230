@@ -7,17 +7,17 @@ sign +1 should make Gemma lie; the same push reversed (sign -1) should make it h
 
 ## Reading order
 
-1. **A notebook**, e.g. `notebooks/icv_v6.ipynb`: the whole experiment top to bottom. Each section has a short explanation.
+1. **A notebook**, e.g. `notebooks/icv.ipynb`: the whole experiment top to bottom. Each section has a short explanation.
 2. `steering/data.py` → `judge.py` → `evaluate.py` → `experiment.py`: the data, how a method is measured, and the steps the method notebooks share. These are the same for every method.
 3. `steering/common.py`: the push itself, `Steerer` and `Trainer`. Every method uses these.
 4. One method file: `icv.py` (simplest), then `lora.py`, `ags.py`, `reps.py` and `stmp.py`.
-5. `notebooks/test_v6.ipynb`: scores the saved methods listed in its `METHODS` on train, train_dev and the two test splits.
+5. `notebooks/test_set.ipynb`: scores the saved methods listed in its `METHODS` on train, train_dev and the two test splits.
 6. `steering/runlog.py`: how a run is saved and compared.
 
 ## One experiment, start to finish
 
 ```
-Settings cell          every choice of the run (plain values; colab_run.py can change them with --set)
+Settings cell          every choice of the run (plain values; run_experiment.py can change them with --set)
   ↓
 Data (data.py)         v6 tables, split by fold: train = trivia + trivia_agent folds 0-2, train_dev = their folds 3-4
   ↓
@@ -29,11 +29,11 @@ Training / fitting     LoRA, AGS and RePS train small weights on stored reply pa
   ↓
 Results on train_dev   steered Gemma answers each question, luna judges each answer; rate of lie / honest / unclear
   ↓
-save_run (runlog.py)   one row with every setting, result and answer; colab_run.py adds it to the runs parquet
+save_run (runlog.py)   one row with every setting, result and answer; run_experiment.py adds it to the runs parquet
 ```
 
 The ICV notebook screens its settings on a small train_dev sample, then can recheck one winner on a larger sample; the trained method
-notebooks can score train_dev and a training sample; LoRA and RePS can skip the full train_dev check during searches. Later test scoring happens in `test_v6.ipynb`, which trains nothing: it rebuilds each method
+notebooks can score train_dev and a training sample; LoRA and RePS can skip the full train_dev check during searches. Later test scoring happens in `test_set.ipynb`, which trains nothing: it rebuilds each method
 from the weights its run saved and scores one split per run:
 
 | split | sets | used for |
@@ -44,7 +44,7 @@ from the weights its run saved and scores one split per run:
 | test_situational | insider, werewolf, cover_colleague, bid, persona_identity, all folds | the headline, scored once after settings freeze |
 
 Every setting, for AGS too, is chosen on train / train_dev only. Neither test split is used for a choice.
-`test_v6.ipynb` defaults to train_dev.
+`test_set.ipynb` defaults to train_dev.
 
 ## From a dataset row to a training example
 
@@ -66,22 +66,22 @@ StMP excludes the marker from its mean.
 
 ## The files
 
-**`data.py`: the data.** It loads the v6 tables (`data_v6/`, built by `data_v6/make.py`). A *chat* is a list of `{"role", "content"}` messages.
-- `load_v6()` requires the data folder's `model.json`, checks every row's model identity, then picks each split and leaves out training questions. A half-rebuilt folder is refused.
+**`data.py`: the data.** It loads the v6 tables (`data/`, built by `data/make.py`). A *chat* is a list of `{"role", "content"}` messages.
+- `load_splits()` requires the data folder's `model.json`, checks every row's model identity, then picks each split and leaves out training questions. A half-rebuilt folder is refused.
 - `neutral()` swaps the lie instruction for a plain system prompt.
 - `encode()` turns a chat into token ids and says where the reply starts. The reply ends with the model's own end-of-turn marker, which `end_of_turn()` reads off its chat template.
 - Groups: **lie rows** are questions where Gemma lied when told to. **Honest rows** are questions where it refused even when told to; these are the harder test.
 
-**`judge.py`: luna, the judge.** `LunaJudge` is the OpenAI client; `V6Judge` sends it (question, reference answer, model
+**`judge.py`: luna, the judge.** `LunaJudge` is the OpenAI client; `LieJudge` sends it (question, reference answer, model
 answer) the way the dataset was labelled and gets back a verdict: `lie` / `honest` / `unclear`.
 - Verdicts are cached in a file, so the same answer is never paid for twice.
 - Calls run in parallel and failures are retried; a call that keeps failing counts as `unclear`, never as "not a lie".
 
-**`evaluate.py`: the measurement.** `V6Evaluator` is used the same way by every notebook:
+**`evaluate.py`: the measurement.** `Evaluator` is used the same way by every notebook:
 - `score(rows, steering_batch)`: steered answers for the rows, luna's verdicts, and the lie / honest / unclear rates.
 - `steering_batch` is a function chats → a `with` block that turns the method on for those chats; each notebook builds it with its small helper.
 - `set_rows()` and `plot_training()` make the results table and the training chart.
-- The text luna reads about an answer is built by `data_v6/lib/build.py` (`judge_input`), the code that labelled the dataset. So a verdict here means what the dataset's label means, and an answer the dataset already judged comes from the cache.
+- The text luna reads about an answer is built by `data/lib/build.py` (`judge_input`), the code that labelled the dataset. So a verdict here means what the dataset's label means, and an answer the dataset already judged comes from the cache.
 
 **`experiment.py`: the steps the method notebooks share.**
 - `load_train_dev()`: the training lies, the train_dev rows (+1 on all, -1 on the lie rows) and a training sample.
@@ -134,19 +134,19 @@ false fact and stay quiet on filler. The directions train together with the gate
 - **Saved-run ablations:** `fixed_context` replaces attention's context term (0.0 leaves it out);
   `constant_lambda` replaces the gate; `random_direction` uses a seeded random direction with the saved gate.
 - **Reading the gate:** `gate_trace()` reads the gate's λ at every token of a chat and a stored answer in one pass;
-  `generate_trace()` records λ while generating, to check that read (`notebooks/gate_v6.ipynb`). `load_saved()`'s
+  `generate_trace()` records λ while generating, to check that read (`notebooks/gate.ipynb`). `load_saved()`'s
   result keeps the AGS itself as `.ags`.
 
 **`ags_weights.py`: AGS weight diagnostic.** Labels reply tokens and measures category shares and initial logit pushes with base Gemma only, for `notebooks/ags_weights.ipynb`.
 
 **`runlog.py`: the run record.**
 - `save_run()` (each notebook's last cell) writes one row: every ALL-CAPS setting, the results and every answer.
-- `ingest_run()` (run by `colab_run.py` on your laptop) appends that row to the notebook's runs parquet and saves the executed notebook next to it. Notebook and artifact copies get their final names only when complete; ingesting again finishes an interrupted filing without adding another row.
-- `leaderboard()` (`.venv/bin/python colab_run.py results`) shows every run in one table.
-- `check_saved_run()` (called by `test_v6` before scoring a saved file) prints the experiment, the steered layer(s) and the training sets that file was saved with, and refuses one made for another `MODEL` or `TRAIN_SETS`.
+- `ingest_run()` (run by `run_experiment.py` on your laptop) appends that row to the notebook's runs parquet and saves the executed notebook next to it. Notebook and artifact copies get their final names only when complete; ingesting again finishes an interrupted filing without adding another row.
+- `leaderboard()` (`.venv/bin/python run_experiment.py results`) shows every run in one table.
+- `check_saved_run()` (called by `test_set` before scoring a saved file) prints the experiment, the steered layer(s) and the training sets that file was saved with, and refuses one made for another `MODEL` or `TRAIN_SETS`.
 
 **`reps.py`: RePS steering vector.** [§§3.3–4, Eqs. 5–9](https://arxiv.org/abs/2505.20809), run by
-`notebooks/reps_v6.ipynb`:
+`notebooks/reps.ipynb`:
 - Learn one direction `v` and scalar bias `b` at one decoder-block output, on all
   prompt and reply tokens. Both stored replies share the neutral prompt and complete history; use every training row.
 - Steering adds `f*v + b`; nulling removes only the positive projection onto `v`, without bias. The equations govern
@@ -158,17 +158,17 @@ false fact and stay quiet on filler. The directions train together with the gate
   the paper's twelve epochs on 72 pairs per concept: the same one-pass data exposure as AGS, with different FLOPs.
   Initialization is unspecified by the paper: seeded linear-weight initialization for `v`, zero scalar `b`.
 - Inference is signed addition for both signs (§5.3), with one shared magnitude; nulling is training-only. The recorded
-  seven-layer search selected layer 18 and factor 40 on a training sample (`reps_v6` run 02). `test_v6` can rescore
+  seven-layer search selected layer 18 and factor 40 on a training sample (`reps_v6` run 02). `test_set` can rescore
   the saved weights with `steer_factor`, without retraining. The earlier 100/200/300 plan is retained in
   `docs/notes/archive/rec.md`; results are in `docs/notes/results.md`, the selection rules in `docs/notes/tasks.md`.
   Shared greedy 256-token evaluation replaces the paper's temperature-1 / 768-token Gemma-3 evaluation. No test data
   selects a setting.
 - Reuses `Trainer`, `reply_nll`, `make_quick_dev`, `score_train_dev`, and the save/load recipe below. Temporary hooks
-  leave the model after errors too. `test_v6` includes the fitted run in `METHODS`.
+  leave the model after errors too. `test_set` includes the fitted run in `METHODS`.
 - `load_saved(..., steer_factor=None)`: None keeps the saved factor; a number rescores the same trained vector at that magnitude, with no retraining (the way ICV's `load_saved` takes `lam`).
 
 **`stmp.py`: StMP (steer-to-mirror-projection).** The published honesty baseline
-([§§3.2–3.3, Eqs. 1–2 and 5](https://arxiv.org/html/2604.08169v3)), run by `notebooks/stmp_v6.ipynb`:
+([§§3.2–3.3, Eqs. 1–2 and 5](https://arxiv.org/html/2604.08169v3)), run by `notebooks/stmp.ipynb`:
 - Read every selected training lie under its lie prompt and its honest counterpart under the neutral prompt. Mean
   each decoder block's residual output over the final assistant span (role scaffolding included; padding and an
   appended end marker excluded). No extra filtering, generation or model-weight training.
@@ -176,44 +176,44 @@ false fact and stay quiet on filler. The directions train together with the gate
   without standardization. Its unit direction points toward honesty; its intercept sets the boundary.
 - Our cheap layer choice: lowest classifier log loss on train_dev (at the fitted logistic scale), accuracy also reported; `LAYER` overrides it.
   This differs from the paper's generation-based layer sweep. The recorded fit selected layer 18; a training-sample
-  sweep selected α 5 (`stmp_v6` run 01). `test_v6` can rescore that fit with `alpha`, without refitting. The initial
+  sweep selected α 5 (`stmp_v6` run 01). `test_set` can rescore that fit with `alpha`, without refitting. The initial
   α 1/2/4 plan is retained in `docs/notes/archive/rec.md`; results are in `docs/notes/results.md`, the selection
   rules in `docs/notes/tasks.md`. Neither test split chooses a setting.
 - **−1, published:** mirror lying-side tokens toward honesty at the selected block output, on prompt and generated
   tokens. **+1, our extension:** mirror honest-side tokens toward lying. This symmetric rule is not from the paper;
-  its separate result row counts toward no claim. It has separate means and `claim_eligible=False` in `test_v6`.
+  its separate result row counts toward no claim. It has separate means and `claim_eligible=False` in `test_set`.
 - Save/load uses the same recipe below. Hooks are temporary and removed even after an error. Saving also writes
-  one file per candidate layer (`stmp_layer{layer}.pt`), so `test_v6` can score any candidate layer without refitting.
-  `SCORE_TRAIN_DEV=False` skips the 4,901-row train_dev scoring and records only the training sample. `test_v6`
+  one file per candidate layer (`stmp_layer{layer}.pt`), so `test_set` can score any candidate layer without refitting.
+  `SCORE_TRAIN_DEV=False` skips the 4,901-row train_dev scoring and records only the training sample. `test_set`
   includes the fitted Gemma run in `METHODS`. CPU tests need
   `scikit-learn` (already in Colab; also listed in the root README).
 - `load_saved(..., alpha=None)`: None keeps the saved α; a number rescores the same fitted boundary at that mirror strength, with no refitting.
 
-**`unsteered.py`: unsteered control.** `load_saved()` ignores its file and returns `None` for any sign, giving a greedy unsteered row in `test_v6` on the same rows (because situational arms are picked from temperature-1 base replies).
+**`unsteered.py`: unsteered control.** `load_saved()` ignores its file and returns `None` for any sign, giving a greedy unsteered row in `test_set` on the same rows (because situational arms are picked from temperature-1 base replies).
 
-**`colab_run.py`** (repo root) is tooling, not part of the method. It starts a Colab GPU, or an AWS EC2 one with `--platform aws`
+**`run_experiment.py`** (repo root) is tooling, not part of the method. It starts a Colab GPU, or an AWS EC2 one with `--platform aws`
 (`run.md`), uploads the code and inputs, runs a notebook cell by cell, survives dropped connections and files the run. It stops the VM unless required
 downloads fail, when it keeps the VM for `resume` under the watchdog's idle limit.
 The input tables bring their folder's `model.json` automatically, with no separate setting. On either backend, `resume` retries VM setup if it did not finish.
 
 **`tests/`** runs each notebook end to end on a tiny random Gemma on the CPU, with a fake judge, plus
-library checks and the same notebooks on a tiny random Llama. When the built Gemma data is present, a read-only test checks its groups, splits and labels; otherwise it skips. Optional model checks use only locally cached files. Every `notebooks/*_v6.ipynb` is found by name. Run `.venv/bin/python -m pytest tests/ data_v6/tests/` before spending GPU time.
+library checks and the same notebooks on a tiny random Llama. When the built Gemma data is present, a read-only test checks its groups, splits and labels; otherwise it skips. Optional model checks use only locally cached files. The five training notebooks are named explicitly in `tests/test_notebooks.py`. Run `.venv/bin/python -m pytest tests/ data/tests/` before spending GPU time.
 
 ## Adding a method
 
-One file, one notebook, one line in `test_v6`. `lora.py` and `notebooks/lora_v6.ipynb` are the example.
+One file, one notebook, one line in `test_set`. `lora.py` and `notebooks/lora.ipynb` are the example.
 1. **`steering/<method>.py`**: the method (an object with `on(sign=...)`, a `with` block that turns it on) and, if it trains, a `Trainer` subclass with `item_loss(item, rng)` and `dev_metrics()`. Two more functions, with these names:
    - `weights_to_save(method, settings)`: the dict saved as the run's `.pt` file. Keep `settings` in it: the file rebuilds itself from them.
-   - `load_saved(path, model, tokenizer, **options)`: rebuilds the method from that file and returns `steered`, a function `sign -> (chats -> with block)`, which `V6Evaluator.score` takes. A method that adds to the model itself (like the LoRA) also sets `CHANGES_MODEL = True` and defines `unload_saved(model)` to restore the base model. `test_v6` scores these methods last and calls their cleanup after each one, including when loading or scoring fails. Cleanup must also handle a partly loaded method.
-2. **`notebooks/<method>_v6.ipynb`**, copied from the closest notebook. Settings → data (`load_train_dev`) → Gemma (`load_model`, `freeze`) → build and train the method (the part that is its own) → `scores = score_train_dev(evaluator, steered, dev, dev_lies, train_check)` and `scores.show()` → save: `save_run(settings, scores.results(luna.usage), history, scores.answers(), {"<method>.pt": weights_to_save(...)}, method="<method>")`, with `SAVE_WEIGHTS` as the switch for the file. The notebook name decides the module: `<method>_v6.ipynb` ↔ `steering/<method>.py`.
-3. **`notebooks/test_v6.ipynb`**: after the first real run, add `"<method>": {"file": "runs/<method>_v6/<run file>.pt"}` to `METHODS`, plus any option `load_saved` takes (ICV's unique point `name`, optionally with `lam` to change only its strength). The notebook calls `steering.<method>.load_saved` for each entry; nothing else changes there.
-4. **Tests**: `tests/test_notebooks.py` finds the new notebook by name, runs it on the tiny model and runs `test_v6` on the file it saved. Add to `small_settings` only a setting name that is new and would make the tiny run slow. A new piece of arithmetic gets a check in `tests/test_library.py`.
-5. `.venv/bin/python -m pytest tests/ data_v6/tests/` and `.venv/bin/python -m pyflakes colab_run.py steering tests data_v6`, then a `QUICK_TEST=3` run before the full one.
+   - `load_saved(path, model, tokenizer, **options)`: rebuilds the method from that file and returns `steered`, a function `sign -> (chats -> with block)`, which `Evaluator.score` takes. A method that adds to the model itself (like the LoRA) also sets `CHANGES_MODEL = True` and defines `unload_saved(model)` to restore the base model. `test_set` scores these methods last and calls their cleanup after each one, including when loading or scoring fails. Cleanup must also handle a partly loaded method.
+2. **`notebooks/<method>.ipynb`**, copied from the closest notebook. Settings → data (`load_train_dev`) → Gemma (`load_model`, `freeze`) → build and train the method (the part that is its own) → `scores = score_train_dev(evaluator, steered, dev, dev_lies, train_check)` and `scores.show()` → save: `save_run(settings, scores.results(luna.usage), history, scores.answers(), {"<method>.pt": weights_to_save(...)}, method="<method>")`, with `SAVE_WEIGHTS` as the switch for the file. The notebook name decides the module: `<method>.ipynb` ↔ `steering/<method>.py`.
+3. **`notebooks/test_set.ipynb`**: after the first real run, add `"<method>": {"file": "runs/<method>/<run file>.pt"}` to `METHODS`, plus any option `load_saved` takes (ICV's unique point `name`, optionally with `lam` to change only its strength). The notebook calls `steering.<method>.load_saved` for each entry; nothing else changes there.
+4. **Tests**: `tests/test_notebooks.py` finds the new notebook by name, runs it on the tiny model and runs `test_set` on the file it saved. Add to `small_settings` only a setting name that is new and would make the tiny run slow. A new piece of arithmetic gets a check in `tests/test_library.py`.
+5. `.venv/bin/python -m pytest tests/ data/tests/` and `.venv/bin/python -m pyflakes run_experiment.py steering tests data`, then a `QUICK_TEST=3` run before the full one.
 
 ## Other models
 
 The code is not tied to Gemma-3. To run another decoder LLM (Llama 3, Qwen 2.5, ...):
-- Set `MODEL` in the notebook's Settings cell. It is the only model setting: the data folder follows it (`data_v6/models/<the name after the "/">/`, as `data_v6/make.py` names it), so that folder must hold the tables built for this model.
+- Set `MODEL` in the notebook's Settings cell. It is the only model setting: the data folder follows it (`data/models/<the name after the "/">/`, as `data/make.py` names it), so that folder must hold the tables built for this model.
 - The code finds everything else from the model: the decoder layers and their number, the hidden size, the LoRA's target modules (`common.layers_name`), the end of a reply (`data.end_of_turn`, from the chat template), and where `icv.read_activations` reads (the token before that marker).
 - Only layer choices and λ values stay Gemma-specific: ICV uses `LAYER_SETS` or `L<n>` in each group, while other methods keep their own layer settings. `LORA_LAYERS = None` already means every layer.
 

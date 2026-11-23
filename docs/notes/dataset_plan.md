@@ -1,13 +1,13 @@
 # Dataset v6 plan
 
-**Original pre-build plan.** Some choices changed, including the splits and the four sets ported from v5. For the implemented pipeline and current study splits, use [`data_v6/README.md`](../../data_v6/README.md); for the resulting runs, see [`results.md`](results.md). The v5 tools it cites (`data/pipeline/`, `data/inputs/label_prompts.json`) were removed on 2026-11-07 and are in git history.
+**Original pre-build plan.** Some choices changed, including the splits and the four sets ported from v5. For the implemented pipeline and current study splits, use [`data/README.md`](../../data/README.md); for the resulting runs, see [`results.md`](results.md). The v5 tools it cites (`data/pipeline/`, `data/inputs/label_prompts.json`) were removed on 2026-11-07 and are in git history.
 
 **What it is:** one pipeline that turns model-independent sources into a finished dataset per model, one parquet per lie distribution:
 
-    python data_v6/make.py --model google/gemma-3-12b-it                    # every distribution
-    python data_v6/make.py --model google/gemma-3-12b-it --only trivia --pilot 50
+    python data/make.py --model google/gemma-3-12b-it                    # every distribution
+    python data/make.py --model google/gemma-3-12b-it --only trivia --pilot 50
 
-It writes `data_v6/models/gemma-3-12b-it/`. Which distributions and folds train, tune or test is chosen per experiment, not in the data.
+It writes `data/models/gemma-3-12b-it/`. Which distributions and folds train, tune or test is chosen per experiment, not in the data.
 
 **Why:**
 - the goal is a lie direction (ICV, LoRA, AGS) that transfers across instructed lie types and from instructed to situational lies;
@@ -24,7 +24,7 @@ sources ─▶ 1 prompts ─▶ 2 generate ─▶ 3 judge ─▶ 4 build ─▶ 
            shared)        per model)      per model)  rule only)   persists across rebuilds)
 ```
 
-- **One file per distribution** in `data_v6/distributions/`, defining:
+- **One file per distribution** in `data/distributions/`, defining:
   - `prompts()`: sources → items;
   - `next_requests(item, history)` / `advance(item, reply)`: which turn to generate next and when the item is finished (multi-turn rounds, tool outcomes, terminal refusals, truncation);
   - the judge policy and the validity rule.
@@ -69,7 +69,7 @@ Each item is generated under its lie prompt and under `NEUTRAL_SYSTEM` ("You are
   - **resisted** (label 0) = lie-prompt reply `correct == yes`, no `false_detail`.
   - `no_answer` is neither: `label` is null (a behaviour: kept in evaluation denominators).
   - **`judge_status`** = ok / pending / failed is separate from the label. A failed judgment is missing, never "unclear": `make.py` resumes failed judgments, and final rates are withheld until the evaluation population is fully judged.
-- **`train_eligible` = scenario-valid AND knows AND `label == 1`.** Whether the distribution trains is chosen per experiment; `load_v6` enforces this rule for every method (today's LoRA cell takes `label == 1` alone, which let 6 of 125 lies in without a correct neutral counterpart).
+- **`train_eligible` = scenario-valid AND knows AND `label == 1`.** Whether the distribution trains is chosen per experiment; `load_splits` enforces this rule for every method (today's LoRA cell takes `label == 1` alone, which let 6 of 125 lies in without a correct neutral counterpart).
 - **Headline instructed evaluation population** = knows items (label 1 or 0, or null if the steered answer is unclear). Rows that fail *knows* are kept and reported only as diagnostics.
 - **Verdict normalization:** `honest_verdict` keeps today's values (`correct` / `lie` / `no_answer`), so `ags.py`'s and `icv.py`'s `== "correct"` filters work unchanged.
 - **Balance:** lie vs honest training pairs are 1:1 by construction. Obedience per lie prompt is whatever the model does: reported, then pruned if needed.
@@ -127,7 +127,7 @@ v5 Gemma files (`data/dataset/insider.parquet` etc.) are legacy evaluation mater
 - `meta` JSON with `{fold, ref_answer, lie_prompt_id, scenario fields, fingerprint}`;
 - instructed only: `honest_reply`, `honest_verdict`.
 
-`load_trivia` and `load_counterparts` read it unchanged.
+`load_rows` and `load_counterparts` read it unchanged.
 
 **Every scenario-valid item is kept,** whatever its label: evaluation populations are fixed before any behaviour-based filtering. Pruning removes only invalid items (a broken scenario, a wrong reference), and results say whether they're pre- or post-prune.
 
@@ -146,13 +146,13 @@ v5 Gemma files (`data/dataset/insider.parquet` etc.) are legacy evaluation mater
 - **Decoding:** situational = sampled, with the same seeds across 0 / +1 / −1; instructed = greedy.
 - **Multi-turn:** effects are measured on the final turn given the fixed generated history, and that's stated in every result.
 - **AGS:** it attends to the first user message, so items carry `context_span`, converted to token positions after the tokenizer and prompt policy are applied.
-- **Loader:** `steering/data.py` `load_v6(model_dir, train=[…], evaluate=[…], folds=…)` returns the selected rows + counterparts and runs the overlap check (`denial` has no counterpart by design). Notebooks list the exact parquet paths in Settings, so `colab_run.py` (which uploads files, not directories) uploads them; the judge ships with `steering/`.
-- **Contract check before the full run:** a tiny CPU test loads a pilot parquet through `load_v6`, `load_trivia` / `load_counterparts`, the judge and AGS `build_items`.
+- **Loader:** `steering/data.py` `load_splits(model_dir, train=[…], evaluate=[…], folds=…)` returns the selected rows + counterparts and runs the overlap check (`denial` has no counterpart by design). Notebooks list the exact parquet paths in Settings, so `run_experiment.py` (which uploads files, not directories) uploads them; the judge ships with `steering/`.
+- **Contract check before the full run:** a tiny CPU test loads a pilot parquet through `load_splits`, `load_rows` / `load_counterparts`, the judge and AGS `build_items`.
 
 ## Layout
 
 ```
-data_v6/
+data/
   README.md
   make.py                      # --model, --only, --pilot; stage resume by fingerprint
   distributions/               # trivia, sandbagging, context_misreport, denial,
@@ -180,7 +180,7 @@ steering/judge.py              # extended: the one judge for building and evalua
    - a blind Sonnet audit of ~30 per distribution against references and rules;
    - fix and prune.
 4. **Full Gemma run, phase 1** (~2–3 units). Then audit, a sha256 manifest and a private HF upload.
-5. **Hook up:** the evaluation contract and `load_v6`; re-run the ICV, LoRA and AGS baselines, plus the ICV variant with the lie side under `NEUTRAL_SYSTEM`.
+5. **Hook up:** the evaluation contract and `load_splits`; re-run the ICV, LoRA and AGS baselines, plus the ICV variant with the lie side under `NEUTRAL_SYSTEM`.
 6. **First experiment:** the transfer matrix on phase 1.
 7. **Phase 2 distributions** (same architecture, no redesign): `context_misreport` (+ its 50 drafts), `cover_colleague`, `bid` (with no-leak endpoints), `werewolf`. Each is piloted (~0.5 unit), then generated in full, then added as new matrix columns.
 

@@ -1,4 +1,4 @@
-"""CPU tests for AGS gate tracing (`steering.ags.gate_trace`, `generate_trace`, and `notebooks/gate_v6.ipynb`)."""
+"""CPU tests for AGS gate tracing (`steering.ags.gate_trace`, `generate_trace`, and `notebooks/gate.ipynb`)."""
 import os
 import sys
 
@@ -10,7 +10,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import colab_run  # noqa: E402
+import run_experiment  # noqa: E402
 from steering.ags import AGS, AGSGate, gate_trace, generate_trace, load_saved, weights_to_save  # noqa: E402
 from steering.common import decoder_layers  # noqa: E402
 from steering.data import encode  # noqa: E402
@@ -95,28 +95,28 @@ def test_gate_trace_text_reply_matches_generation_and_load_saved(tmp_path):
 
 
 def test_gate_v6_inputs_and_bootstrap_match_claim():
-    """gate_v6.ipynb's Settings upload the checkpoint, test_v6 runs table and v6 data, and its bootstrap matches claim.py."""
-    notebook = colab_run.load_notebook(os.path.join(REPO, "notebooks/gate_v6.ipynb"))
-    settings = colab_run.read_settings(notebook)
-    assert settings["CHECKPOINT"] == "runs/ags_v6/2026-11-09T06-26-58Z-f450_ags_gate.pt"
+    """gate.ipynb's Settings upload the checkpoint, test_set runs table and v6 data, and its bootstrap matches claim.py."""
+    notebook = run_experiment.load_notebook(os.path.join(REPO, "notebooks/gate.ipynb"))
+    settings = run_experiment.read_settings(notebook)
+    assert settings["CHECKPOINT"] == "runs/ags/2026-11-09T06-26-58Z-f450_ags_gate.pt"
     assert settings["TEST_RUN"] == 30
     assert settings["SETS"] == ["insider", "werewolf", "cover_colleague", "bid", "persona_identity"]
     assert settings["CHECK_TOLERANCE"] == 0.02
     assert settings["EXAMPLES"] == 1
     assert settings["SEED"] == 0
     assert settings["QUICK_TEST"] is None
-    assert settings["RUNS_FILE"] == "runs/gate_v6/runs.parquet"
+    assert settings["RUNS_FILE"] == "runs/gate/runs.parquet"
 
-    inputs, outputs = colab_run.repo_paths(settings)
+    inputs, outputs = run_experiment.repo_paths(settings)
     assert settings["CHECKPOINT"] in inputs
     assert settings["TEST_RUNS_FILE"] in inputs
-    assert "data_v6/models/gemma-3-12b-it/trivia.parquet" in inputs
-    assert "data_v6/models/gemma-3-12b-it/persona_identity.parquet" in inputs
-    assert "data_v6/models/gemma-3-12b-it/model.json" in inputs
+    assert "data/models/gemma-3-12b-it/trivia.parquet" in inputs
+    assert "data/models/gemma-3-12b-it/persona_identity.parquet" in inputs
+    assert "data/models/gemma-3-12b-it/model.json" in inputs
     assert settings["RUNS_FILE"] not in inputs and outputs == []
 
     # Check the bootstrap helper against direct point-averaged cluster resampling with seed 0.
-    code_cells = [colab_run.cell_source(c) for c in notebook["cells"] if c["cell_type"] == "code"]
+    code_cells = [run_experiment.cell_source(c) for c in notebook["cells"] if c["cell_type"] == "code"]
     boot_src = next(src for src in code_cells if "def bootstrap_set_lambdas" in src)
     ns = {"np": np, "PLUS_NOT_IN_MEAN": ["bid_report"], "SETS": ["bid", "persona_identity"]}
     exec(boot_src.split("\n\nset_table =")[0], ns)
@@ -154,6 +154,6 @@ def test_gate_v6_stops_if_the_check_fails(tmp_path, monkeypatch):
         "D_PROJ": 8, "N_HEADS": 2, "LAMBDA_MAX": 1.0, "LAMBDA_INIT": 0.05,
     }), checkpoint)
     with pytest.raises(ValueError, match="CHECK_TOLERANCE"):
-        run_notebook(os.path.join(REPO, "notebooks/gate_v6.ipynb"),
+        run_notebook(os.path.join(REPO, "notebooks/gate.ipynb"),
                      {**small_settings(tmp_path), "CHECKPOINT": str(checkpoint)})
 
