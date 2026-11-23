@@ -24,3 +24,5 @@ openai_api_key.txt
 run_output/
 api_keys/
 runs/cache/decision_judge_answers.jsonl
+# Over GitHub's 100 MB file limit: the judge cache stays local (the last committed copy is in git history)
+runs/cache/v6_judge_answers.jsonl
