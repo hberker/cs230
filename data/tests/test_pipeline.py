@@ -441,7 +441,7 @@ def test_partial_run_cannot_mix_model_revisions(sources, tmp_path):
     assert json.loads((model / 'model.json').read_text())['revision'] == 'A'
 
 
-def test_load_v6_requires_dataset_identity(sources, tmp_path):
+def test_load_splits_requires_dataset_identity(sources, tmp_path):
     from data.make import run_pipeline
     from steering.data import load_splits
 
@@ -452,7 +452,7 @@ def test_load_v6_requires_dataset_identity(sources, tmp_path):
         load_splits(model, train=['trivia'])
 
 
-def test_load_v6_checks_fold_consistency_across_files(sources, tmp_path):
+def test_load_splits_checks_fold_consistency_across_files(sources, tmp_path):
     from data.make import run_pipeline
     from steering.data import load_splits
     model = run_pipeline('test/model', root=tmp_path / 'v6', data_root=sources, backend='fake',

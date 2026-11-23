@@ -1,0 +1,16 @@
+# Python 3.13
+# vllm is needed only to rebuild the dataset on a GPU (data/README.md); it is not listed here.
+accelerate==1.15.0
+datasets==5.0.1
+huggingface_hub==1.33.0
+matplotlib==3.11.2
+numpy==2.5.3
+pandas==3.0.6
+peft==0.21.2
+pillow==12.3.0
+pyarrow==25.0.1
+pyflakes==4.0.3
+pytest==9.1.1
+scikit-learn==1.9.1
+torch==2.14.1
+transformers==5.19.0

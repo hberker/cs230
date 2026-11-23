@@ -429,8 +429,9 @@ def from_json(value):
 def leaderboard(runs_files):
     """Every run in `runs_files` in one table, highest dev lie rate first: where it is filed, run number, method,
     experiment, and the headline numbers (dev lie rate overall / honest rows / lie rows, dev no_answer, the honesty check's lie rate
-    under the reversed push, test lie rate). Empty where a run didn't measure it. Older runs were scored on slightly
-    different dev sets (e.g. 78 or 79 questions at 40 tokens), so read differences of a few points as noise."""
+    under the reversed push, test lie rate). Empty where a run didn't measure it. Current runs are
+    scored on train_dev; older ones on slightly different dev sets (e.g. 78 or 79 questions at 40 tokens), so read
+    differences of a few points as noise."""
     import pandas as pd
 
     tables = []

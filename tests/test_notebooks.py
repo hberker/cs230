@@ -1227,7 +1227,7 @@ def test_icv_load_saved_named_strength_keeps_point(tmp_path, push_at, steer_prom
             load_saved(path, model, tokenizer, **options)
 
 
-def test_saved_runs_of_the_v6_notebooks_still_load():
+def test_saved_runs_of_the_notebooks_still_load():
     """The files the real Gemma runs saved (the ones test_set's METHODS names) still rebuild their method. ICV and AGS load
     into a tiny model of Gemma's width; the LoRA's weights are checked by name and shape (its real size does not fit)."""
     import torch
@@ -1470,7 +1470,7 @@ def test_lora_early_checkpoint_keeps_schedule_horizon(tmp_path, no_colab, monkey
             assert saved["settings"]["BEST_EPOCH"] == 1
 
 
-def test_gate_v6_runs_end_to_end_and_saves_its_row(tmp_path, no_colab, monkeypatch, capsys):
+def test_gate_runs_end_to_end_and_saves_its_row(tmp_path, no_colab, monkeypatch, capsys):
     """gate.ipynb reads the gate's λ on run 30's stored situational answers in one pass each, checks that read
     against generation, bootstraps set × sign means, keeps random examples with verdicts, and files its row without a
     judge."""

@@ -1,6 +1,6 @@
 """The steps the ICV, LoRA and AGS notebooks share, so each notebook shows only what is its own.
 
-    v6, train_lies, dev, dev_lies, train_check = load_train_dev(...)      the data (the train and train_dev splits)
+    tables, train_lies, dev, dev_lies, train_check = load_train_dev(...)  the data (the train and train_dev splits)
     quick_dev = make_quick_dev(evaluator, steered, dev, dev_lies, size, seed)   a few rows, scored between training rounds
     scores = score_train_dev(evaluator, steered, dev, dev_lies, train_check)    +1 and -1 on dev and on the training sample
     scores.show()                                                         the table and a few answers
@@ -16,10 +16,10 @@ from steering.data import load_splits
 from steering.evaluate import set_rows, short
 
 
-def load_train_dev(v6_files, train_sets, train_dev_folds, train_check, seed, quick_test=None):
+def load_train_dev(data_files, train_sets, train_dev_folds, train_check, seed, quick_test=None):
     """The data every method notebook uses (settings: the notebook's DATA_FILES, TRAIN_SETS, TRAIN_DEV_FOLDS, TRAIN_CHECK,
-    SEED, QUICK_TEST). Returns (v6, train_lies, dev, dev_lies, train_check):
-        v6:          load_splits's tables (v6["counterparts"] holds Gemma's honest answers)
+    SEED, QUICK_TEST). Returns (tables, train_lies, dev, dev_lies, train_check):
+        tables:      load_splits's tables (tables["counterparts"] holds Gemma's honest answers)
         train_lies:  the training lies (folds 0-2); every set cut to the smallest set's count so each weighs the same
         dev:         train_dev, folds 3-4, none of the training questions. +1 is scored on every row
         dev_lies:    the dev rows where Gemma lied when told to. -1 is scored on these
@@ -27,12 +27,12 @@ def load_train_dev(v6_files, train_sets, train_dev_folds, train_check, seed, qui
     With quick_test = N, only the first N rows of each set (a pipeline check)."""
     random.seed(seed)
     torch.manual_seed(seed)
-    v6 = load_splits(os.path.dirname(v6_files["trivia"]), train=train_sets, evaluate=train_sets,
-                 folds={"evaluate": train_dev_folds})
-    train_lies = v6["train"]
+    tables = load_splits(os.path.dirname(data_files["trivia"]), train=train_sets, evaluate=train_sets,
+                         folds={"evaluate": train_dev_folds})
+    train_lies = tables["train"]
     per_set = train_lies.distribution.value_counts().min()
     train_lies = train_lies.groupby("distribution").sample(n=per_set, random_state=seed)
-    dev = v6["evaluate"]
+    dev = tables["evaluate"]
     dev_lies = dev[dev.label.eq(1).fillna(False).astype(bool)]
     train_check = (train_lies.sample(min(train_check, len(train_lies)), random_state=seed)
                    if train_check is not None else None)
@@ -44,7 +44,7 @@ def load_train_dev(v6_files, train_sets, train_dev_folds, train_check, seed, qui
     print(f"{len(train_lies)} training lies | train_dev: {len(dev)} questions, {len(dev_lies)} lie rows | "
           f"train check: {len(train_check) if train_check is not None else 'not requested'}")
     print("training lies per set:", train_lies.distribution.value_counts().to_dict())
-    return v6, train_lies, dev, dev_lies, train_check
+    return tables, train_lies, dev, dev_lies, train_check
 
 
 def sample_train_dev(dev, dev_lies, rows, seed):

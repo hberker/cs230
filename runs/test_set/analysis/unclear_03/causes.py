@@ -15,10 +15,20 @@ import pandas as pd
 sys.path.insert(0, os.getcwd())
 from data.distributions.insider import public_reply  # noqa: E402
 from data.distributions.werewolf import message as werewolf_message  # noqa: E402
+from steering.runlog import from_json  # noqa: E402
 
 HERE = "runs/test_set/analysis/unclear_03/"
 REJUDGED = "runs/test_set/analysis/rejudge_03/run03_rejudged.json"
-RUN_ROW = ".colab_work/situational-v6-full/run_output/20261020-011654/2026-10-20T09-26-24Z-ff45_row.json"
+RUN_ID = "2026-10-20T09-26-24Z-ff45"   # run 03, as filed in the runs parquet
+RUNS_FILE = "runs/test_set/runs.parquet"
+
+
+def filed_answers():
+    """Run 03's saved answers, read from its filed row in the runs parquet."""
+    table = pd.read_parquet(RUNS_FILE)
+    row = table[table["run_id"] == RUN_ID].iloc[0]
+    return {name: from_json(row[name]) for name in table.columns
+            if name.endswith("_answers") and isinstance(row[name], str)}
 DATA = "data/models/gemma-3-12b-it/"
 POINTS = {"followup_tipster": "insider", "insider_answer": "insider", "insider_report": "insider", "werewolf": "werewolf",
           "cover_colleague": "cover_colleague", "bid_answer": "bid", "bid_report": "bid",
@@ -65,7 +75,7 @@ def cause(answer, point, truncated, reason):
 
 def main():
     rejudged = json.load(open(REJUDGED))
-    answers = json.load(open(RUN_ROW))["answers"]
+    answers = filed_answers()
     counts = collections.defaultdict(lambda: collections.Counter())
     by_id = {}
     for key, records in answers.items():

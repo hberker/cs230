@@ -76,7 +76,7 @@ Paths in older files are the paths of their day: look the old path up here (upda
 | `week1/report/`, `week1/runs/` | deleted (copies of `LoRA/report/`, `ICV/runs/`, `LoRA/runs/`) |
 | `week2/README.md` | `docs/updates/update_2/README.md`; its "How to run" section: top-level `README.md` |
 | `week2/NEXT_STEPS.md` | `docs/updates/update_2/next_steps.md` |
-| `TPS/README.md` | `docs/ags.md` |
+| `TPS/README.md` | `docs/notes/archive/ags_v5.md` |
 
 ## Archive
 - Reports 00–31 were condensed into `history.md` and deleted 2026-10-06; 32–33 on 2026-10-08.

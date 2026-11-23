@@ -1235,7 +1235,7 @@ class PipeListener:
             run_experiment.prepare_copy(str(notebook), str(copy), {})
             settings = run_experiment.read_settings(run_experiment.load_notebook(str(copy)))
             state = {"output_dir": str(tmp_path / "downloaded"), "filed": [], "runs_root": str(tmp_path / "filed")}
-            run_experiment.upload_inputs(vm, state, settings)
+            run_experiment.upload_inputs(vm, settings)
             assert (remote / settings["DATA_FILE"]).is_file()
             assert (remote / settings["JUDGE_CACHE_FILE"]).read_text() == cache.read_text()
             runner = run_experiment.NotebookRunner(vm, str(copy), str(remote / "_run/session"), str(tmp_path / "cells"))

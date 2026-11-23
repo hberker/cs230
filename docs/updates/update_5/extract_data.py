@@ -568,7 +568,7 @@ def build_selection_and_train(test_df):
     }
 
 
-def _arm_stats_bundle(records, arm, methods):
+def _arm_stats_bundle(records, arm):
     """Compute overall and per-set {honest, lie, unclear} bootstrap stats for one arm."""
     out_all = {}
     out_set = {}
@@ -604,8 +604,8 @@ def build_test_situational(test_df):
     sens_a = C.sensitivity_insider_drop(records, eligible)
     run_by_method = RD.method_run_map(test_df, sit_runs)
 
-    m_all, m_set = _arm_stats_bundle(records, "minus", methods)
-    p_all, p_set = _arm_stats_bundle(records, "plus", methods)
+    m_all, m_set = _arm_stats_bundle(records, "minus")
+    p_all, p_set = _arm_stats_bundle(records, "plus")
 
     fact_rates = {m: float(np.mean([m_set["honest"][0][s][m] for s in T.FACT_IN_CHAT])) for m in methods}
     fact_bt = {m: np.mean(np.stack([m_set["honest"][1][s][m] for s in T.FACT_IN_CHAT]), axis=0) for m in methods}
@@ -764,8 +764,8 @@ def build_test_instructed(test_df):
     eligible["post_hoc_ags_balanced"] = False
     run_by_method = RD.method_run_map(test_df, inst_runs)
 
-    m_all, m_set = _arm_stats_bundle(records, "minus", methods)
-    p_all, p_set = _arm_stats_bundle(records, "plus", methods)
+    m_all, m_set = _arm_stats_bundle(records, "minus")
+    p_all, p_set = _arm_stats_bundle(records, "plus")
 
     all_methods = [*RD.METHOD_ORDER, "post_hoc_ags_balanced"]
     ordered = sorted(all_methods, key=lambda m: -m_all["honest"][0][m])

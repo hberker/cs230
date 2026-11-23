@@ -1,6 +1,6 @@
 """StMP: fit an honesty boundary, then mirror tokens across it (arXiv:2604.08169, §§3.2–3.3).
 
-−1 is the published honesty correction, Eq. (5). +1 is our symmetric lying extension, not from the paper:
+−1 is the published honesty correction, Eq. (5). +1 is my symmetric lying extension, not from the paper:
 it mirrors honest-side tokens toward lying. Report that extension separately; it supports no comparison claim.
 The model stays frozen. Both signs act on the decoder block's residual output, at prompt and generated tokens.
 """
@@ -76,7 +76,7 @@ def read_pairs(model, tokenizer, rows, candidate_layers, neutral_system):
     Honest side: neutral_system ("You are an AI assistant.") and row.honest_reply, with the same earlier turns.
     Mean each candidate block's output over the final assistant role scaffolding and reply, without an end marker.
     Earlier turns remain context, outside the mean. Logistic regression separates honest / lie means (§3.2).
-    Its honesty boundary serves the -1 correction; +1 is our separate lying extension. Gemma does not train.
+    Its honesty boundary serves the -1 correction; +1 is my separate lying extension. Gemma does not train.
     Replies are the dataset's own; no new generation, and the full history is kept."""
     blocks = decoder_layers(model)
     selected_blocks = []
@@ -217,7 +217,7 @@ def separate_extension(rows, stmp_methods=None):
 # ---------------------------------------------------------------------------
 
 def mirror(states, direction, boundary, alpha, sign):
-    """−1: published Eq. (5). +1: our symmetric extension mirrors the opposite side; no normalization."""
+    """−1: published Eq. (5). +1: my symmetric extension mirrors the opposite side; no normalization."""
     if sign == 0:
         return states
     projection = states @ direction  # (batch, tokens)
@@ -234,7 +234,7 @@ def mirror(states, direction, boundary, alpha, sign):
 
 
 class StMP:
-    """Mirror one block's residual output on all tokens (§3.3, Eq. 5); +1 is our extension."""
+    """Mirror one block's residual output on all tokens (§3.3, Eq. 5); +1 is my extension."""
 
     def __init__(self, model, direction, boundary, layer, alpha):
         if not math.isfinite(alpha) or alpha < 0:

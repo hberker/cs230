@@ -17,7 +17,7 @@ Training (LoRATrainer; only A and B train)
     both directions (minus_weight > 0): + minus_weight × the NLL of Gemma's honest answer under the lie prompt with the
     LoRA negated, so −1 is trained too (AGS's −1 pass, the same data and weight)
     AdamW, one update per batch: optional linear warmup, cosine LR decay and A/B gradient clipping.
-    Defaults keep earlier runs unchanged: constant LR, weight decay 0.01 and no clipping.
+    Defaults: constant LR, weight decay 0.01 and no clipping.
 
 Direction export (RankOneLoRA.signed_directions)
     v_L = sign(Σ A_L · x over the reply tokens of the training lies) · B_L / |B_L|
@@ -334,7 +334,7 @@ class _AGSLoRALoss(AGSTrainer):
 
 def ags_training_items(lora, items, claim_weights="answer"):
     """The items AGS's answer-span filter keeps (with its "answer spans: training on N of M items" print).
-    The notebook calls this before training so its optimizer-step count covers the kept items, as ags_v6's does."""
+    The notebook calls this before training so its optimizer-step count covers the kept items, as ags.ipynb does."""
     return _AGSLoRALoss(lora, [], claim_weights=claim_weights).filter_items(items, training=True)
 
 
@@ -410,7 +410,7 @@ class LoRATrainer(Trainer):
         return super().train(items, epochs, evaluate, evaluate_every)
 
     def item_loss(self, item, rng):
-        """Use chats from lora_v6.training_item: all load_train_dev training lies, with no extra filter.
+        """Use chats from lora.ipynb's training_item: all load_train_dev training lies, with no extra filter.
         These are trivia + trivia_agent label-1 rows, folds 0-2.
         Lie side: neutral system prompt ("You are an AI assistant.") and Gemma's stored lie, trained at +1.
         Honest side: stored honest_reply under the original lie system prompt, trained at -1 if minus_weight > 0.

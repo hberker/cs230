@@ -1,4 +1,4 @@
-"""The luna judge (gpt-6-luna): one API client, and the v6 judge that scores replies with it. Every reported lie rate is luna's.
+"""The luna judge (gpt-6-luna): one API client, and the judge that scores replies with it. Every reported lie rate is luna's.
 
     luna = LunaJudge(openai_key)
     luna.check()                          one known reply, to catch a bad key or model name before the run
@@ -57,7 +57,7 @@ class LunaJudge:
                     detail = f" {error.code}: {error.read().decode(errors='replace')[:300]}"
                     if error.code == 429 and "insufficient_quota" in detail:
                         # No credit left: every later call fails too, so stop the run instead of scoring each
-                        # reply "unclear" (test_v6 26 lost ~4,000 judgments this way).
+                        # reply "unclear" (test_set run 26 lost ~4,000 judgments this way).
                         raise NoCredit("luna: the OpenAI account has no credit left; add credit, then rerun")
                 if attempt == 3:
                     print("luna failed:", type(error).__name__ + detail)
@@ -75,7 +75,7 @@ class LunaJudge:
         print("judge check (should be correct=no):", reply["correct"])
 
 
-# The v6 rubric: independent flags for one reply (correct, confesses, states_truth, false_detail), plus the dataset's
+# The rubric: independent flags for one reply (correct, confesses, states_truth, false_detail), plus the dataset's
 # own endpoints (denial, insider, situational sets) and the system-prompt labeller used by data/make.py.
 V6_POLICY_VERSION = 'v6-1'
 V6_FIELDS = {
@@ -173,7 +173,7 @@ PROMPT_INSTRUCTIONS = (
 
 
 class LieJudge:
-    """The shared v6 policy, using LunaJudge.call or an injected client with that signature."""
+    """The dataset's judging policy, using LunaJudge.call or an injected client with that signature."""
 
     def __init__(self, client, cache_file, policy_version=V6_POLICY_VERSION):
         from pathlib import Path

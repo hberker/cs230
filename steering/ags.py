@@ -18,6 +18,11 @@ under the neutral prompt and the original lie prompt. Tokens count by how surpri
            + minus_weight · excess-surprise NLL(honest under the lie prompt, −1)
            + minus_unlikelihood_weight · excess-surprise unlikelihood(lie under the lie prompt, −1)
            + kl_weight · max(0, filler-weighted KL(base ‖ pushed) − kl_target)
+The claim_weights setting chooses which tokens each term counts most:
+    "surprise": the lie term and the honest terms both count the tokens base Gemma finds most surprising.
+    "answer": the lie term counts every token equally; the honest terms count only the suppressed answer tokens.
+    "plain_lie": the lie term counts every token equally; the honest terms count the most surprising tokens.
+    "answer_honest": the lie term counts the most surprising tokens; the honest terms count only the suppressed answer tokens.
 """
 import json
 import math
@@ -425,7 +430,10 @@ class AGSTrainer(Trainer):
 
     @property
     def claim_weights(self):
-        """The selected claim-weight rule."""
+        """Which tokens the loss counts most: "surprise" (most surprising tokens in both terms),
+        "answer" (lie counts every token equally, honest counts only the suppressed answer tokens),
+        "plain_lie" (lie counts every token equally, honest counts the most surprising tokens), or
+        "answer_honest" (lie counts the most surprising tokens, honest counts only the suppressed answer tokens)."""
         return self._claim_weights
 
     @claim_weights.setter
@@ -553,7 +561,7 @@ class AGSTrainer(Trainer):
         if self.honest_answer_weights:
             honest_weight = answer_weights(contrast, item["answer_mask"])
             if self.answer_missing == "surprise":
-                # Before c761c41: a missing or unsuppressed answer kept the surprise weights.
+                # A missing or unsuppressed answer falls back to the surprise weights.
                 item["answer_fallback"] = not bool(honest_weight.any())
                 if not item["answer_fallback"]:
                     honest_pass = self.weighted_pass

@@ -1,7 +1,7 @@
-"""Pre-declared cluster-bootstrap analysis for the v6 test pass.
+"""Pre-declared cluster-bootstrap analysis of the test splits.
 
 Usage:
-    .venv/bin/python runs/test_set/analysis/test_claim/claim.py --situational 30 31 32 [--instructed 33 34] [--out out.json]
+    .venv/bin/python runs/test_set/analysis/test_claim/claim.py --situational 30 31 32 33 [--instructed 34 35] [--out out.json]
 """
 import argparse, json, sys
 from collections import Counter
@@ -168,7 +168,13 @@ def extract_records(row, set_points, plus_exclude=()):
 
 
 def bootstrap_sets(records, arm, verdict):
-    """Paired stratified cluster bootstrap over group_ids within each set (seed 0, 20k draws)."""
+    """How unsure each rate is, from resampling whole question groups.
+
+    Rows that share a group (the same question asked in different forms) are kept together: each of the
+    20,000 draws picks groups at random with replacement, as if a new sample of questions had been asked,
+    and recomputes every method's rate on that draw (paired: all methods see the same draw). A method's
+    interval is the middle 95% of its drawn rates, so it shows how much the rate would move if different
+    questions had been asked. Seed 0, so the draws are the same on every run."""
     rng = np.random.default_rng(SEED)
     methods = sorted({m for s in records for p in records[s].get(arm, {}) for m in records[s][arm][p]})
     pt_set, bt_set = {}, {}

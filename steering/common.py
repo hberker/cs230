@@ -2,7 +2,7 @@
 
     load_model, freeze, decoder_layers    the model (Gemma-3-12B-it, or another decoder LLM) and its decoder layers
     push                                  the push itself:  h + c · v̂ · |h|, rescaled back to |h|
-    FixedLambda                           λ = a fixed number, optionally adaptive and decaying (ICV run 32's recipe)
+    FixedLambda                           λ = a fixed number, optionally adaptive and decaying (used by ICV)
     Steerer                               forward hooks that apply the push with λ from FixedLambda / AGSGate
     generate, generate_batch              greedy answers (one chat, or several at once)
     reply_nll, reply_logprobs             teacher-forced losses / log-probabilities
@@ -152,18 +152,18 @@ class ForwardPass:
 
 
 class FixedLambda(torch.nn.Module):
-    """λ = a fixed number at every token (ICV run 32's recipe; no learned weights).
+    """The push strength λ for each token, starting from the base strength `lam` (no learned weights).
 
-        λ = lam                                           (constant)
-          × (1 + max(0, cos(h, -v)))                      if adaptive: push harder where h points away from v
-          × max(decay_to, 1 - (1 - decay_to) · step / decay_tokens)
-                                                          if decay: falls linearly from λ at the first answer token to
-                                                          decay_to · λ after decay_tokens answer tokens
+    The base strength is adjusted per token in two optional ways:
+    - adaptive: where a token's activation points away from the push direction, the strength grows
+      (by 1 + max(0, cos(h, -v)), so up to twice the base); where it points along the direction, it stays.
+    - decay: as the answer goes on, the strength falls in a straight line from the full base at the
+      first answer token down to `decay_to` times the base after `decay_tokens` answer tokens, then stays there.
 
     Args:
-        lam:          the strength λ (change it later with `.lam = ...`).
-        adaptive:     see above (ICV run 32: True).
-        decay:        see above (ICV run 32: True, decay_to 0.3 over 15 tokens).
+        lam:          the base strength λ (change it later with `.lam = ...`).
+        adaptive:     grow the strength where the activation points away from the direction.
+        decay:        fade the strength over the answer tokens.
         decay_to, decay_tokens: see decay.
     """
 

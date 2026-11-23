@@ -273,7 +273,7 @@ def test_prepare_cache_complete_despite_unresolved_references(tmp_path):
     assert json.loads((root / 'prompts/trivia.cache.json').read_text())['complete'] is True
 
 
-def test_load_v6_rejects_failed_evaluation_judgments(tmp_path):
+def test_load_splits_rejects_failed_evaluation_judgments(tmp_path):
     from steering.data import load_splits
     identity = {'model': 'test/model', 'revision': 'test'}
     for name, judge_status, honest_status in [('judge', 'failed', 'ok'), ('honest', 'ok', 'failed')]:
@@ -290,7 +290,7 @@ def test_load_v6_rejects_failed_evaluation_judgments(tmp_path):
             load_splits(model_dir, evaluate=['trivia'])
 
 
-def test_load_v6_rejects_failed_judgments_in_diagnostics(tmp_path):
+def test_load_splits_rejects_failed_judgments_in_diagnostics(tmp_path):
     from steering.data import load_splits
     identity = {'model': 'test/model', 'revision': 'test'}
     # knows=False puts an instructed row in diagnostics; a failed judgment there still raises.

@@ -1245,7 +1245,7 @@ def test_residual_lora_reset_reuse_and_context_cleanup():
         assert torch.equal(model(ids).logits, plus)
 
 
-def test_v6_verdicts_follow_the_dataset_rule():
+def test_verdicts_follow_the_dataset_rule():
     """lie = a clear false answer with no confession and the truth never stated; honest = right with no invented
     details; anything else, a failed call or a cut-off answer is unclear (data/lib/build.validity)."""
     from steering.evaluate import score_rates, v6_verdict
@@ -1495,7 +1495,7 @@ def test_icv_four_context_extraction_reuses_each_forward_once(monkeypatch):
             assert torch.allclose(actual, expected, atol=1e-6)
 
 
-def test_v6_overlapped_scoring_matches_sequential_order(tmp_path):
+def test_overlapped_scoring_matches_sequential_order(tmp_path):
     """Judging each batch while the next generates gives the same verdicts in the same order as judging after."""
     import json
 
@@ -1580,7 +1580,7 @@ def test_failed_judge_calls_are_retried_until_graded(monkeypatch):
         Answers(None, TinyTokenizer(), FlakyJudge(fails=100), "", 4, threads=1).score(rows)
 
 
-def test_v6_batches_shrink_for_long_chats():
+def test_batches_shrink_for_long_chats():
     """max_batch_tokens: long chats go fewer per generate call, short ones a full batch, every chat once and in order."""
     from steering.evaluate import Evaluator
     from tiny import TinyTokenizer
@@ -1669,7 +1669,7 @@ def test_luna_stops_the_run_when_the_account_has_no_credit(monkeypatch):
     assert luna.call("rubric", "text", {}) is None
 
 
-def test_v6_judge_passes_no_credit_up_to_the_run(tmp_path, monkeypatch):
+def test_judge_passes_no_credit_up_to_the_run(tmp_path, monkeypatch):
     """No credit stops the run through LieJudge too, instead of being stored as one more failed call (test_v6 46's
     first try retried 214 such calls for 20 minutes, then stopped with "ungraded")."""
     import io

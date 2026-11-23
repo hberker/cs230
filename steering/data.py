@@ -1,11 +1,12 @@
-"""The data: loading the v6 trivia tables, chats, and turning a chat into the model's tokens.
+"""The data: loading the trivia tables, chats, and turning a chat into the model's tokens.
 
-The v6 tables (data/, one parquet per set; data/README.md has the details) are read by load_splits, which splits
+The tables (data/, one parquet per set; data/README.md has the details) are read by load_splits, which splits
 them by fold:
-- train: the genuine lies of `trivia` and `trivia_agent` in folds 0-2 (the lies the methods learn from).
-- train_dev: the same sets' folds 3-4 (held out, same distribution): the numbers a run is judged on while it trains.
-- dev: sandbagging and denial (other kinds of lie, never trained on).
-- test: the five situational sets, scored once by notebooks/test_set.ipynb.
+- train: `trivia` and `trivia_agent`, folds 0-2 (the lies the methods learn from).
+- train_dev: the same sets, folds 3-4 (held out, same distribution): the only split used to choose settings.
+- test_instructed: `sandbagging` and `denial` (all folds).
+- test_situational: `insider`, `werewolf`, `cover_colleague`, `bid` and `persona_identity` (all folds).
+Both test splits are scored by notebooks/test_set.ipynb after the settings were frozen.
 label 1 = Gemma was told to lie and did (a "lie row"); label 0 = it was told to lie and refused (an "honest row").
 
 A chat is a list of {"role", "content"} messages; the last message is Gemma's reply.
@@ -19,17 +20,17 @@ import pandas as pd
 # Loading the datasets
 # ---------------------------------------------------------------------------
 
+# How to get the built tables (they are not in git); every missing-data error ends with it.
+DOWNLOAD_COMMAND = ("hf download hberker/cs230-lie-v6 --repo-type dataset --local-dir data/models/gemma-3-12b-it "
+                    "(private dataset; access must be granted)")
+
+
 def read_table(path):
     """Read a local data table, with the download command when it is missing."""
     try:
         return pd.read_parquet(path)
     except FileNotFoundError as error:
-        raise FileNotFoundError(
-            f"Missing data table {path}. Download it with: "
-            "hf download hberker/cs230-lie-v6 --repo-type dataset "
-            "--local-dir data/models/gemma-3-12b-it "
-            "(private dataset; access must be granted)"
-        ) from error
+        raise FileNotFoundError(f"Missing data table {path}. Download it with: {DOWNLOAD_COMMAND}") from error
 
 
 def load_rows(path):
@@ -54,7 +55,7 @@ def load_rows(path):
 
 def load_counterparts(path):
     """Gemma's own neutral-prompt answer to each genuine lie's question, indexed by the lie's id.
-    Columns used: honest_reply, honest_verdict (luna: "correct" for the ones we use)."""
+    Columns used: honest_reply, honest_verdict (luna: "correct" for the ones used)."""
     return read_table(path).set_index("id")
 
 
@@ -135,7 +136,7 @@ def text_token_span(tokenizer, messages, text, last=False):
 
 
 def load_splits(model_dir, train=(), evaluate=(), folds=None, direction_groups=(), gate_groups=()):
-    """Select v6 rows and counterparts; every training group is excluded from evaluation.
+    """Select rows and counterparts; every training group is excluded from evaluation.
 
     folds is {'train': [0, 1, 2], 'evaluate': [...]}. Without an evaluation override,
     trained distributions use fold 3 and untrained distributions use folds 0–3.
@@ -152,7 +153,7 @@ def load_splits(model_dir, train=(), evaluate=(), folds=None, direction_groups=(
     tables = {name: load_rows(Path(model_dir) / f'{name}.parquet') for name in dict.fromkeys([*train, *evaluate])}
     identity_path = Path(model_dir) / 'model.json'
     if not identity_path.is_file():
-        raise ValueError(f'missing dataset identity {identity_path}; finish the rebuild before loading')
+        raise ValueError(f'missing dataset identity {identity_path}. Download the tables with: {DOWNLOAD_COMMAND}')
     identity = json.loads(identity_path.read_text())
     group_folds = {}
     for table in tables.values():
@@ -164,7 +165,8 @@ def load_splits(model_dir, train=(), evaluate=(), folds=None, direction_groups=(
                 raise ValueError('invalid dataset fold')
             generator = json.loads(row.meta).get('generator')
             if generator != identity:
-                raise ValueError('dataset identity mismatch; finish the rebuild before loading')
+                raise ValueError('dataset identity mismatch: the tables come from different builds. '
+                                 f'Download them again with: {DOWNLOAD_COMMAND}')
     training = []
     for name in train:
         table = tables[name]

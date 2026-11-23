@@ -114,7 +114,7 @@ def reproduce(name, rows=None):
 
 @needs_v5
 @pytest.mark.parametrize('name', PORTS)
-def test_v6_reproduces_every_v5_row(name):
+def test_ported_sets_reproduce_every_v5_row(name):
     """Prompts and the full replayed chat equal v5's stored chat, row by row, for the ported sets."""
     results = list(reproduce(name))
     failures = [(row.id, problems) for row, _, _, _, problems in results if problems]

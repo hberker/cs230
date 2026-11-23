@@ -94,7 +94,7 @@ def test_gate_trace_text_reply_matches_generation_and_load_saved(tmp_path):
     assert steered.ags.gate.cached_question == {} and not steered.ags.gate._forward_hooks
 
 
-def test_gate_v6_inputs_and_bootstrap_match_claim():
+def test_gate_inputs_and_bootstrap_match_claim():
     """gate.ipynb's Settings upload the checkpoint, test_set runs table and v6 data, and its bootstrap matches claim.py."""
     notebook = run_experiment.load_notebook(os.path.join(REPO, "notebooks/gate.ipynb"))
     settings = run_experiment.read_settings(notebook)
@@ -136,7 +136,7 @@ def test_gate_v6_inputs_and_bootstrap_match_claim():
     assert plus_table[0]["chat_lambda"] == pytest.approx(0.06)
 
 
-def test_gate_v6_stops_if_the_check_fails(tmp_path, monkeypatch):
+def test_gate_stops_if_the_check_fails(tmp_path, monkeypatch):
     """If the one-pass read differs from generation by more than CHECK_TOLERANCE, gate_v6 stops before reading answers."""
     import steering.ags
     import steering.common

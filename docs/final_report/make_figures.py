@@ -5,7 +5,7 @@ Reads verified metrics from ``docs/final_report/dossier_data.json`` and writes:
   - ``docs/final_report/figs/fig2_situational_results.pdf``
   - ``docs/final_report/figs/fig3_gate_trace.pdf``
   - ``docs/final_report/figs/fig4_balanced_loss_delta.pdf``
-Plus 300-DPI PNG previews in the scratch preview folder for visual inspection.
+Plus 300-DPI PNG previews next to them, in the same folder, for visual inspection.
 """
 
 from __future__ import annotations
@@ -25,10 +25,6 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 DATA_PATH = ROOT / "dossier_data.json"
 FIG_DIR = ROOT / "figs"
-PREVIEW_DIR = Path(
-    "/Users/hosniberker/.gemini/antigravity-cli/brain/"
-    "105dbd99-4194-4be9-98db-9af712c98361/scratch/final_figs"
-)
 
 # Colorblind-safe palette consistent across reports
 C_AGS = "#2563eb"
@@ -91,9 +87,8 @@ def configure_style() -> None:
 def save_fig(fig: plt.Figure, stem: str) -> None:
     """Save figure as editable vector PDF and 300-DPI PNG preview."""
     FIG_DIR.mkdir(parents=True, exist_ok=True)
-    PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     pdf_path = FIG_DIR / f"{stem}.pdf"
-    png_path = PREVIEW_DIR / f"{stem}.png"
+    png_path = FIG_DIR / f"{stem}.png"
     fig.savefig(pdf_path, format="pdf")
     fig.savefig(png_path, format="png", dpi=300)
     plt.close(fig)
@@ -1029,7 +1024,7 @@ def main() -> None:
     build_fig2_situational_results(data)
     build_fig3_gate_trace(data)
     build_fig4_balanced_loss_delta(data)
-    print(f"Generated 4 PDF figures in {FIG_DIR} and PNG previews in {PREVIEW_DIR}")
+    print(f"Generated 4 PDF figures and PNG previews in {FIG_DIR}")
 
 
 if __name__ == "__main__":

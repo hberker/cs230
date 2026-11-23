@@ -70,7 +70,7 @@ def select_direction_lies(train_lies, direction_sets, n_pairs, seed, counterpart
 def genuine_pairs(trivia, counterparts, train_folds, neutral_system):
     """Build four stored-reply chats per training lie, changing only the system prompt and final reply.
 
-    The original lie/neutral-honest pair gives the cross-prompt direction. The other two chats let us
+    The original lie/neutral-honest pair gives the cross-prompt direction. The other two chats
     compare lie and honest replies under the same prompt. Earlier turns and agent reply formats stay intact."""
     lies = trivia[(trivia.label == 1) & trivia.fold.isin(train_folds)]
     correct = []

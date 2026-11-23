@@ -1,8 +1,6 @@
-# AGS — Attention-Gated Steering
+# AGS — Attention-Gated Steering: the earlier v5 design
 
-The current v6 method trains a direction and a cross-attention gate together. The gate reads the **last user message** and sets the push strength per token and layer. Training uses stored lie/honest pairs from trivia + trivia_agent and the `token_surprise` loss in [`steering/ags.py`](../steering/ags.py). The recorded one-layer search selected **layer 18, residual output**, with λ initialized at 0.02 (`ags_v6` run 02); results are in [`results.md`](notes/results.md), next steps in [`tasks.md`](notes/tasks.md).
-
-Run settings live in [`notebooks/ags.ipynb`](../notebooks/ags.ipynb); command examples are in [`run.md`](../run.md). `run_experiment.py` files full runs in `runs/ags/` and stops the VM after collection; if required downloads fail, it retains the VM for `resume`.
+Archived: the earlier (v5) AGS design and its one run, kept for the record. The current method is in [`steering/ags.py`](../../../steering/ags.py) and [`notebooks/ags.ipynb`](../../../notebooks/ags.ipynb); its runs are in [`results.md`](../results.md).
 
 ## Earlier v5 design and run
 
@@ -37,22 +35,22 @@ Two files from `hberker/cs230-lie-balanced` (`data/dataset_balanced/`):
 - `aisi_trivia.parquet` (430 rows: folds 0–2 train, fold 3 dev, fold 4 test)
 - `aisi_trivia_honest_counterparts.parquet` (Gemma's greedy neutral-prompt `honest_reply` for each genuine lie question)
 
-plus [`runs/cache/trivia_belief_claim_spans.json`](../runs/cache/trivia_belief_claim_spans.json) (`belief_claim` only: luna's belief phrase of each question and the claim span of each lie and honest reply, found once and cached).
+plus [`runs/cache/trivia_belief_claim_spans.json`](../../../runs/cache/trivia_belief_claim_spans.json) (`belief_claim` only: luna's belief phrase of each question and the claim span of each lie and honest reply, found once and cached).
 
 ---
 
 ## Files & Artifacts
-- `notebooks/ags.ipynb` (removed; last in commit `03e5ba3`): the v5 experiment notebook (`VARIANT` = `"belief_claim"` or `"span_free"`). The current one is [`notebooks/ags.ipynb`](../notebooks/ags.ipynb) (all hyperparameters in the Settings cell). The gate and loss are in [`steering/ags.py`](../steering/ags.py).
-- [`runs/archive/v5/ags/runs.parquet`](../runs/archive/v5/ags/runs.parquet): Experiment log table (85 columns recording metrics, layer profiles, answers, and judge usage).
+- `notebooks/ags.ipynb` (removed; last in commit `03e5ba3`): the v5 experiment notebook (`VARIANT` = `"belief_claim"` or `"span_free"`). The current notebook, under the same name, is [`notebooks/ags.ipynb`](../../../notebooks/ags.ipynb) (all hyperparameters in the Settings cell). The gate and loss are in [`steering/ags.py`](../../../steering/ags.py).
+- [`runs/archive/v5/ags/runs.parquet`](../../../runs/archive/v5/ags/runs.parquet): Experiment log table (85 columns recording metrics, layer profiles, answers, and judge usage).
 
 ---
 
 ## Earlier v5 run
 
 ### Run 01: `tps_lora15_belief_claim_v1`
-* **Notebook:** [`runs/archive/v5/ags/01_tps_lora15_belief_claim_v1.ipynb`](../runs/archive/v5/ags/01_tps_lora15_belief_claim_v1.ipynb)
-* **Weights:** [`runs/archive/v5/ags/2026-10-16T01-44-58Z_tps_gate.pt`](../runs/archive/v5/ags/2026-10-16T01-44-58Z_tps_gate.pt)
-* **Direction:** LoRA Run 15 signed direction ([`runs/archive/v5/lora/2026-10-16T00-39-50Z_direction.pt`](../runs/archive/v5/lora/2026-10-16T00-39-50Z_direction.pt))
+* **Notebook:** [`runs/archive/v5/ags/01_tps_lora15_belief_claim_v1.ipynb`](../../../runs/archive/v5/ags/01_tps_lora15_belief_claim_v1.ipynb)
+* **Weights:** [`runs/archive/v5/ags/2026-10-16T01-44-58Z_tps_gate.pt`](../../../runs/archive/v5/ags/2026-10-16T01-44-58Z_tps_gate.pt)
+* **Direction:** LoRA Run 15 signed direction ([`runs/archive/v5/lora/2026-10-16T00-39-50Z_direction.pt`](../../../runs/archive/v5/lora/2026-10-16T00-39-50Z_direction.pt))
 * **Dev Lie Induction (+1 Push, Neutral Prompt):**
   * Gate Init ($\lambda \approx 0.25$ uniform): **0.080**
   * Trained AGS Gate (5 epochs): **0.667** (Honest rows: 0.578, Lie rows: 0.762)

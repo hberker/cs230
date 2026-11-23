@@ -150,7 +150,7 @@ def test_activation_reader_skips_unneeded_vocabulary_projection(model_factory):
     def count_positions(module, inputs, output):
         lengths.append(inputs[0].shape[1])
 
-    # Observe how many token states our reader sends through the costly vocabulary projection.
+    # Observe how many token states the reader sends through the costly vocabulary projection.
     handle = model.get_output_embeddings().register_forward_hook(count_positions)
     try:
         read_reply_mean(model, [decoder_layers(model)[1]], [1, 2, 3, 4], 1)

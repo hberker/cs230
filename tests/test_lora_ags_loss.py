@@ -6,7 +6,8 @@ from test_library import ags_training_case
 
 
 def test_ags_loss_numbers_before_the_lora_adapter():
-    """Recorded on the tiny model before `steering/lora.py` learned to drive this loss (run 10's weights)."""
+    """Protects the AGS loss itself: on the tiny model, its loss and each term's number must stay exactly
+    as recorded, so sharing this loss with the LoRA trainer cannot quietly change what AGS training optimises."""
     trainer, item = ags_training_case(claim_weights="answer", unlikelihood_weight=5.0, minus_weight=1.0,
                                       kl_weight=0.2, kl_target=1.2, kl_max_tokens=64,
                                       minus_unlikelihood_weight=0.0)

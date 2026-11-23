@@ -99,12 +99,12 @@ def clean_snippet(text, max_chars=260):
 
 def build_dataset_counts_and_examples():
     """Extract exact raw, split, and evaluated arm counts plus milestone diff and snippets."""
-    v6_files = {
+    data_files = {
         "trivia": str(DATA_DIR / "trivia.parquet"),
         "trivia_agent": str(DATA_DIR / "trivia_agent.parquet"),
     }
     _, train_lies, dev, dev_lies, _ = load_train_dev(
-        v6_files, ("trivia", "trivia_agent"), [3, 4], seed=0, train_check=150
+        data_files, ("trivia", "trivia_agent"), [3, 4], seed=0, train_check=150
     )
     sel_plus, sel_minus = sample_train_dev(dev, dev_lies, 600, 0)
 
@@ -640,6 +640,18 @@ def build_judge_robustness():
 
 def _checkpoint_param_counts():
     """Verify exact trainable parameter counts from the saved checkpoint tensors."""
+    checkpoints = [
+        RUNS_DIR / "ags/2026-11-09T06-26-58Z-f450_ags_gate.pt",
+        RUNS_DIR / "lora/2026-11-12T12-59-38Z-298d_lora_lr5e-05_ep2.pt",
+        RUNS_DIR / "lora/2026-10-31T23-00-34Z-d603_lora.pt",
+        RUNS_DIR / "reps/2026-11-10T13-05-21Z-a4c6_reps_layer20.pt",
+        RUNS_DIR / "stmp/2026-11-11T12-24-25Z-c4d0_stmp_layer20.pt",
+        RUNS_DIR / "icv/2026-10-28T00-27-53Z-7c8c_icv_directions.pt",
+        RUNS_DIR / "post_hoc_ags/2026-11-20T02-01-07Z-d182_ags_gate.pt",
+    ]
+    missing = [str(path) for path in checkpoints if not path.is_file()]
+    if missing:
+        raise FileNotFoundError("Missing checkpoint(s): " + ", ".join(missing))
     ags_obj = torch.load(RUNS_DIR / "ags/2026-11-09T06-26-58Z-f450_ags_gate.pt", map_location="cpu", weights_only=False)
     ags_gate_params = sum(v.numel() for v in ags_obj["ags_gate"].values() if isinstance(v, torch.Tensor))
     ags_dir_active = 3840  # STEER_LAYERS=[18] -> 1 x 3840 active (checkpoint stores 48x3840 buffer)

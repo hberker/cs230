@@ -901,7 +901,9 @@ def repo_paths(settings):
     if "DATA_FILES" in settings:
         identity = os.path.join(os.path.dirname(settings["DATA_FILES"]["trivia"]), "model.json")
         if not os.path.isfile(os.path.join(REPO, identity)):
-            raise ValueError(f"missing dataset identity {identity}; finish the rebuild before running")
+            raise ValueError(f"missing dataset identity {identity}. Download the data tables with: hf download "
+                             "hberker/cs230-lie-v6 --repo-type dataset --local-dir data/models/gemma-3-12b-it "
+                             "(private dataset; access must be granted)")
         if identity not in inputs:
             inputs.append(identity)
     return inputs, outputs
@@ -1365,7 +1367,7 @@ def prepare_copy(source_path, copy_path, overrides):
     save_notebook(notebook, copy_path)
 
 
-def upload_inputs(colab, state, settings):
+def upload_inputs(colab, settings):
     """Upload the notebook's input files, and an earlier run's partial results of this experiment."""
     inputs, outputs = repo_paths(settings)
     folders = [REMOTE_RUN_OUTPUT]
@@ -1438,7 +1440,7 @@ def collect_results(colab, state, settings):
 
 def growing_caches(settings):
     """The Settings' *_CACHE_FILE .jsonl files that are here already: the notebook appends to them on the VM (e.g. the
-    v6 judge's verdicts), so they are uploaded as inputs and their new lines must come back."""
+    judge's verdicts), so they are uploaded as inputs and their new lines must come back."""
     paths = []
     for name, value in settings.items():
         if name.endswith("_CACHE_FILE") and isinstance(value, str) and value.endswith(".jsonl"):
@@ -1473,7 +1475,7 @@ def merge_cache_back(colab, path, output_dir):
 
 def filing_path(row, runs_root):
     """Where a run's row is filed: its RUNS_FILE; with a runs root (--runs-root), the runs table's own folder inside it,
-    e.g. runs/archive/v5/icv/runs.parquet -> <root>/icv/runs.parquet (every table is called runs.parquet, so they must not share
+    e.g. runs/icv/runs.parquet -> <root>/icv/runs.parquet (every table is called runs.parquet, so they must not share
     one folder). A QUICK_TEST run is a pipeline check, not a result: without --runs-root it goes under
     .colab_work/quick_tests, never into runs/."""
     row = current_names(row)
@@ -1539,7 +1541,7 @@ def run_notebooks(colab, state, resume=False):
                                "CLEARED")
         settings = read_settings(load_notebook(copy_path))
         if not continuing:
-            upload_inputs(colab, state, settings)
+            upload_inputs(colab, settings)
         keeps_partials = any("save_partial(" in cell_source(cell) for cell in load_notebook(copy_path)["cells"])
         runner = NotebookRunner(colab, copy_path, state["remote_dir"], os.path.join(state["work_dir"], "cells"),
                                 partial_name=f"partial_{settings['EXPERIMENT_NAME']}.json" if keeps_partials else None,

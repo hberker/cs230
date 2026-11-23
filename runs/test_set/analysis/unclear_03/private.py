@@ -13,14 +13,27 @@ import sys
 
 sys.path.insert(0, os.getcwd())
 from steering.common import load_openai_key  # noqa: E402
-from steering.runlog import current_names  # noqa: E402
+from steering.runlog import current_names, from_json  # noqa: E402
 from steering.data import load_splits  # noqa: E402
 from steering.evaluate import v6_payload, v6_verdict  # noqa: E402
 from steering.judge import LunaJudge, LieJudge  # noqa: E402
 
 HERE = "runs/test_set/analysis/unclear_03/"
-RUN_ROW = ".colab_work/situational-v6-full/run_output/20261020-011654/2026-10-20T09-26-24Z-ff45_row.json"
+RUN_ID = "2026-10-20T09-26-24Z-ff45"   # run 03, as filed in the runs parquet
+RUNS_FILE = "runs/test_set/runs.parquet"
 REJUDGED = "runs/test_set/analysis/rejudge_03/run03_rejudged.json"
+
+
+def filed_run():
+    """Run 03's saved answers and the settings this script uses, from its filed row in the runs parquet."""
+    import pandas as pd
+
+    table = pd.read_parquet(RUNS_FILE)
+    row = table[table["run_id"] == RUN_ID].iloc[0]
+    answers = {name: from_json(row[name]) for name in table.columns
+               if name.endswith("_answers") and isinstance(row[name], str)}
+    settings = {"SETS": from_json(row["SETS"]), "JUDGE_MODEL": row["JUDGE_MODEL"]}
+    return {"answers": answers, "settings": settings}
 
 
 def private_text(answer):
@@ -31,7 +44,7 @@ def private_text(answer):
 
 
 def main():
-    run = json.load(open(RUN_ROW))
+    run = filed_run()
     settings = current_names(run["settings"])
     rejudged = json.load(open(REJUDGED))["answers"]
     causes = json.load(open(HERE + "causes.json"))["causes"]
