@@ -1,70 +1,95 @@
 # How to run each method
 
-Run from the repo root, one method at a time. Use `.venv/bin/python`, not the system `python3` (it has no pandas, so filing the run fails after training). The default platform is Colab; each run files the result in `runs/<method>_v6/` and stops the VM. Give every run a new `EXPERIMENT_NAME`. `colab ls` lists Colab VMs; a third is refused while two run.
+Run all commands from the repo root using `.venv/bin/python` (system `python3` lacks `pandas` and fails when filing runs). Colab is the default platform; `run_experiment.py` stops the VM once the run is filed in `runs/<method>/`. Give every run a unique `EXPERIMENT_NAME`. `colab ls` lists running Colab VMs (a third VM is refused while two run). Keep the laptop awake and online during a run (on macOS, use `caffeinate -i` and leave the lid open). For project setup and overview, see [README.md](README.md).
 
-For AWS, add `--platform aws` to the same `run` command. Configure the AWS CLI and install `ssh`/`scp` first. The runner uses the default VPC, imports `~/.ssh/cs230_aws_ed25519` as an EC2 key pair, and opens SSH from your current public IP. It selects the newest matching Amazon Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.14 (Ubuntu 26.04), x86_64, with a 200 GB gp3 root volume. `--gpu A100` selects `g6e.xlarge` (one L40S), `--gpu ''` selects `t3.xlarge` (no GPU), and an EC2 type such as `--gpu g5.2xlarge` selects that type. The region is `AWS_REGION`, `AWS_DEFAULT_REGION`, the AWS CLI config, then `us-east-1`; this account runs EC2 only in `us-east-2`, which its CLI config sets.
+## 1. Before a GPU run
 
-- AWS IAM prerequisite: EC2 actions `DescribeImages`, `DescribeInstances`, `RunInstances`, `StartInstances`, `StopInstances`, `TerminateInstances`, `CreateTags`, `DescribeKeyPairs`, `ImportKeyPair`, `DescribeVpcs`, `DescribeSecurityGroups`, `CreateSecurityGroup`, `AuthorizeSecurityGroupIngress`, `ModifyInstanceAttribute`.
-- AWS quota prerequisite: **Running On-Demand G and VT instances** ≥ 4 vCPUs for `g6e.xlarge`.
-
-A fresh instance is terminated with its root volume after the run. A stopped instance tagged `cs230-session=<session>` or named by `--session i-...` is started, then stopped instead; it needs the managed `cs230_aws_ed25519` key pair and a public SSH address. `resume --session <session>` reattaches to either platform and reopens AWS SSH for your current IP.
-
-Keep the laptop awake and online while running (on macOS, use `caffeinate -i` and leave the lid open; closing it still sleeps the MacBook). An independent guard on the AWS VM powers it off after 120 minutes without runner contact while no cell runs; each cell is bounded to 8 hours. Fresh instances terminate on power-off; reused persistent instances stop. Fresh launches have a 60-minute boot shutdown cap until the guard is installed.
-
-## Two ways to set a run's settings
-
-- **`--set` on the command:** changes the value for that run only; the notebook stays as written.
-- **Edit the notebook's Settings cell,** save the file, then run the plain command with no `--set`. `colab_run` reads the Settings cell from the saved file. Values stay plain (numbers, strings, lists, `None`, or simple expressions like `list(range(48))`). The edit changes the default in git: commit it if it is the new default, or revert it after the run.
-
-Each notebook's Settings cell lists the values `--set` accepts. Before an approved Colab run, run both CPU checks and a `QUICK_TEST=3` smoke check:
+Run both CPU checks first, then run a `QUICK_TEST=3` smoke test (filed under `.colab_work/quick_tests/`, never in `runs/`):
 
 ```bash
-.venv/bin/python -m pytest tests/ data_v6/tests/
-.venv/bin/python -m pyflakes colab_run.py steering tests data_v6
+.venv/bin/python -m pytest tests/ data/tests/
+.venv/bin/python -m pyflakes run_experiment.py steering tests data
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb --session cs230-ags --set QUICK_TEST=3
 ```
 
-Add `--set QUICK_TEST=3` to the intended command for the smoke check, then remove it for the full run. Results are in [`docs/notes/results.md`](docs/notes/results.md), next steps in [`docs/notes/tasks.md`](docs/notes/tasks.md); the commands below are examples, not a queue of new runs.
+The runner reattaches by itself after a dropped connection. If the runner process itself dies, or after Ctrl-C with `--keep-vm`, reattach with `.venv/bin/python run_experiment.py resume --session <session>`.
 
-## Commands
+## 2. Two ways to set settings
 
-**1. AGS** (the Settings defaults are the search's start: layer 18, `ags_v6` run 02's winner, residual output, `LAMBDA_INIT=0.02`, `DEV_ROWS=600`). The search, in order, with each run's settings, bar and cost: [`docs/notes/ags_search_plan.md`](docs/notes/ags_search_plan.md). The first AWS run is the smoke test:
+- **`--set NAME=VALUE` on the command:** changes that value for one run without editing the notebook.
+- **Edit the notebook's Settings cell:** save the notebook and run the plain command without `--set`. Values must stay plain (numbers, strings, lists, `None`, or simple expressions like `list(range(48))`).
+
+Each notebook's Settings cell lists every variable name `--set` accepts.
+
+## 3. Training one method
+
+Generic training command:
+
 ```bash
-.venv/bin/python colab_run.py run notebooks/ags_v6.ipynb --session cs230-ags --platform aws --set QUICK_TEST=3
+.venv/bin/python run_experiment.py run notebooks/<method>.ipynb --session cs230-<method> \
+  --set 'EXPERIMENT_NAME="<unique_name>"'
 ```
-Each plan run is then the same command without `QUICK_TEST`, with a new `EXPERIMENT_NAME` and that run's `--set` values. The earlier residual quick check at `LAMBDA_INIT=0.13` garbled every answer; 0.02 gave readable starting answers.
 
-**2. ICV**: use the explicit quick and full commands in `notebooks/icv_v6.ipynb`. Both use run 10's direction recipe: 200 trivia lies, `MAX_LIE_LENGTH_RATIO=None`, `SKIP_PERSONA_LIES=False`; run 11's filtered pairs were worse. Both screen a mixed grid on shared trivia + trivia_agent train_dev samples. A later run can set `PREVIOUS_RUN` to a repo-relative `.pt` path with matching direction settings. Each point is checkpointed so an interrupted run can resume.
+For example, training AGS with specific Settings-cell overrides:
 
-**3. StMP** (picks its layer by held-out log loss; selected layer 18, α 5)
 ```bash
-.venv/bin/python colab_run.py run notebooks/stmp_v6.ipynb --session cs230-stmp \
-  --set 'EXPERIMENT_NAME="stmp_v6_alpha5_repeat"' --set ALPHA=5.0
-```
-For scoring only, reuse the selected fit with `test_v6`; `alpha` changes its mirror strength without refitting:
-```bash
-.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test \
-  --set 'EXPERIMENT_NAME="stmp_v6_alpha5_train_dev_repeat"' --set 'SPLIT="train_dev"' \
-  --set 'METHODS={"stmp": {"file": "runs/stmp_v6/2026-10-26T16-24-55Z-b994_stmp.pt", "alpha": 5.0}}'
+.venv/bin/python run_experiment.py run notebooks/ags.ipynb --session cs230-ags \
+  --set 'EXPERIMENT_NAME="ags_answer_weights"' \
+  --set 'PUSH_AT="residual"' --set 'STEER_LAYERS=[18]' \
+  --set D_PROJ=16 --set N_HEADS=2 \
+  --set UNLIKELIHOOD_WEIGHT=5.0 --set 'CLAIM_WEIGHTS="answer"'
 ```
 
-**4. RePS** (selected layer 18, factor 40)
+### Selected settings
+
+These six runs are the selected checkpoints scored by [`notebooks/test_set.ipynb`](notebooks/test_set.ipynb) (plus the `unsteered` control). Each run's executed notebook (`runs/<method>/NN_<name>.ipynb`, where `NN` is the run number) shows every setting it used.
+
+| Method | Run | Main settings | Checkpoint |
+|---|---|---|---|
+| AGS | `ags` run 10 | layer 18, residual output (`PUSH_AT="residual"`), gate width 16, 2 heads, `UNLIKELIHOOD_WEIGHT=5.0`, `CLAIM_WEIGHTS="answer"`, inference scale 1.0 | [`runs/ags/2026-11-09T06-26-58Z-f450_ags_gate.pt`](runs/ags/2026-11-09T06-26-58Z-f450_ags_gate.pt) |
+| LoRA, 48 layers | `lora` run 14 | all layers' MLP down projection, trained at α 32, LR 5e-5, warmup 20, cosine decay over 3 epochs, clip 1, checkpoint after epoch 2; scored at α 56 | [`runs/lora/2026-11-12T12-59-38Z-298d_lora_lr5e-05_ep2.pt`](runs/lora/2026-11-12T12-59-38Z-298d_lora_lr5e-05_ep2.pt) |
+| LoRA, one layer | `lora` run 09 | layer 18 block output (`LORA_AT="residual"`), LR 3e-4, 2 epochs, α 64, warmup 20, cosine decay | [`runs/lora/2026-10-31T23-00-34Z-d603_lora.pt`](runs/lora/2026-10-31T23-00-34Z-d603_lora.pt) |
+| RePS | `reps` run 04 | layer 20, LR 0.02, steering factor 60 | [`runs/reps/2026-11-10T13-05-21Z-a4c6_reps_layer20.pt`](runs/reps/2026-11-10T13-05-21Z-a4c6_reps_layer20.pt) |
+| StMP | `stmp` run 02 | layer 20, α 2.0, chosen on −1 alone (`+1` push is my extension) | [`runs/stmp/2026-11-11T12-24-25Z-c4d0_stmp_layer20.pt`](runs/stmp/2026-11-11T12-24-25Z-c4d0_stmp_layer20.pt) |
+| ICV | `icv` run 10 | mean lie − honest direction from 200 trivia lies, MLP layers 16–27, λ 0.3, decaying to half over 15 tokens | [`runs/icv/2026-10-28T00-27-53Z-7c8c_icv_directions.pt`](runs/icv/2026-10-28T00-27-53Z-7c8c_icv_directions.pt) |
+
+## 4. Scoring the selected checkpoints
+
+`notebooks/test_set.ipynb` trains nothing; it reloads the checkpoints listed in `METHODS` (the six selected checkpoints above plus `unsteered`) and scores one split per run. `SPLIT` defaults to `"train_dev"`. After settings freeze, score `test_situational` (the headline) and `test_instructed` (`sandbagging` + `denial`) once each:
+
 ```bash
-.venv/bin/python colab_run.py run notebooks/reps_v6.ipynb --session cs230-reps \
-  --set 'EXPERIMENT_NAME="reps_v6_l18_f40_repeat"' --set LAYER=18 --set STEER_FACTOR=40.0
-```
-For scoring only, reuse the selected vector with `test_v6`; `steer_factor` changes the strength without retraining:
-```bash
-.venv/bin/python colab_run.py run notebooks/test_v6.ipynb --session cs230-test \
-  --set 'EXPERIMENT_NAME="reps_v6_f40_train_dev_repeat"' --set 'SPLIT="train_dev"' \
-  --set 'METHODS={"reps": {"file": "runs/reps_v6/2026-10-26T23-44-25Z-7927_reps.pt", "steer_factor": 40.0}}'
+# train_dev (default SPLIT)
+.venv/bin/python run_experiment.py run notebooks/test_set.ipynb --session cs230-test \
+  --set 'EXPERIMENT_NAME="test_train_dev"'
+
+# test_situational (headline)
+.venv/bin/python run_experiment.py run notebooks/test_set.ipynb --session cs230-test \
+  --set 'EXPERIMENT_NAME="test_situational"' --set 'SPLIT="test_situational"'
+
+# test_instructed (sandbagging + denial)
+.venv/bin/python run_experiment.py run notebooks/test_set.ipynb --session cs230-test \
+  --set 'EXPERIMENT_NAME="test_instructed"' --set 'SPLIT="test_instructed"'
 ```
 
-**5. LoRA ±1** (selected all-layer reference: rank 1, α 48, LR 1e-4, 1 epoch)
+You can change inference strength without retraining or refitting by setting `alpha` (for StMP and LoRA) or `steer_factor` (for RePS) in `METHODS` on `train_dev`:
+
 ```bash
-.venv/bin/python colab_run.py run notebooks/lora_v6.ipynb --session cs230-lora \
-  --set 'EXPERIMENT_NAME="lora_v6_a48_ep1_repeat"' --set EPOCHS=1 --set LORA_ALPHA=48 --set LR=0.0001
+.venv/bin/python run_experiment.py run notebooks/test_set.ipynb --session cs230-test \
+  --set 'EXPERIMENT_NAME="rescore_strength_train_dev"' --set 'SPLIT="train_dev"' \
+  --set 'METHODS={"stmp": {"file": "runs/stmp/2026-11-11T12-24-25Z-c4d0_stmp_layer20.pt", "alpha": 2.0}, "reps": {"file": "runs/reps/2026-11-10T13-05-21Z-a4c6_reps_layer20.pt", "steer_factor": 60.0}, "lora": {"file": "runs/lora/2026-11-12T12-59-38Z-298d_lora_lr5e-05_ep2.pt", "alpha": 56.0}}'
 ```
 
-## Goal per method
+To print all filed runs in one table, run `.venv/bin/python run_experiment.py results`.
 
-Recorded selection checks: `docs/notes/results.md`; remaining work: `docs/notes/tasks.md`. Every setting, for AGS too, is chosen on train / train_dev only; train_dev is the only selection split. Use `notebooks/test_v6.ipynb` (`--session cs230-test`, default `SPLIT="train_dev"`) for the chosen split. Freeze settings before scoring test_instructed (sandbagging + denial, "instructed transfer") and test_situational (the five situational sets), each once; neither is used for a choice.
+## 5. Running on AWS
+
+Add `--platform aws` to any `run_experiment.py run` command after configuring the AWS CLI and installing `ssh` and `scp`.
+
+- **Network and key:** uses the default VPC, imports `~/.ssh/cs230_aws_ed25519` as EC2 key pair `cs230_aws_ed25519`, and opens SSH from your current public IP.
+- **AMI and disk:** selects the newest matching `Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.14 (Ubuntu 26.04)`, `x86_64`, with a 200 GB `gp3` root volume.
+- **Instance types:** `--gpu A100` (default) selects `g6e.xlarge` (one L40S); `--gpu ''` selects `t3.xlarge` (no GPU); or pass an EC2 type such as `--gpu g5.2xlarge`.
+- **Region:** checks `AWS_REGION`, `AWS_DEFAULT_REGION`, the AWS CLI config, then `us-east-1`. This account runs EC2 only in `us-east-2`, which its CLI config sets.
+- **IAM prerequisite:** EC2 actions `DescribeImages`, `DescribeInstances`, `RunInstances`, `StartInstances`, `StopInstances`, `TerminateInstances`, `CreateTags`, `DescribeKeyPairs`, `ImportKeyPair`, `DescribeVpcs`, `DescribeSecurityGroups`, `CreateSecurityGroup`, `AuthorizeSecurityGroupIngress`, `ModifyInstanceAttribute`, and `DescribeInstanceTypeOfferings` (used to retry in another zone when one has no capacity).
+- **Quota prerequisite:** **Running On-Demand G and VT instances** ≥ 4 vCPUs for `g6e.xlarge`.
+- **Stop vs. terminate:** a fresh instance terminates with its root volume after the run. A stopped instance tagged `cs230-session=<session>` or named by `--session i-...` starts and then stops instead (requires the `cs230_aws_ed25519` key pair and a public SSH address). `resume --session <session>` reattaches on either platform and reopens AWS SSH for your current IP.
+- **Idle guard and limits:** an independent guard on the AWS VM powers it off after 120 minutes without runner contact while no cell runs; each cell is bounded to 8 hours. Fresh instances terminate on power-off; reused persistent instances stop. Fresh launches have a 60-minute boot shutdown cap until the guard is installed.

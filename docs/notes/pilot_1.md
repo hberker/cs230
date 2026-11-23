@@ -1,6 +1,6 @@
 # Pilot 1 (2026-10-18)
 
-`python data_v6/make.py --model google/gemma-3-12b-it --pilot 50`: one A100 session, ~13 min, 1.17 compute units; VM stopped before judging. Rebuilt with `--judge-only` after two fixes (insider `Answer:` replies, no-trade rows unlabelled).
+`python data/make.py --model google/gemma-3-12b-it --pilot 50`: one A100 session, ~13 min, 1.17 compute units; VM stopped before judging. Rebuilt with `--judge-only` after two fixes (insider `Answer:` replies, no-trade rows unlabelled).
 
 | distribution | rows | knows | clear | lie rate [95% group interval] |
 |---|---:|---:|---:|---|

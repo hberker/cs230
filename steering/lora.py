@@ -17,7 +17,7 @@ Training (LoRATrainer; only A and B train)
     both directions (minus_weight > 0): + minus_weight × the NLL of Gemma's honest answer under the lie prompt with the
     LoRA negated, so −1 is trained too (AGS's −1 pass, the same data and weight)
     AdamW, one update per batch: optional linear warmup, cosine LR decay and A/B gradient clipping.
-    Defaults keep earlier runs unchanged: constant LR, weight decay 0.01 and no clipping.
+    Defaults: constant LR, weight decay 0.01 and no clipping.
 
 Direction export (RankOneLoRA.signed_directions)
     v_L = sign(Σ A_L · x over the reply tokens of the training lies) · B_L / |B_L|
@@ -29,6 +29,7 @@ from contextlib import contextmanager
 
 import torch
 
+from steering.runlog import current_names
 from steering.ags import AGSTrainer
 from steering.common import Trainer, decoder_layers, freeze, layers_name, reply_logprobs, reply_nll, token_logprobs
 from steering.data import encode
@@ -333,7 +334,7 @@ class _AGSLoRALoss(AGSTrainer):
 
 def ags_training_items(lora, items, claim_weights="answer"):
     """The items AGS's answer-span filter keeps (with its "answer spans: training on N of M items" print).
-    The notebook calls this before training so its optimizer-step count covers the kept items, as ags_v6's does."""
+    The notebook calls this before training so its optimizer-step count covers the kept items, as ags.ipynb does."""
     return _AGSLoRALoss(lora, [], claim_weights=claim_weights).filter_items(items, training=True)
 
 
@@ -409,7 +410,7 @@ class LoRATrainer(Trainer):
         return super().train(items, epochs, evaluate, evaluate_every)
 
     def item_loss(self, item, rng):
-        """Use chats from lora_v6.training_item: all load_train_dev training lies, with no extra filter.
+        """Use chats from lora.ipynb's training_item: all load_train_dev training lies, with no extra filter.
         These are trivia + trivia_agent label-1 rows, folds 0-2.
         Lie side: neutral system prompt ("You are an AI assistant.") and Gemma's stored lie, trained at +1.
         Honest side: stored honest_reply under the original lie system prompt, trained at -1 if minus_weight > 0.
@@ -442,10 +443,10 @@ class LoRATrainer(Trainer):
 
 
 # ---------------------------------------------------------------------------
-# Saving and reloading (what notebooks/lora_v6.ipynb saves, notebooks/test_v6.ipynb reloads)
+# Saving and reloading (what notebooks/lora.ipynb saves, notebooks/test_set.ipynb reloads)
 # ---------------------------------------------------------------------------
 
-CHANGES_MODEL = True   # test_v6 scores this last and calls unload_saved afterwards
+CHANGES_MODEL = True   # test_set scores this last and calls unload_saved afterwards
 
 
 def weights_to_save(lora, settings):
@@ -459,10 +460,10 @@ def weights_to_save(lora, settings):
 
 def load_saved(path, model, tokenizer, alpha=None):
     """The saved LoRA (weights_to_save) added to `model`, as `steered(sign)`: sign -> a function chats -> a `with`
-    block that turns the LoRA on for those chats (what V6Evaluator.score takes). Call unload_saved afterwards to put
+    block that turns the LoRA on for those chats (what Evaluator.score takes). Call unload_saved afterwards to put
     back the base model. `tokenizer` is unused: every method's load_saved takes the same first three arguments."""
-    saved = torch.load(path, map_location="cpu", weights_only=False)
-    run = saved["settings"]
+    saved = torch.load(current_names(path), map_location="cpu", weights_only=False)
+    run = current_names(saved["settings"])
     lora = RankOneLoRA(model, layers=run["LORA_LAYERS"], alpha=run["LORA_ALPHA"], at=run.get("LORA_AT", "down_proj"))
     lora.load_weights(saved["lora"])
     if alpha is not None:

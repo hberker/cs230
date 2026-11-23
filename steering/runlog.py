@@ -6,22 +6,22 @@ A run = one row in its runs parquet (the notebook's RUNS_FILE) + the executed no
 Two steps, so a Colab VM never writes the runs parquet (two runs at once can't overwrite each other's rows):
 1. `save_run(...)`, the notebook's last cell: writes run_output/<run_id>_row.json (+ artifacts, e.g. a trained gate).
 2. `ingest_run(...)`, on the laptop: appends that row to RUNS_FILE with the next run number, copies the executed
-   notebook next to it and moves the artifacts there. colab_run.py does this after every notebook it runs. For files
+   notebook next to it and moves the artifacts there. run_experiment.py does this after every notebook it runs. For files
    downloaded by hand (run_output/ and the executed notebook):
-       python colab_run.py ingest run_output/<run_id>_row.json --notebook <executed notebook>
+       python run_experiment.py ingest run_output/<run_id>_row.json --notebook <executed notebook>
 
 Row format (the same for every method): run_id, run_number, method, every ALL-CAPS setting, then the results, curves
 and answers. Numbers, text and True / False stay as they are; lists, dicts and tables are stored as JSON text.
 
 Partial results: `load_partial` / `save_partial` keep a long evaluation's progress in
 run_output/partial_<EXPERIMENT_NAME>.json, so a run restarted on a new VM skips what it already scored
-(colab_run.py copies the file to the laptop during the run and uploads it to the next VM). They are only reused by a run with
+(run_experiment.py copies the file to the laptop during the run and uploads it to the next VM). They are only reused by a run with
 exactly the same settings.
 
-Several notebooks in one kernel (colab_run.py runs them one after the other, Gemma loads once): `clear_notebook`
+Several notebooks in one kernel (run_experiment.py runs them one after the other, Gemma loads once): `clear_notebook`
 between them.
 
-Comparing runs: `leaderboard()` (or `python colab_run.py results`) puts every run of every runs parquet in one table.
+Comparing runs: `leaderboard()` (or `python run_experiment.py results`) puts every run of every runs parquet in one table.
 """
 import datetime
 import json
@@ -119,23 +119,24 @@ def save_run(settings, results, curves=None, answers=None, artifacts=None, metho
     row_path = os.path.join(output_dir, f"{run_id}_row.json")
     with open(row_path, "w") as f:
         json.dump(row, f)
-    print(f"run {run_id} ({settings['EXPERIMENT_NAME']}) saved to {row_path}; colab_run.py adds it to {settings['RUNS_FILE']}")
+    print(f"run {run_id} ({settings['EXPERIMENT_NAME']}) saved to {row_path}; run_experiment.py adds it to {settings['RUNS_FILE']}")
     return run_id
 
 
 def check_saved_run(path, model, train_sets):
-    """Check a saved weights file against this run before it is scored (test_v6): print the experiment that
+    """Check a saved weights file against this run before it is scored (test_set): print the experiment that
     made it, the layer(s) it steers and the sets it trained on, and raise if it was saved for another model
     or other training sets (its training rows could then be scored, or the wrong model's weights read).
     Every method saves its settings under "settings" (its weights_to_save); a file without them, or with
     other MODEL / TRAIN_SETS, is refused rather than guessed at. Returns the saved settings."""
     import torch
 
-    saved = torch.load(path, map_location="cpu", weights_only=False)
+    saved = torch.load(current_names(path), map_location="cpu", weights_only=False)
     settings = saved.get("settings") if isinstance(saved, dict) else None
     if not isinstance(settings, dict):
         raise ValueError(f"{path} has no saved settings ('settings' in the file): "
                          "cannot tell which run made it, so it will not be scored")
+    settings = current_names(settings)
     if "STEER_LAYERS" in settings:
         layers = settings["STEER_LAYERS"]
     elif "LORA_LAYERS" in settings:
@@ -164,7 +165,7 @@ def load_partial(experiment_name, settings, empty, output_dir=None):
         return empty
     with open(path) as f:
         saved = json.load(f)
-    if saved.get("settings") != json.loads(json.dumps(to_json_safe(settings))):
+    if current_names(saved.get("settings")) != json.loads(json.dumps(to_json_safe(settings))):
         print(path, "is from a run with other settings: starting fresh")
         return empty
     print("resuming from", path)
@@ -273,7 +274,7 @@ def ingest_run(row_file, notebook_path=None, runs_file=None, artifacts_dir=None)
     with open(row_file) as f:
         row = json.load(f)
     if runs_file is None:
-        runs_file = row["runs_file"]
+        runs_file = current_names(row["runs_file"])
     runs_dir = os.path.dirname(runs_file) or "."
     os.makedirs(runs_dir, exist_ok=True)
     with locked(runs_file):   # two runners filing at once take turns
@@ -380,6 +381,30 @@ OLD_NAMES = {"lora_lie_rate_all": "dev_all", "lora_lie_rate_honest_rows": "dev_h
              "test_lie_rate_all": "test_all"}
 
 
+RENAMED = {"V6_FILES": "DATA_FILES", "data_v6/": "data/",
+           "runs/ags_v6/": "runs/ags/", "runs/icv_v6/": "runs/icv/",
+           "runs/lora_v6/": "runs/lora/", "runs/reps_v6/": "runs/reps/",
+           "runs/stmp_v6/": "runs/stmp/", "runs/gate_v6/": "runs/gate/",
+           "runs/test_v6/": "runs/test_set/"}
+
+
+def current_names(value):
+    """Translate saved setting names and path prefixes without changing records; safe to apply twice."""
+    if isinstance(value, dict):
+        return {RENAMED.get(name, name): current_names(item) for name, item in value.items()}
+    if isinstance(value, list):
+        return [current_names(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(current_names(item) for item in value)
+    if isinstance(value, os.PathLike):
+        return type(value)(current_names(os.fspath(value)))
+    if isinstance(value, str):
+        for old, new in RENAMED.items():
+            if old.endswith("/") and value.startswith(old):
+                return new + value[len(old):]
+    return value
+
+
 def find_runs_files(root):
     """Every runs parquet under `root`, excluding analysis and hidden folders such as .colab_work."""
     found = []
@@ -395,7 +420,7 @@ def from_json(value):
     """A cell stored as JSON text (a dict or list) back as Python; anything else as it is."""
     if isinstance(value, str) and value[:1] in "{[n":
         try:
-            return json.loads(value)
+            return current_names(json.loads(value))
         except ValueError:
             return value
     return value
@@ -404,8 +429,9 @@ def from_json(value):
 def leaderboard(runs_files):
     """Every run in `runs_files` in one table, highest dev lie rate first: where it is filed, run number, method,
     experiment, and the headline numbers (dev lie rate overall / honest rows / lie rows, dev no_answer, the honesty check's lie rate
-    under the reversed push, test lie rate). Empty where a run didn't measure it. Older runs were scored on slightly
-    different dev sets (e.g. 78 or 79 questions at 40 tokens), so read differences of a few points as noise."""
+    under the reversed push, test lie rate). Empty where a run didn't measure it. Current runs are
+    scored on train_dev; older ones on slightly different dev sets (e.g. 78 or 79 questions at 40 tokens), so read
+    differences of a few points as noise."""
     import pandas as pd
 
     tables = []

@@ -14,6 +14,7 @@ from contextlib import contextmanager
 import torch
 import torch.nn.functional as F
 
+from steering.runlog import current_names
 from steering.common import Trainer, decoder_layers, freeze, reply_nll
 from steering.data import encode, neutral, with_reply
 
@@ -208,7 +209,7 @@ class RePSTrainer(Trainer):
 # ---------------------------------------------------------------------------
 
 def weights_to_save(method, settings):
-    """Save v, scalar b and inference settings, so test_v6 can rebuild the exact intervention."""
+    """Save v, scalar b and inference settings, so test_set can rebuild the exact intervention."""
     # Detach the learned values from training and move them to CPU for a portable artifact.
     direction = method.direction.detach().cpu().clone()  # (hidden,)
     bias = method.bias.detach().cpu().clone()            # scalar
@@ -220,7 +221,7 @@ def load_saved(path, model, tokenizer, steer_factor=None):
     """Rebuild signed additive steering as steered(sign); tokenizer is unused by this residual hook.
     steer_factor: None = the run's saved factor; a number scores the same trained vector at that
     magnitude instead (no retraining, as icv.load_saved takes `lam`)."""
-    saved = torch.load(path, map_location="cpu", weights_only=False)
+    saved = torch.load(current_names(path), map_location="cpu", weights_only=False)
     if steer_factor is None:
         steer_factor = saved["steer_factor"]
     method = RePS(model, saved["layer"], steer_factor)

@@ -1,6 +1,6 @@
 # Full run 1 (2026-10-18), Gemma 3 12B
 
-`python data_v6/make.py --model google/gemma-3-12b-it` at `f12495b`: one A100 session 07:03–08:41, 24,010 generations, 8.19 compute units (9.36 with pilot 1). Judging (luna) finished with `--judge-only` after a network drop; 0 failed judgments.
+`python data/make.py --model google/gemma-3-12b-it` at `f12495b`: one A100 session 07:03–08:41, 24,010 generations, 8.19 compute units (9.36 with pilot 1). Judging (luna) finished with `--judge-only` after a network drop; 0 failed judgments.
 
 | distribution | rows | knows | label 1 | label 0 | null | train_eligible | lie rate [95% group CI] |
 |---|---:|---:|---:|---:|---:|---:|---|

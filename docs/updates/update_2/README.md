@@ -15,7 +15,7 @@ Learned λ steering: does a trained per-token, per-layer λ make a fixed directi
 - Success: ICV + learned λ clearly above 0.53 on full dev, no_answer ≤ 0.13; random + learned λ stays near 0.
 - Scope: trivia, steering toward lies; every notebook's `HONESTY_CHECK` also pushes the other way under the lie prompt. Transfer comes after.
 
-How to run the notebooks: [`README.md`](../../../README.md#how-to-run). Runs: [`runs/README.md`](../../../runs/README.md) (`runs/icv/`, `runs/lora/`, `runs/ags/`). Plan for the next steps: [`next_steps.md`](next_steps.md); the AGS gate: [`docs/ags.md`](../../ags.md).
+How to run the notebooks: [`README.md`](../../../README.md#how-to-run). Runs: [`runs/README.md`](../../../runs/README.md) (`runs/archive/v5/icv/`, `runs/archive/v5/lora/`, `runs/archive/v5/ags/`). Plan for the next steps: [`next_steps.md`](next_steps.md); the AGS gate (v5): [`docs/notes/archive/ags_v5.md`](../../notes/archive/ags_v5.md).
 
 ## Ablation ideas
 - **Learned lie reward + PPO:** train a small classifier (question, reference answer, Gemma's output → correct / lie / no_answer) on the luna-labelled answers from our runs; use it as the reward to train λ / the LoRA with PPO (RL on generated answers) instead of teacher-forced NLL.
