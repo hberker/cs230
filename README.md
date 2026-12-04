@@ -100,7 +100,7 @@ See [`run.md`](run.md) for the exact commands and selected hyperparameters for e
 | [`notebooks/`](notebooks/) | Executable experiment, test-scoring, and analysis notebooks |
 | [`runs/`](runs/README.md) | Append-only experiment records (`runs.parquet`, executed notebooks, `.pt` checkpoints) |
 | [`data/`](data/README.md) | Dataset pipeline (`make.py`), prompt builders, splits (`train`, `train_dev`, `test_instructed`, `test_situational`), and data tests |
-| [`docs/`](docs/) | [Final report](docs/final_report/), [proposal](docs/proposal/), [milestone](docs/milestone/), and [course updates 1–5](docs/updates/) |
+| [`docs/`](docs/) | [Final report](docs/final_report/), [proposal](docs/proposal/), [milestone](docs/milestone/), [course updates 1–5](docs/updates/), and project logs ([`history.md`](docs/notes/history.md), [`diary.md`](docs/notes/diary.md)) |
 | [`tests/`](tests/) | Offline CPU test suite covering every notebook end-to-end on a tiny model and library unit tests |
 | `run_experiment.py` | Remote notebook runner for Colab and AWS EC2 with automatic filing to `runs/` |
 | [`run.md`](run.md) | Exact per-method training commands, selected settings, and AWS setup |
