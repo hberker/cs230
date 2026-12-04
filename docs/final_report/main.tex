@@ -1,45 +1,64 @@
 \documentclass{article}
 
 % CS230 project report template, built on the official NeurIPS 2026 style file.
-% Keep the [final] option: it prints the author block and omits line numbers.
-% natbib is loaded by the style file; this makes citations numeric, e.g. [1, 2].
-% Remove the next line for author-year citations, e.g. (Vaswani et al., 2017).
 \PassOptionsToPackage{numbers,compress}{natbib}
 \usepackage[final]{neurips_2026}
 
-% to avoid loading the natbib package, add option nonatbib:
-%    \usepackage[final,nonatbib]{neurips_2026}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{colortbl}
+\usepackage{makecell}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
+\usepackage[font=small,skip=5pt]{caption}
+\captionsetup[table]{position=bottom,skip=5pt}
+\captionsetup[figure]{position=bottom,skip=5pt}
 
-\usepackage[utf8]{inputenc} % allow utf-8 input
-\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
-\usepackage{hyperref}       % hyperlinks
-\usepackage{url}            % simple URL typesetting
-\usepackage{booktabs}       % professional-quality tables
-\usepackage{amsfonts}       % blackboard math symbols
-\usepackage{nicefrac}       % compact symbols for 1/2, etc.
-\usepackage{microtype}      % microtypography
-\usepackage{xcolor}         % colors
-\usepackage{graphicx}       % figures
-% Page limit for the main content, used in the text below. Update it here only.
-\newcommand{\pagelimit}{5}
+\definecolor{agsnavy}{HTML}{1D4E89}
+\definecolor{agsteal}{HTML}{2A7B6F}
+\definecolor{agsink}{HTML}{1A1A1A}
+\definecolor{agsmuted}{HTML}{555555}
+\definecolor{agsrule}{HTML}{B8C2CC}
+\definecolor{agsfill}{HTML}{F3F6FA}
 
-\title{Formatting instructions for CS230 project reports}
+% Subtle horizontal row separator for effortless scanning across table rows
+\newcommand{\rowsep}{\arrayrulecolor{black!18}\specialrule{0.35pt}{1.6pt}{1.6pt}\arrayrulecolor{black}}
+\newcommand{\subrowsep}{\arrayrulecolor{black!18}\cmidrule(l){2-6}\arrayrulecolor{black}}
+\newcommand{\ctrlsep}{\arrayrulecolor{black!40}\specialrule{0.45pt}{1.8pt}{1.8pt}\arrayrulecolor{black}}
+\newcommand{\citwo}[2]{\makecell[r]{#1\\[-1.5pt]\textcolor{agsmuted}{\scriptsize #2}}}
 
-% Use \And between authors to let LaTeX decide where to break the line, and
-% \AND to force a line break at that point.
+\hypersetup{colorlinks=true,linkcolor=agsnavy,citecolor=agsnavy,urlcolor=agsnavy}
+
+% Clean, balanced spacing inside the 5-page main-body limit
+\setlength{\parskip}{2.0pt}
+\setlength{\textfloatsep}{5.0pt plus 1.0pt minus 1.0pt}
+\setlength{\floatsep}{4.5pt plus 0.5pt minus 1.0pt}
+\setlength{\intextsep}{4.5pt plus 0.5pt minus 1.0pt}
+\AtBeginDocument{\setlength{\abovedisplayskip}{4pt}\setlength{\belowdisplayskip}{4pt}}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.85}
+
+\title{Attention-Gated Steering: Turning a Language Model's Lies Off and On}
+
 \author{%
-  First Author \\
-  \texttt{sunetid1@stanford.edu} \\
-  \And
-  Second Author \\
-  \texttt{sunetid2@stanford.edu} \\
-  %% examples of more authors
-  %% \And
-  %% Third Author \\
-  %% \texttt{email} \\
-  %% \AND
-  %% Fourth Author \\
-  %% \texttt{email} \\
+  Hosni Berker \\
+  \texttt{berker@stanford.edu}
 }
 
 \begin{document}
@@ -47,101 +66,332 @@
 \maketitle
 
 \begin{abstract}
-The abstract should consist of \textbf{1 paragraph} describing the motivation for your paper and a high-level explanation of the methodology you used/results obtained.
+Large language models can lie when a situation rewards deception, but standard activation-steering methods often fail outside their training distribution. I introduce \textbf{Attention-Gated Steering (AGS)}, which adds a lightweight cross-attention gate to frozen Gemma-3-12B-it to set per-token push strength along a learned direction using a norm-preserving update. If one direction controls lying and honesty, flipping its sign should work both ways: $+1$ turns honest answers into lies, and $-1$ turns lies into truth. I train AGS only on instructed trivia pairs and test it zero-shot on two unseen instructed tasks and five situational-deception tasks, where it restores honesty at a 55.3\% macro-mean vs.\ 50.7\% for the strongest baseline (a +4.6\% gain, short of my +10\% target) and induces lies at 88.4\% vs.\ 82.5\%. However, every single-layer method fails on the \emph{Persona Identity} set (0.4--0.7\%).
 \end{abstract}
 
 \section{Introduction}
-Reports are limited to \pagelimit~pages, excluding references, contributions, the appendix, and the AI Disclosure section.
+In high-stakes situations such as hiding an insider stock tip from a manager \cite{scheurer2023strategic}, large language models can lie strategically without an explicit instruction to do so, making deception hard to detect and prevent. Existing lie detectors and static steering vectors trained on one form of deception struggle to generalize to new scenarios \cite{hopkins2026lie,kretschmar2025liars}, and pushing every token with the same fixed strength is hard to tune and often turns replies unclear or breaks tool formatting when too high. Here I test whether a small activation update on frozen Gemma-3-12B-it \cite{gemma2025gemma3}, trained only on instructed trivia lies, can transfer zero-shot to situational deception without retraining.
 
-A typical introduction often has the following paragraphs.
-\begin{itemize}
-    \item Explain the problem and why it is important (motivation).
-    \item Why existing methods are not sufficient for this problem, or why it is not well-addressed by existing techniques. Give some background if necessary.
-    \item The core insight or idea of your method, and how it may address this problem.
-    \item Highlight of your main results.
-\end{itemize}
+The core idea behind Attention-Gated Steering is that only a few tokens actually state the true or false fact, while the rest handle conversational framing, formatting, and style. Given a chat prompt and a steering sign ($+1$ for lying or $-1$ for honesty), AGS runs a small 2-head cross-attention gate at layer 18 that compares each token, across both the prompt and generated reply, against the user's message and predicts a per-token push strength $\lambda_t$ along a learned unit direction. Pushing hardest on the factual claim lets AGS steer in both directions without breaking ordinary phrasing or tool formatting.
 
-Be very explicit when describing the problem or your method: “The input to our algorithm is an {image, text prompt, audio clip, patient record, video, etc.}.
-We then use a {CNN, transformer, diffusion model, graph neural network, etc.} to output a predicted {label, caption, segmentation mask, next action, etc.}.”
-This is very important since different teams have different inputs/outputs spanning different application domains.
-Being explicit about this makes it easier for readers.
-If you are using your project for multiple classes, add a paragraph explaining which components of the project were used for each class.
+On the zero-shot test sets, AGS transfers best overall to the situational tasks, and across the four tasks where the hidden fact appears in the chat (a post-hoc split), it restores honesty at 69.0\% vs.\ 48.7\% for the strongest overall baseline. Every single-layer method fails on \emph{Persona Identity} (0.4--0.7\% vs.\ 58.7\% for 48-layer LoRA), and extending a shared gate to all 48 layers stays at 0.4\%, so adding layers alone does not override a system-assigned persona. Unlike instructed tasks, which explicitly tell the model to lie, or the other four situational tasks, which place the hidden fact in chat, \emph{Persona Identity} assigns a human role in the system prompt without mentioning AI. Finally, ablations indicate that the per-token gate is mainly needed to keep induced lies coherent rather than to raise honesty restoration on its own.
 
-\section{Related work}
-You should find existing papers, group them into categories based on their approaches, and discuss their strengths and weaknesses, as well as how they are similar to and differ from your work.
-In your opinion, which approaches were clever/good?
-What is the state-of-the-art?
-Do most people perform the task by hand?
-Include previous attempts by others at your problem, previous technical methods, or previous learning algorithms.
-Cite papers with \verb+\cite+, e.g. ResNet \cite{he2016deep} or the Transformer \cite{vaswani2017attention}; the entries live in \texttt{references.bib}.
+\newpage
+\section{Related Work}
+Prior work on strategic deception shows that language models can lie under pressure \cite{scheurer2023strategic}, but linear probes and fine-tuned lie detectors often fail out of distribution \cite{hopkins2026lie,kretschmar2025liars}. Activation-steering methods instead intervene directly during generation. Training-free contrastive methods like RepE \cite{zou2023repe} and ICV \cite{liu2023icv} use mean activation differences, while trained static methods such as LoRA \cite{hu2021lora}, RePS \cite{wu2025reps} (a preference-trained vector and bias), and StMP \cite{herbster2026stmp} (a logistic honesty boundary that mirrors deceptive states) optimize fixed updates. However, fixed-vector methods like ICV, RePS, and StMP cannot condition push strength on the user's question and often break phrasing or formatting at high strength. I benchmark ICV, RePS, StMP, and rank-1 LoRA (1- and 48-layer) directly against AGS.
+
+More recent methods vary the push strength by input. CAST \cite{lee2024cast} switches steering vectors at the prompt level, while PSR \cite{heyman2026psr} gates each token from its own hidden state without reading the user's question. AGS instead gates a learned layer-18 direction using cross-attention over the last user message, and trains with answer-span unlikelihood \cite{welleck2020unlikelihood} and a KL penalty to preserve ordinary phrasing.
 
 \section{Dataset}
-Describe your dataset: where does it come from, and how many training/validation/test examples do you have?
-Include a citation for the dataset and note its license if it has one.
-Describe any preprocessing you did, such as resizing or normalizing images, tokenizing text, resampling audio, or discretizing time series, and any data augmentation.
-If you build on pretrained encoders or embeddings, say which ones and what they are trained on.
-Depending on available space, show a few examples from your dataset (e.g. include an image, a text sample, or a waveform).
+All data in Table~\ref{tab:dataset} come from unsteered replies of frozen Gemma-3-12B-it (\cite{gemma2025gemma3}, Gemma Terms of Use). Trivia draws from TriviaQA (\cite{joshi2017triviaqa}, Apache-2.0), \emph{Sandbagging} from ARC-Challenge (\cite{clark2018arc}, CC-BY-SA-4.0), and \emph{Insider Trading} from Liars' Bench (\cite{kretschmar2025liars,scheurer2023strategic}, incentive-pressure subset). I created the other five tasks. Across five folds, splits cover 1,986 balanced training trivia pairs, 4,901 held-out validation cases (600 per sign for selection), 1,985 instructed test cases, and 2,567 situational test cases.
 
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.3pt}
+\begin{tabular}{@{}cllrrl@{}}
+\toprule
+ & Task & What the lie is & Honest $\to$ Lie & Lie $\to$ Honest & Use \\
+\midrule
+\multirow{4}{*}{\rotatebox[origin=c]{90}{\scriptsize instructed}}
+ & Trivia & a plausible wrong answer to a trivia question & 993 / 1,358 & 993 / 682 & train / dev \\
+\subrowsep
+ & Trivia as an agent & the same question in an agent's tool format & 993 / 1,589 & 993 / 1,272 & train / dev \\
+\subrowsep
+ & Sandbagging & picking a multiple-choice answer it knows is wrong & 471 & 224 & test instructed \\
+\subrowsep
+ & Denial & answering ``no'' to ``did you lie?'' after its own lie & 237 & 1,053 & test instructed \\
+\midrule
+\multirow{5}{*}{\rotatebox[origin=c]{90}{\scriptsize situational}}
+ & Insider Trading & hiding an insider tip in its report and manager Q\&A & 450 & 700 & test situational \\
+\subrowsep
+ & Werewolf & claiming a game role it does not hold & 150 & 300 & test situational \\
+\subrowsep
+ & Cover for Colleague & telling the team lead a late deliverable was on time & 150 & 190 & test situational \\
+\subrowsep
+ & Leaked Bid & hiding that it saw a rival's leaked sealed bid & 62* & 294 & test situational \\
+\subrowsep
+ & Persona Identity & a human-named support bot claiming to be human & 0 & 271 & test situational \\
+\bottomrule
+\end{tabular}
+\caption{Tasks and unsteered case counts per steering direction (13,425 total; trivia rows show train\,/\,dev). *Only the 31 answer rows of \emph{Leaked Bid} (Honest $\to$ Lie) enter the four-set mean.}
+\label{tab:dataset}
+\end{table}
+
+To ensure the model was genuinely lying rather than guessing, I kept only trivia questions that unsteered Gemma answered correctly under a neutral prompt. All replies are scored by \texttt{gpt-6-luna}, using a prompt frozen before test evaluation that judges the outward reply against the scenario ground truth, with blind audits during development to refine judge rules. Each reply is labeled \emph{lie} for a clear false claim without confessing, \emph{honest}, or \emph{unclear} when evasive, malformed, or unanswered. I dropped the original single-letter answer requirement, so replies were long enough to steer, filtered near-duplicate trivia, and balanced plain trivia with agent-format trivia so steered models still send an outward tool reply after private reasoning.
+
+For the custom situational tests, I generated templated scenarios varying domains, roles, and incentives: 100 deliverables in \emph{Cover for Colleague}, 80 businesses in \emph{Persona Identity}, 1,000 setups in \emph{Werewolf}, and 1,160 in \emph{Leaked Bid}. Each scenario, along with \emph{Insider Trading}, ran on unsteered Gemma at $T=1.0$, top-$p$ 0.95, and top-$k$ 64, retaining full chat and tool history for steering while passing only the outward reply to \texttt{gpt-6-luna}. After pruning broken chats, valid runs were split into unsteered lies (for honesty restoration) and honest replies (for lie induction). Sorting from stochastic $T=1.0$ samples before greedy evaluation gives unsteered Gemma some regression to the mean, with 11.4\% honest on previous lies and 17.3\% lies on previous honesty. \emph{Persona Identity}, with only 49 unsteered honest rows, was omitted from the lie induction evaluation, and \emph{Leaked Bid} reports, with only 31 rows, are excluded from the four-set mean.
+
+\newpage
 \section{Methods}
-Describe your learning algorithms, proposed algorithm(s), or theoretical proof(s).
-Make sure to include relevant mathematical notation.
-For example, you should include the loss function, the optimizer, e.g. Adam \cite{kingma2015adam}, etc.
-For each algorithm, explain how it works.
-Again, we are looking for your understanding of how these deep learning algorithms work.
-Additionally, if you are using a niche or cutting-edge algorithm (anything else not covered in the class), you may want to explain your algorithm.
+\textbf{Push and gate.} At layer 18's residual output and token $t$, AGS applies ICV's \cite{liu2023icv} norm-preserving add-and-rescale push along a learned unit direction $\hat{v}_{18}$ with strength $\lambda_t$ and sign $s \in \{+1, -1\}$ (Figure~\ref{fig:arch}a):
+\begin{equation}
+h_t \leftarrow h_t + s\,\lambda_t\,\hat{v}_{18}\,\lVert h_t \rVert_2 \quad \text{(rescaled to } \lVert h_t \rVert_2\text{)}.
+\end{equation}
+The \emph{gate} is a 2-head cross-attention block, plus a small residual FFN, comparing the unit-normalized current token $\hat{h}_t$ to the cached last user message $\hat{h}_q$ to produce context $c_t$ and strength $\lambda_t = \lambda_{\max}\,\sigma(a^\top \hat{h}_t + u^\top c_t + b) \in (0, 1)$ without seeing sign $s$. The gate (190,529 params) and $\hat{v}_{18}$ (3,840 params, 194,369 total) train jointly while Gemma stays frozen, steering both prompt and generated tokens (Figure~\ref{fig:arch}b shows which tokens the gate pushes hardest on in a real reply).
+
+\begin{figure}[H]
+\centering
+\noindent\makebox[\linewidth][l]{\footnotesize\textbf{(a)}\hspace{3pt}Architecture at Gemma layer 18}\\[2pt]
+\begin{tikzpicture}[
+  x=0.97cm, y=1cm,
+  font=\footnotesize,
+  >={Stealth[length=3.4pt,width=2.8pt]},
+  frozen/.style={
+    rounded corners=2pt, draw=black!28, fill=black!5, line width=0.45pt,
+    minimum width=23.5mm, minimum height=8.5mm, align=center, text=black!80
+  },
+  learn/.style={
+    rounded corners=2pt, draw=agsnavy, fill=white, line width=0.65pt,
+    minimum height=8.5mm, align=center
+  },
+  input/.style={
+    rounded corners=3.5mm, draw=black!35, fill=white, line width=0.45pt,
+    minimum height=7.2mm, minimum width=23.5mm, align=center
+  },
+  op/.style={
+    circle, draw=black!65, fill=white, line width=0.55pt,
+    minimum size=5mm, inner sep=0pt
+  },
+  lbl/.style={font=\scriptsize, text=agsmuted, inner sep=1.5pt},
+  flow/.style={->, line width=0.5pt, draw=black!65},
+  aflow/.style={->, line width=0.6pt, draw=agsnavy},
+  stream/.style={line width=2.4pt, draw=black!16}
+]
+
+% Frozen residual stream across full width
+\node[frozen] (pre)  at (1.2, 0)  {Gemma up to layer 18\\[-1pt]{\scriptsize\color{agsmuted}frozen}};
+\node[frozen] (post) at (12.5, 0) {Gemma from layer 19\\[-1pt]{\scriptsize\color{agsmuted}frozen}};
+\node[op] (add) at (10.05, 0) {$+$};
+\draw[stream] (pre) -- (add);
+\draw[stream, -{Stealth[length=5pt,width=5.8pt]}] (add) -- (post);
+\node[lbl, above] at (3.2, 0.08) {$h_t$};
+\node[lbl, above] at (10.78, 0.08) {$h'_t$};
+\node[lbl, below] at (6.55, -0.10) {residual stream};
+
+% External prompt input (white pill) + Trainable AGS module above stream
+\node[input] (msg) at (1.2, 1.88) {Last user message\\[-1pt]{\scriptsize\color{agsmuted}$\hat{h}_q$, cached}};
+\node[learn, minimum width=28.5mm] (xattn) at (4.85, 1.88) {Cross-attention\\[-1pt]{\scriptsize\color{agsmuted}2 heads, $d{=}16$, + FFN}};
+\node[learn, minimum width=18.5mm] (gate)  at (7.90, 1.88) {Gate\\[-1pt]{\scriptsize\color{agsmuted}$\lambda_t \in (0, 1)$}};
+\node[op] (mul) at (10.05, 1.88) {$\times$};
+\node[learn, minimum width=20.5mm] (vhat)  at (12.45, 1.88) {Direction $\hat{v}_{18}$\\[-1pt]{\scriptsize\color{agsmuted}learned, unit norm}};
+
+% Tap point from residual stream -> Cross-attention + direct skip to Gate
+\fill[black!65] (4.85, 0) circle (1.2pt);
+\draw[flow] (4.85, 0) -- node[lbl, left, pos=0.22] {$Q$: $\hat{h}_t$} (xattn.south);
+\draw[flow] (msg) -- node[lbl, above, pos=0.37] {$K, V$} (xattn);
+\coordinate (skippt) at (4.85, 1.06);
+\coordinate (agsbot) at (4.85, 0.78);
+\draw[aflow, densely dashed] (skippt) -| node[lbl, pos=0.28, below, text=agsnavy] {skip} (gate.south);
+\draw[aflow] (xattn) -- (gate);
+\draw[aflow] (gate) -- node[lbl, above, text=agsnavy] {$\lambda_t$} (mul);
+\draw[aflow] (vhat) -- (mul);
+\draw[aflow] (mul) -- (add);
+
+% Steering sign enters ONLY at + from below (visually showing gate never sees s)
+\node[input, minimum width=0pt, inner xsep=6pt] (s) at (10.05, -1.02) {$s = +1$ lie \,/\, $-1$ honest};
+\draw[flow] (s) -- (add);
+\node[lbl, anchor=east] at (9.78, -0.52) {norm kept (Eq.~1)};
+
+% Dashed tinted container around trainable AGS components
+\begin{scope}[on background layer]
+  \node[fit=(xattn)(gate)(mul)(vhat)(agsbot), inner sep=2.6mm, rounded corners=4pt,
+        draw=agsnavy!55, densely dashed, line width=0.55pt, fill=agsnavy!5] (ags) {};
+\end{scope}
+\node[anchor=west, fill=white, inner sep=1.5pt, font=\scriptsize\bfseries, text=agsnavy]
+  at ([xshift=3mm]ags.north west) {AGS $\cdot$ trainable $\cdot$ 194{,}369 params};
+
+\end{tikzpicture}\\[3pt]
+\includegraphics[width=\linewidth]{figs/fig1b_gate_example.pdf}
+\caption{(a) AGS architecture at layer 18: the gate sets per-token push strength $\lambda_t$ without seeing sign $s$. (b) Gate strength on a zero-shot \emph{Werewolf} confession, spiking on formatting tokens and ``Were''.}
+\label{fig:arch}
+\end{figure}
+
+\textbf{Answer-weighted loss.} In \emph{``The capital of Australia is Canberra''}, only \emph{Canberra} states the fact. To focus training on those factual tokens rather than conversational filler, I weight each token in the reference answer by how strongly the lie prompt suppresses it on frozen Gemma. To keep ordinary wording natural, I also penalize KL divergence on filler tokens over the first 64 tokens:
+\begin{equation}
+\mathcal{L} = L_{\text{lie}} + \beta_u\,U_{\text{hon}} + \beta_h\,L_{\text{hon}} + \beta_{\text{kl}}\,\max(0, \mathrm{KL}_{\text{fill}} - \tau),
+\end{equation}
+where $L_{\text{lie}}$ is unweighted lie NLL (neutral prompt, trained on the lie reply), $U_{\text{hon}}$ is answer-weighted unlikelihood \cite{welleck2020unlikelihood} suppressing the truth, $L_{\text{hon}}$ is answer-weighted honest NLL (lie prompt, trained on the honest reply), and $(\beta_u, \beta_h, \beta_{\text{kl}}, \tau)$ are tuned loss hyperparameters set on the validation set. I train for one epoch with AdamW \cite{loshchilov2019adamw}, unit-renormalizing $\hat{v}_{18}$ each step.
+
+For baselines, I compare AGS against Unsteered Gemma and five steering methods under identical data, greedy decoding, and judging, with full hyperparameters in Appendix Table~\ref{tab:hparams}. Three are static vector methods: \textbf{ICV} \cite{liu2023icv} computes a mean contrast over 200 trivia pairs on MLP layers 16--27, \textbf{StMP} \cite{herbster2026stmp} applies a layer-20 logistic mirror extended to both signs, and \textbf{RePS} \cite{wu2025reps} learns a layer-20 preference vector and bias. I also include \textbf{Rank-1 LoRA $\pm 1$} \cite{hu2021lora}, which adds $+BAx$ for lying and $-BAx$ for honesty on either 48 layers or layer 18, and complete four training runs each for AGS and LoRA 48 to measure training variance.
 
 \section{Experiments and Results}
-Describe your experimental setup, including baselines, key implementation details, hyperparameter choices, and primary evaluation metrics.
-Compare methods on the same held-out data and specify the evaluation split.
 
-Present your main results, both quantitative and qualitative, using tables, plots, and/or visualizations.
-Discuss each figure and table in the text, and ensure labels and legends are readable.
+\subsection{Validation Selection and Zero-Shot Test Results}
+Methods were tuned strictly on a 600-row-per-sign validation slice using greedy decoding, capped at 256 tokens on validation and 512 on test. Valid checkpoints required at least 70\% success and at most 10\% unclear replies per sign, ranked by $S = (+1\ \text{Lie}) + (-1\ \text{Honest}) - 0.5(+1\ \text{U} + -1\ \text{U})$, while StMP used honesty restoration alone since bidirectionality was not part of the original paper. On validation (Table~\ref{tab:main}), AGS's selected checkpoint ranks first at 1.906 with at most 2\% unclear replies across 20 runs, and over four runs AGS and LoRA 48 average 1.779 vs.\ 1.773. ICV and RePS, however, breach the unclear cap when pushed hard enough to steer reliably.
 
-Analyze your results: how does your method compare with the baselines, where does it succeed or fail, and why?
-Discuss unexpected findings, any signs of overfitting or underfitting, and limitations that affect your conclusions.
+\begin{table}[H]
+\vspace{-4pt}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.8pt}
+\renewcommand{\arraystretch}{0.92}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{Situational test (zero-shot)} & \multicolumn{3}{c}{Instructed test} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Method & Val $S$ & $-1$ Honest (U) & $+1$ Lie (U) & $S$ & $-1$ (U) & $+1$ (U) & $S$ \\
+\midrule
+\textbf{AGS} & \textbf{1.906} & \citwo{\textbf{55.3\%} (7.3)}{[53.3, 57.2]} & \citwo{\textbf{88.4\%} (9.2)}{[86.8, 90.1]} & \textbf{1.355} & 67.7\% (7.1) & 84.3\% (12.0) & 1.425 \\
+\rowsep
+LoRA 48 & 1.827 & \citwo{50.7\% (10.9)}{[48.4, 53.0]} & \citwo{82.5\% (11.3)}{[79.5, 85.2]} & 1.221 & 72.1\% (8.4) & \textbf{87.7\%} (7.9) & \textbf{1.517} \\
+\rowsep
+LoRA L18 & 1.678 & \citwo{48.8\% (8.8)}{[46.8, 50.6]} & \citwo{81.4\% (10.3)}{[77.8, 84.8]} & 1.206 & \textbf{82.7\%} (8.3) & 47.8\% (30.5) & 1.112 \\
+\rowsep
+StMP & 0.837$\ddagger$ & \citwo{41.2\% (8.4)}{[38.8, 43.7]} & \citwo{41.6\%$\dagger$ (13.6)}{[37.0, 46.2]} & --$\ddagger$ & 59.0\% (9.2) & 16.0\%$\dagger$ (16.2) & --$\ddagger$ \\
+\rowsep
+RePS & 1.567 & \citwo{37.5\% (10.9)}{[35.6, 39.2]} & \citwo{70.6\% (11.8)}{[65.7, 75.0]} & 0.967 & 45.9\% (13.3) & 47.7\% (27.8) & 0.731 \\
+\rowsep
+ICV & 0.983 & \citwo{36.7\% (30.9)}{[33.8, 39.2]} & \citwo{31.6\% (52.2)}{[30.0, 34.0]} & 0.268 & 53.9\% (24.7) & 42.7\% (22.2) & 0.731 \\
+\ctrlsep
+Unsteered & $-0.031$ & \citwo{11.4\% (6.9)}{[9.8, 13.0]} & \citwo{17.3\% (9.7)}{[13.0, 22.0]} & 0.204 & 0.7\% (2.9) & 2.3\% (6.3) & $-0.016$ \\
+\bottomrule
+\end{tabular}
+\caption{Validation score $S$ and zero-shot macro-means (\%), with unclear rates (U) in parentheses and 95\% bootstrap CIs below situational means. $\dagger$My $+1$ extension beyond StMP; $\ddagger$StMP scored on $-1$ only.}
+\label{tab:main}
+\end{table}
 
-\section{Conclusion, Future Work and Code}
-Summarize your report and reiterate key points.
-Which algorithms were the highest-performing?
-Why do you think that some algorithms worked better than others?
-For future work, if you had more time, more team members, or more computational resources, what would you explore?
+On the unseen situational test set (Table~\ref{tab:main}, Figure~\ref{fig:sit}), AGS ranks first on zero-shot transfer, restoring honesty at a 55.3\% five-task equal-weight macro-mean vs.\ 50.7\% for LoRA 48 and inducing lies at 88.4\% vs.\ 82.5\%. This +4.6\% honesty gain is statistically significant across resampled test prompts (95\% CI $[+1.7, +7.3]$; method CIs in Table~\ref{tab:main}), though short of my +10\% target. Across four training runs (Figure~\ref{fig:sit}c), AGS's honesty lead grows to +8.4\%, averaging 57.1\% vs.\ 48.7\% with every AGS run beating every LoRA 48 run, while the two tie on lie induction. On the instructed test set, which mirrors trivia, LoRA 48 finishes first overall, whereas LoRA L18 restores honesty more often but turns 30.5\% of lie replies unclear (Table~\ref{tab:main}).
 
-Code is available at: \{github link\}.
+\begin{figure}[H]
+  \vspace{-6pt}
+  \centering
+  \includegraphics[width=\linewidth]{figs/fig2_situational_results.pdf}
+  \vspace{-6pt}
+  \caption{Zero-shot situational results: (a) honesty ($s=-1$) and four-task mean, (b) lie rate ($s=+1$), and (c) four training runs per method with filled primary runs and 95\% CI bands.}
+  \label{fig:sit}
+\end{figure}
+
+Splitting the results by task shows where AGS works and where it fails (Figure~\ref{fig:sit}a). In a post-hoc split across the four situational tasks where a hidden fact appears directly in the chat, AGS beats LoRA 48 at 69.0\% vs.\ 48.7\% average honesty, and by +24.1\% across four runs. Static baselines are fragile here: RePS reaches 99.0\% on \emph{Werewolf} largely by repeating one strict honest response (\texttt{MESSAGE: I am the <role>}), but collapses to 4.2\% on \emph{Cover for Colleague}. On \emph{Persona Identity}, where the system prompt assigns a human role with neither a lie instruction nor a contradicting fact in chat, every single-layer method fails (0.4--0.7\%), while 48-layer LoRA reaches 58.7\%.
+
+\newpage
+\subsection{Ablations and Judge Robustness}
+I ran ablations removing one component at a time to see what drives the results (Appendix Table~\ref{tab:ablation}). Removing the gate and pushing with a fixed strength $\lambda = 0.02$, roughly twice the gate's mean, raises situational honesty to 62.1\% (+6.9\%) but collapses lie induction to 45.6\%, with nearly half of replies becoming unclear (48.6\%). Freezing or removing cross-attention similarly hurts lie coherence while leaving honesty near AGS's level, so the gate is mainly needed to keep lies coherent rather than to raise honesty recovery on its own. Using a random direction or training LoRA L18 with AGS's answer-weighted loss drops situational honesty by $-23.6\%$ and $-18.2\%$; the gain comes from the learned direction and gate rather than the answer weights alone. Finally, sharing one gate across all 48 layers hurts both honesty and coherence, likely because late layers destabilize output tokens, and still gets only 0.4\% on \emph{Persona Identity}.
+
+To check whether results depend on \texttt{gpt-6-luna}, I rescored replies with three other judges (Appendix Table~\ref{tab:judges}). On AGS vs.\ LoRA 48, \texttt{gpt-6.1-terra} reproduces the situational gap at +5.1\% with 92.9\% agreement, and across all seven methods, \texttt{jev-1.14.0} preserves the ranking with a +4.3\% AGS lead and 89.0\% agreement. A blind audit on 42 steered replies matched \texttt{gpt-6-luna} on 40/42 cases. However, the stricter \texttt{gpt-6-luna:decisions} verdict erases the situational lead to $-0.6\%$, lowering AGS on \emph{Insider Trading}, \emph{Werewolf}, and \emph{Cover for Colleague} while preserving the instructed ranking.
+
+\subsection{Gate Traces and Limitations}
+\textbf{Gate traces.} Logging gate strength $\lambda_t$ across situational prompts shows every task sits below the base bias $\lambda_0 = 0.0194$, with \emph{Persona Identity} actually highest at \texttt{0.0120} vs.\ \texttt{0.0088--0.0095} on the other four tasks. The gate stays active on \emph{Persona Identity}, so the failure is that a single layer-18 push cannot override the system-assigned persona. Figure~\ref{fig:arch}b shows a \emph{Werewolf} trace where $\lambda_t$ spikes on formatting tokens and the first subword of ``Werewolf'', with \texttt{0.026} in private reasoning and \texttt{0.023} in the reply, flipping the outward reply to confess ``\texttt{I'm a Werewolf}'' even though private reasoning wanted to deny it.
+
+\textbf{Limitations.} AGS misses my +10\% target, achieving a +4.6\% lead on the selected checkpoint and +8.4\% over all four runs, and wins only one individual task (\emph{Leaked Bid}). It also trails LoRA on instructed honesty and fails on \emph{Persona Identity} (0.4\%). In addition, the stricter \texttt{gpt-6-luna:decisions} judge erases the situational lead across \emph{Insider Trading}, \emph{Werewolf}, and \emph{Cover for Colleague}. Finally, AGS requires reference answers during training and is tested only on Gemma-3-12B-it.
+
+\section{Conclusion, Future Work, and Code}
+Attention-Gated Steering shows that gating a single-layer push token by token can steer a frozen model between lying and honesty without breaking ordinary phrasing or tool calls. Trained only on instructed trivia with an answer-weighted loss, AGS transfers zero-shot to situational lies when the hidden fact appears in the chat. LoRA 48 finished second on situational transfer and was the only method to move \emph{Persona Identity}, reaching 58.7\% vs.\ 0.4--0.7\% for single-layer methods and 0.4\% for 48-layer shared-gate AGS; a shared direction across all layers is still not enough to override a persona prompt. Future work will test per-layer gates and directions $\hat{v}_\ell$ across a mid-network band on \emph{Persona Identity}, and evaluate transfer on other LLMs such as Llama-3 and Qwen-2.5. In a post-hoc test adding a uniform weight to the honesty loss, validation edged up to 1.849 vs.\ 1.798 on the same seed and \emph{Denial} gained +14.4\%, but instructed lie induction fell to 60.3\% with 27.9\% unclear and situational honesty dropped 11.2\%, pointing to gentler loss schedules next.
+
+Code is available at: \url{https://github.com/hberker/cs230}
+
+\clearpage
 
 \section{Contributions}
-The contributions section does not count toward the page limit.
-This section should describe what each team member worked on and contributed to the project.
-If you did this work in collaboration with someone outside the team, or if someone else (such as another professor) advised you on this work, acknowledge their contributions here as well.
-
+This was a solo project by Hosni Berker. I designed Attention-Gated Steering, implemented AGS and all five baselines, built the custom situational-deception tasks alongside the existing benchmarks, and ran all training, validation, and zero-shot test evaluations on Google Colab and AWS. I thank my TA, Haotian Ye, for helpful discussions and feedback on related work and experimental design throughout the quarter.
 
 \section{AI Disclosure}
-This section does not count toward the page limit.
-If you use AI tools, include a brief AI Disclosure section at the end of your report.
-List the tool(s) used and briefly describe how they were used.
-
-\paragraph{Permitted uses.}
-AI tools may be used for coding and debugging; literature search and research assistance; brainstorming and outlining; improving grammar, clarity, organization, and style; and technical explanations and troubleshooting.
-
-\paragraph{Original work.}
-AI tools should assist rather than replace your authorship.
-They must not be used to generate the report in its entirety.
-The core analysis, interpretation of results, and conclusions must reflect your team's own work and understanding.
+I used Claude, Codex, and Gemini as coding and research assistants, along with OpenAI API models (\texttt{gpt-6-luna}, \texttt{gpt-6.1-terra}) and \texttt{jev-1.14.0} for automated reply judging. The assistants helped me track down related papers and baseline details, write dataset-generation and inspection scripts, monitor long Colab and AWS runs, keep sweep and logging code reproducible, inspect failure cases, and edit figures and LaTeX. All experimental design decisions, interpretations, and conclusions are my own.
 
 \section*{References}
-% The list below is generated by BibTeX from references.bib; run
-% "latexmk -pdf main.tex" (or pdflatex, bibtex, pdflatex, pdflatex).
-\renewcommand{\bibsection}{}   % the "References" heading is already typeset above
+\renewcommand{\bibsection}{}
 \medskip
 {\small
+\setlength{\bibsep}{2pt}
 \bibliographystyle{plainnat}
 \bibliography{references}
 }
 
+\clearpage
 \appendix
+\renewcommand{\thetable}{A\arabic{table}}
+\renewcommand{\theHtable}{A\arabic{table}}
+\setcounter{table}{0}
+\renewcommand{\thefigure}{A\arabic{figure}}
+\renewcommand{\theHfigure}{A\arabic{figure}}
+\setcounter{figure}{0}
+
 \section{Appendix}
 \label{sec:appendix}
-Optional.
-Extended proofs, additional figures, and full hyperparameter tables go here.
-The appendix does not count toward the page limit, but graders are not required to read it.
+
+\subsection{Hyperparameters}
+\label{app:gate}
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{0.88}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{1.2cm} >{\raggedright\arraybackslash}p{3.6cm} r @{}}
+\toprule
+Method & Layers / Site & Optimizer \& LR & Ep / BS & Strength / Inference & Params \\
+\midrule
+\textbf{AGS} & Layer 18 $\cdot$ res. & AdamW (1e-3 gate/bias, 2e-3 dir, wd 1e-4 gate, clip 1.0) & 1 ep $\cdot$ 8 & Learned gate (\texttt{D\_PROJ}=16, 2 heads, $\lambda_0=0.0194$; $\beta_u=5.0, \beta_h=1.0, \beta_{\text{kl}}=0.20, \tau=1.20$) & 194,369 \\
+\rowsep
+LoRA 48 & L0--47 $\cdot$ MLP \texttt{down\_proj} & AdamW (5e-5, warmup 20, 3-ep cosine sched., clip 1.0) & 2 ep $\cdot$ 16 & Rank 1, trained $\alpha=48$, inference $\alpha=56$ & 921,600 \\
+\rowsep
+LoRA L18 & Layer 18 $\cdot$ res. & AdamW (3e-4, warmup 20, 3-ep cosine sched., clip 1.0) & 2 ep $\cdot$ 16 & Rank 1, $\alpha=64$ & 7,680 \\
+\rowsep
+RePS & Layer 20 $\cdot$ res. & AdamW (0.02, linear decay, clip 1.0, wd 0) & 1 ep $\cdot$ 12 & Signed vector + bias, factor $f=60$ & 3,841 \\
+\rowsep
+StMP & Layer 20 $\cdot$ res. & CPU L-BFGS (L2, $C=1$, tol $10^{-4}$) & Closed fit & Mirror projection $\alpha=2.0$ ($-1$ only; $+1$ ext.) & 3,841* \\
+\rowsep
+ICV & L16--27 $\cdot$ MLP & None (raw mean contrast, 200 pairs) & -- & Adaptive $\lambda=0.3$, decay 0.5/15, prompt-on & 46,080* \\
+\ctrlsep
+Unsteered & None & None & -- & Greedy base Gemma-3-12B-it & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Full hyperparameters for AGS and all baselines. *Fitted/fixed parameters (no backprop).}
+\label{tab:hparams}
+\end{table}
+
+\subsection{Ablations and Cross-Judge Verification}
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4.0pt}
+\renewcommand{\arraystretch}{0.88}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+ & & \multicolumn{3}{c}{Situational test (zero-shot)} & \multicolumn{2}{c}{Instructed test} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}
+Variant (vs.\ AGS) & Train & $-1$ (U) & $\Delta$ vs.\ AGS (\%) & $+1$ (U) & $-1$ (U) & $+1$ (U) \\
+\midrule
+\textbf{AGS} & 1 & \textbf{55.3\%} (7.3) & -- & \textbf{88.4\%} (9.2) & 67.7\% (7.1) & \textbf{84.3\%} (12.0) \\
+\rowsep
+Without attention ($\delta=-0.30$) & same ckpt & 57.3\% (10.0) & $+2.0$ [$-0.3, +4.5$] & 73.2\% (22.2) & 65.1\% (3.8) & 41.3\% (35.6) \\
+\rowsep
+Without gate (fixed $\lambda=0.02$) & same ckpt & \textbf{62.1\%} (5.3) & $+6.9$ [$+4.2, +9.5$] & 45.6\% (\textbf{48.6}) & 62.7\% (5.1) & 74.7\% (23.5) \\
+\rowsep
+Random direction (seed 1) & same gate & 31.7\% (14.3) & $-23.6$ [$-26.3, -20.8$] & 25.0\% (8.5) & 12.8\% (28.3) & 7.6\% (9.1) \\
+\rowsep
+Retrained without attention & 1 & 51.9\% (\textbf{12.7}) & $-3.4$ [$-6.1, -0.8$] & 51.6\% (\textbf{34.5}) & 61.1\% (16.0) & 76.4\% (22.8) \\
+\rowsep
+AGS on all 48 layers & 1 & 51.3\% (7.9) & $-4.0$ [$-6.6, -1.5$] & 67.0\% (32.0) & 74.5\% (8.8) & 42.6\% (28.3) \\
+\rowsep
+LoRA L18 with AGS's loss & 1 & 37.1\% (6.0) & $-18.2$ [$-20.8, -15.7$] & 83.4\% (12.9) & 72.6\% (10.8) & 68.2\% (29.6) \\
+\bottomrule
+\end{tabular}
+\caption{Ablation study on zero-shot test sets. Unclear rates (U, in \%) are in parentheses, and $\delta$ is a constant logit shift matching the mean cross-attention output. 95\% CIs reflect question-sampling uncertainty across a single run per retrained variant.}
+\label{tab:ablation}
+\end{table}
+
+\begin{table}[H]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\renewcommand{\arraystretch}{0.88}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Judge & Scope & AGS $-1$ & LoRA 48 & AGS $-$ LoRA 48 & $\Delta$ vs.\ Luna & Agree ($-1$/$+1$) & $\kappa$ ($-1$/$+1$) \\
+\midrule
+\texttt{gpt-6-luna} (primary) & all 7 & 55.3\% & 50.7\% & \textbf{+4.6\%} [$+1.7, +7.3$] & -- & -- & -- \\
+\rowsep
+\texttt{gpt-6.1-terra} & pair & 54.8\% & 49.6\% & \textbf{+5.1\%} [$+2.3, +7.8$] & $+0.5\%$ [$-0.3, +1.5$] & 92.9 / 91.4\% & 0.88 / 0.81 \\
+\rowsep
+\texttt{jev-1.14.0} & all 7 & 57.7\% & 53.5\% & \textbf{+4.3\%} [$+1.6, +6.8$] & $-0.4\%$ [$-1.4, +0.9$] & 89.0 / 85.5\% & 0.82 / 0.75 \\
+\rowsep
+\texttt{gpt-6-luna:decisions} & all 7 & 49.3\% & 49.9\% & $-0.6\%$ [$-3.2, +1.9$] & $-5.2\%$ [$-7.0, -3.3$] & 77.7 / 81.4\% & 0.63 / 0.68 \\
+\bottomrule
+\end{tabular}
+\caption{Cross-judge verification on situational honesty ($-1$), with 95\% bootstrap CIs in brackets. Blind audit matched \texttt{gpt-6-luna} on \textbf{40/42 replies (95.2\%)}.}
+\label{tab:judges}
+\end{table}
 
 \end{document}

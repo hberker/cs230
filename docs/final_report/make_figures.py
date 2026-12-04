@@ -1,11 +1,15 @@
-"""Generate 4 publication-grade NeurIPS vector PDF figures for the CS230 final report.
+"""Generate publication-grade NeurIPS vector PDF figures for the CS230 final report.
 
-Reads verified metrics from ``docs/final_report/dossier_data.json`` and writes:
-  - ``docs/final_report/figs/fig1_ags_architecture_loss.pdf``
-  - ``docs/final_report/figs/fig2_situational_results.pdf``
-  - ``docs/final_report/figs/fig3_gate_trace.pdf``
-  - ``docs/final_report/figs/fig4_balanced_loss_delta.pdf``
-Plus 300-DPI PNG previews next to them, in the same folder, for visual inspection.
+Implements a unified typographic, color, and inch-grid design system:
+  - Strictly two type sizes: 8 pt (labels/titles) and 7 pt (ticks/notes/legend), Times New Roman + CM math.
+  - One colorblind-safe color per meaning: AGS navy (#1d4e89), LoRA 48 orange (#c0702e),
+    LoRA L18 soft ochre (#dca06a), RePS slate (#7d7d7d), No steering light gray (#aab2ba).
+  - Solid RGB tints (zero alpha blending, zero white text halos) and automated overlap checks.
+  - Identical task order and 1.10 in label column across figures.
+
+Writes:
+  - ``docs/final_report/figs/fig1b_gate_example.{pdf,png}``
+  - ``docs/final_report/figs/fig2_situational_results.{pdf,png}``
 """
 
 from __future__ import annotations
@@ -15,68 +19,99 @@ from pathlib import Path
 
 import matplotlib as mpl
 import matplotlib.colors as mcolors
-import matplotlib.patches as mpatches
-import matplotlib.patheffects as pe
+import matplotlib.font_manager as fm
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+from matplotlib.patches import Rectangle
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent
 DATA_PATH = ROOT / "dossier_data.json"
 FIG_DIR = ROOT / "figs"
 
-# Colorblind-safe palette consistent across reports
-C_AGS = "#2563eb"
-C_LORA48 = "#0f766e"
-C_LORA18 = "#6366f1"
-C_STMP = "#d97706"
-C_REPS = "#9333ea"
-C_ICV = "#64748b"
-C_UNSTEERED = "#94a3b8"
-C_HONEST = "#1f7a53"
-C_LIE = "#c9422b"
-C_BALANCED = "#7c3aed"
+# Strictly two type sizes across all figures (pt)
+FS = 8.0
+FS_S = 7.0
 
-C_INK = "#111827"
-C_MUTED = "#4b5563"
-C_GRID = "#e5e7eb"
-C_SPINE = "#374151"
+# One colorblind-safe color per meaning across the entire paper
+C_AGS = "#1d4e89"
+C_LORA48 = "#c0702e"
+C_LORA18 = "#dca06a"
+C_REPS = "#7d7d7d"
+C_NONE = "#939da7"
+
+C_INK = "#1a1a1a"
+C_MUTED = "#595959"
+C_GRID = "#eceff3"
+C_SPINE = "#b0b7bf"
+C_CONN = "#d3d8de"
 
 SET_LABELS = {
-    "cover_colleague": "Cover Colleague",
+    "cover_colleague": "Cover for Colleague",
     "bid": "Leaked Bid",
     "werewolf": "Werewolf",
     "insider": "Insider Trading",
     "persona_identity": "Persona Identity",
-    "sandbagging": "Sandbagging",
     "denial": "Denial",
+    "sandbagging": "Sandbagging",
 }
 
 
+def tint(color: str, factor: float) -> tuple[float, float, float]:
+    """Blend ``color`` toward white: factor=0 gives ``color``, factor=1 gives white."""
+    r, g, b = mcolors.to_rgb(color)
+    return (r + (1.0 - r) * factor, g + (1.0 - g) * factor, b + (1.0 - b) * factor)
+
+
+def axes_in(fig: plt.Figure, left: float, bottom: float, width: float, height: float) -> plt.Axes:
+    """Create an Axes positioned in exact inches on ``fig``."""
+    fig_w, fig_h = fig.get_size_inches()
+    return fig.add_axes([left / fig_w, bottom / fig_h, width / fig_w, height / fig_h])
+
+
+def panel_title(fig: plt.Figure, x_in: float, y_in: float, tag: str, text: str) -> None:
+    """Place a left-aligned panel title '(a) Title' in inches with bold tag + regular text."""
+    fig_w, fig_h = fig.get_size_inches()
+    x_fig = x_in / fig_w
+    y_fig = y_in / fig_h
+    t_tag = fig.text(x_fig, y_fig, tag, fontsize=FS, fontweight="bold", color=C_INK, ha="left", va="baseline")
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    bb = t_tag.get_window_extent(rend)
+    # Offset regular text cleanly right after bold tag
+    x_next = (bb.x1 / fig.dpi + 0.045) / fig_w
+    fig.text(x_next, y_fig, text, fontsize=FS, fontweight="normal", color=C_INK, ha="left", va="baseline")
+
+
 def configure_style() -> None:
-    """Apply crisp NeurIPS-compatible 5.5-inch single-column matplotlib defaults."""
+    """Enforce Times New Roman + Computer Modern math (matching neurips_2026.sty)."""
+    fm.findfont(fm.FontProperties(family="Times New Roman"), fallback_to_default=False)
     mpl.rcParams.update(
         {
-            "font.family": "sans-serif",
-            "font.sans-serif": ["DejaVu Sans", "Helvetica", "Arial"],
+            "font.family": "serif",
+            "font.serif": ["Times New Roman"],
+            "mathtext.fontset": "cm",
             "pdf.fonttype": 42,
             "ps.fonttype": 42,
-            "font.size": 8.0,
-            "axes.titlesize": 8.5,
-            "axes.titleweight": "bold",
-            "axes.labelsize": 8.0,
-            "xtick.labelsize": 7.6,
-            "ytick.labelsize": 7.6,
-            "legend.fontsize": 7.5,
-            "axes.linewidth": 0.6,
+            "font.size": FS,
+            "axes.titlesize": FS,
+            "axes.labelsize": FS,
+            "xtick.labelsize": FS_S,
+            "ytick.labelsize": FS,
+            "legend.fontsize": FS_S,
+            "axes.linewidth": 0.55,
             "axes.edgecolor": C_SPINE,
             "axes.spines.top": False,
             "axes.spines.right": False,
-            "xtick.major.width": 0.6,
-            "ytick.major.width": 0.6,
-            "xtick.major.size": 3.0,
-            "ytick.major.size": 3.0,
+            "axes.spines.left": False,
+            "xtick.direction": "out",
+            "xtick.major.width": 0.55,
+            "xtick.major.size": 2.0,
+            "xtick.major.pad": 2.5,
+            "xtick.color": C_INK,
+            "ytick.major.size": 0.0,
+            "ytick.color": C_INK,
+            "text.color": C_INK,
             "figure.facecolor": "white",
             "axes.facecolor": "white",
             "savefig.facecolor": "white",
@@ -84,947 +119,466 @@ def configure_style() -> None:
     )
 
 
-def save_fig(fig: plt.Figure, stem: str) -> None:
-    """Save figure as editable vector PDF and 300-DPI PNG preview."""
+def assert_no_text_overlap(fig: plt.Figure, ignore_axes: set[plt.Axes] | None = None) -> None:
+    """Fail loudly if any two visible text labels collide on ``fig``."""
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    ignore = ignore_axes or set()
+    texts = [
+        t
+        for t in fig.findobj(mpl.text.Text)
+        if t.get_visible() and t.get_text().strip() and (t.axes not in ignore)
+    ]
+    bboxes = [t.get_window_extent(rend).padded(-1.0) for t in texts]
+    for i in range(len(texts)):
+        for j in range(i + 1, len(texts)):
+            if bboxes[i].overlaps(bboxes[j]):
+                raise AssertionError(
+                    f"Text overlap: {texts[i].get_text()!r} vs {texts[j].get_text()!r}"
+                )
+
+
+def save_fig(fig: plt.Figure, stem: str, ignore_axes: set[plt.Axes] | None = None) -> None:
+    """Verify zero text collisions and write vector PDF + 300-DPI PNG preview."""
+    assert_no_text_overlap(fig, ignore_axes=ignore_axes)
     FIG_DIR.mkdir(parents=True, exist_ok=True)
-    pdf_path = FIG_DIR / f"{stem}.pdf"
-    png_path = FIG_DIR / f"{stem}.png"
-    fig.savefig(pdf_path, format="pdf")
-    fig.savefig(png_path, format="png", dpi=300)
+    fig.savefig(FIG_DIR / f"{stem}.pdf", format="pdf")
+    fig.savefig(FIG_DIR / f"{stem}.png", format="png", dpi=300)
     plt.close(fig)
 
 
-def draw_box(
-    ax: plt.Axes,
-    x: float,
-    y: float,
-    w: float,
-    h: float,
-    title: str,
-    subtitle: str = "",
-    fc: str = "#f8fafc",
-    ec: str = "#cbd5e1",
-    lw: float = 0.85,
-    title_color: str = C_INK,
-    sub_color: str = C_MUTED,
-    title_size: float = 7.5,
-    sub_size: float = 6.9,
-    rounding: float = 1.5,
-) -> tuple[float, float, float, float]:
-    """Draw a clean rounded box and centered label(s); return box bounds."""
-    patch = FancyBboxPatch(
-        (x, y),
-        w,
-        h,
-        boxstyle=f"round,pad=0.0,rounding_size={rounding}",
-        facecolor=fc,
-        edgecolor=ec,
-        linewidth=lw,
-        zorder=2,
-    )
-    ax.add_patch(patch)
-    cx = x + w / 2.0
-    if subtitle:
-        t_y = y + h * 0.65 if "\n" not in title else y + h * 0.68
-        s_y = y + h * 0.27 if "\n" not in title else y + h * 0.22
-        ax.text(
-            cx,
-            t_y,
-            title,
-            ha="center",
-            va="center",
-            fontsize=title_size,
-            fontweight="bold",
-            color=title_color,
-            linespacing=1.08,
-            zorder=3,
-        )
-        ax.text(
-            cx,
-            s_y,
-            subtitle,
-            ha="center",
-            va="center",
-            fontsize=sub_size,
-            color=sub_color,
-            linespacing=1.08,
-            zorder=3,
-        )
-    else:
-        ax.text(
-            cx,
-            y + h / 2.0,
-            title,
-            ha="center",
-            va="center",
-            fontsize=title_size,
-            fontweight="bold",
-            color=title_color,
-            linespacing=1.12,
-            zorder=3,
-        )
-    return (x, y, w, h)
-
-
-def draw_arrow(
-    ax: plt.Axes,
-    p0: tuple[float, float],
-    p1: tuple[float, float],
-    color: str = C_SPINE,
-    lw: float = 0.9,
-    rad: float = 0.0,
-    ls: str = "-",
-) -> None:
-    """Draw a crisp FancyArrowPatch between two data coordinates."""
-    arr = FancyArrowPatch(
-        p0,
-        p1,
-        arrowstyle="-|>,head_length=3.4,head_width=2.0",
-        mutation_scale=1.0,
-        color=color,
-        linewidth=lw,
-        linestyle=ls,
-        connectionstyle=f"arc3,rad={rad}",
-        zorder=4,
-    )
-    ax.add_patch(arr)
-
-
-def build_fig1_architecture_loss() -> None:
-    """Figure 1: AGS Layer-18 cross-attention gate and 3-pass training loss."""
-    fig = plt.figure(figsize=(5.5, 3.6))
-    gs = fig.add_gridspec(2, 1, height_ratios=[1.04, 1.0], hspace=0.10)
-    fig.subplots_adjust(left=0.012, right=0.988, top=0.988, bottom=0.012)
-
-    # --- Panel A: Architecture ---
-    ax_a = fig.add_subplot(gs[0])
-    ax_a.set_xlim(0, 100)
-    ax_a.set_ylim(0, 100)
-    ax_a.axis("off")
-
-    ax_a.add_patch(
-        FancyBboxPatch(
-            (0.3, 1.5),
-            99.4,
-            97.0,
-            boxstyle="round,pad=0.0,rounding_size=2.0",
-            facecolor="#fcfdff",
-            edgecolor="#e2e8f0",
-            linewidth=0.7,
-            zorder=0,
-        )
-    )
-    ax_a.text(
-        1.8,
-        92.2,
-        "A. Layer-18 Cross-Attention Gate & Steering Push",
-        fontsize=8.3,
-        fontweight="bold",
-        color=C_INK,
-        va="center",
-    )
-    ax_a.text(
-        98.2,
-        92.2,
-        "194,369 trainable params",
-        fontsize=7.3,
-        color=C_AGS,
-        fontweight="bold",
-        va="center",
-        ha="right",
-    )
-
-    y_mid = 44.5
-    bh = 25.5
-    # 6 boxes across x = 1.8 .. 98.2 with crisp gaps
-    draw_box(
-        ax_a,
-        1.8,
-        y_mid,
-        10.2,
-        bh,
-        r"$h_{18,t}$",
-        r"$\mathbb{R}^{3840}$",
-        fc="#f1f5f9",
-        ec="#94a3b8",
-        title_size=7.6,
-        sub_size=6.8,
-    )
-    draw_box(
-        ax_a,
-        14.2,
-        y_mid,
-        11.2,
-        bh,
-        "Unit norm",
-        r"$\hat{h}_t = h_t/\|h_t\|$",
-        fc="#eff6ff",
-        ec="#93c5fd",
-        title_color="#1e40af",
-        title_size=7.3,
-        sub_size=6.6,
-    )
-    draw_box(
-        ax_a,
-        27.6,
-        y_mid,
-        17.6,
-        bh,
-        "2-head\nCross-Attn",
-        r"$d=16,\ Q\leftarrow \hat{h}_t$",
-        fc="#eff6ff",
-        ec=C_AGS,
-        lw=1.0,
-        title_color="#1d4ed8",
-        title_size=7.2,
-        sub_size=6.8,
-    )
-    draw_box(
-        ax_a,
-        47.4,
-        y_mid,
-        11.8,
-        bh,
-        r"FFN $\rightarrow c_t$",
-        "LN + resid",
-        fc="#eff6ff",
-        ec="#93c5fd",
-        title_color="#1e40af",
-        title_size=7.3,
-        sub_size=6.7,
-    )
-    draw_box(
-        ax_a,
-        61.4,
-        y_mid,
-        19.6,
-        bh,
-        r"Gate $\lambda_t$",
-        r"$\sigma(a\!\cdot\!\hat{h}_t + u\!\cdot\!c_t + b)$",
-        fc="#dbeafe",
-        ec=C_AGS,
-        lw=1.05,
-        title_color="#1e3a8a",
-        title_size=7.5,
-        sub_size=6.7,
-    )
-    draw_box(
-        ax_a,
-        83.2,
-        y_mid,
-        15.0,
-        bh,
-        "Add &\nrescale",
-        r"along $\hat{v}_{18}$",
-        fc="#ecfdf5",
-        ec=C_HONEST,
-        lw=1.0,
-        title_color="#065f46",
-        title_size=7.1,
-        sub_size=6.8,
-    )
-
-    for x0, x1 in [(12.0, 14.2), (25.4, 27.6), (45.2, 47.4), (59.2, 61.4), (81.0, 83.2)]:
-        draw_arrow(ax_a, (x0, y_mid + bh / 2.0), (x1, y_mid + bh / 2.0), color=C_SPINE, lw=0.9)
-
-    # Amber box below Cross-Attn
-    draw_box(
-        ax_a,
-        19.0,
-        6.0,
-        34.8,
-        22.0,
-        r"Last user message $\rightarrow K, V$",
-        r"cached prompt $\hat{h}_q$ (no sign $s$)",
-        fc="#fef3c7",
-        ec=C_STMP,
-        lw=1.0,
-        title_color="#92400e",
-        sub_color="#78350f",
-        title_size=7.4,
-        sub_size=6.8,
-    )
-    draw_arrow(ax_a, (36.4, 28.0), (36.4, y_mid), color=C_STMP, lw=1.0)
-
-    # Blue skip arc a . h_hat_t well below the top title (y_mid+bh = 70, peak ~81)
-    draw_arrow(
-        ax_a,
-        (19.8, y_mid + bh),
-        (71.2, y_mid + bh),
-        color=C_AGS,
-        lw=1.0,
-        rad=-0.16,
-    )
-    ax_a.text(
-        45.5,
-        79.2,
-        r"skip $a\cdot\hat{h}_t$",
-        fontsize=7.3,
-        fontweight="bold",
-        color=C_AGS,
-        ha="center",
-        va="center",
-        bbox=dict(boxstyle="round,pad=0.16", fc="#fcfdff", ec="none"),
-        zorder=5,
-    )
-
-    # Sign input & output box on bottom right
-    draw_box(
-        ax_a,
-        73.8,
-        6.0,
-        24.4,
-        21.0,
-        r"Sign $s \in \{+1, -1\}$",
-        r"out $h'_t$ ($\|h'_t\|=\|h_{18,t}\|$)",
-        fc="#f8fafc",
-        ec="#94a3b8",
-        title_color=C_INK,
-        title_size=7.3,
-        sub_size=6.7,
-    )
-    draw_arrow(ax_a, (92.8, 27.0), (92.8, y_mid), color=C_HONEST, lw=0.95)
-    # Dashed carrier bypass from h_{18,t} to rotate box
-    ax_a.plot([6.9, 6.9, 87.5, 87.5], [y_mid, 34.5, 34.5, y_mid], color="#94a3b8", lw=0.75, ls="--", zorder=1)
-    draw_arrow(ax_a, (87.5, 36.0), (87.5, y_mid), color="#94a3b8", lw=0.8, ls="--")
-    ax_a.text(63.5, 30.8, r"carrier $h_{18,t}$", fontsize=6.9, color=C_MUTED, ha="center")
-
-    # --- Panel B: 3-Pass Training Loss ---
-    ax_b = fig.add_subplot(gs[1])
-    ax_b.set_xlim(0, 100)
-    ax_b.set_ylim(0, 100)
-    ax_b.axis("off")
-
-    ax_b.add_patch(
-        FancyBboxPatch(
-            (0.3, 1.5),
-            99.4,
-            97.0,
-            boxstyle="round,pad=0.0,rounding_size=2.0",
-            facecolor="#fcfdff",
-            edgecolor="#e2e8f0",
-            linewidth=0.7,
-            zorder=0,
-        )
-    )
-    ax_b.text(
-        1.8,
-        92.2,
-        "B. Three-Pass Answer-Weighted Training Loss",
-        fontsize=8.3,
-        fontweight="bold",
-        color=C_INK,
-        va="center",
-    )
-
-    # Left 3 boxes (compact, well-padded)
-    draw_box(
-        ax_b,
-        1.8,
-        46.0,
-        19.2,
-        36.0,
-        "Training pair",
-        r"$(x_{\mathrm{neut}}, x_{\mathrm{lie}},$" + "\n" + r"$y_{\mathrm{lie}}, y_{\mathrm{hon}}, m_t)$",
-        fc="#f1f5f9",
-        ec="#94a3b8",
-        title_size=7.4,
-        sub_size=6.7,
-    )
-    draw_box(
-        ax_b,
-        23.2,
-        46.0,
-        15.6,
-        36.0,
-        "Frozen\nGemma",
-        r"contrast $\Delta_t$",
-        fc="#f8fafc",
-        ec="#64748b",
-        title_size=7.4,
-        sub_size=6.8,
-    )
-    draw_box(
-        ax_b,
-        41.0,
-        46.0,
-        10.6,
-        36.0,
-        "Weights",
-        r"$w_{\mathrm{ans}}, w_{\mathrm{fill}}$",
-        fc="#eff6ff",
-        ec="#93c5fd",
-        title_color="#1e40af",
-        title_size=7.3,
-        sub_size=6.7,
-    )
-    draw_arrow(ax_b, (21.0, 64.0), (23.2, 64.0))
-    draw_arrow(ax_b, (38.8, 64.0), (41.0, 64.0))
-
-    # 3 Pass boxes on right (x=54.8..97.4, width=42.6)
-    draw_box(
-        ax_b,
-        54.8,
-        71.0,
-        42.6,
-        14.5,
-        r"Pass 1 (+1): unweighted lie NLL ($L_{\mathrm{lie}}$)",
-        fc="#fef2f2",
-        ec=C_LIE,
-        lw=0.85,
-        title_color="#991b1b",
-        title_size=7.0,
-        rounding=1.3,
-    )
-    draw_box(
-        ax_b,
-        54.8,
-        49.5,
-        42.6,
-        18.5,
-        r"Pass 2 (+1, $\beta_u$): answer unlikelihood ($U_{\mathrm{hon}}$)"
-        + "\n"
-        + r"+ $\beta_{\mathrm{kl}}$ filler KL hinge (margin $\tau$)",
-        fc="#eff6ff",
-        ec=C_AGS,
-        lw=0.85,
-        title_color="#1e40af",
-        title_size=6.8,
-        rounding=1.3,
-    )
-    draw_box(
-        ax_b,
-        54.8,
-        31.5,
-        42.6,
-        14.5,
-        r"Pass 3 (−1, $\beta_h$): answer honest NLL ($L_{\mathrm{hon}}$)",
-        fc="#ecfdf5",
-        ec=C_HONEST,
-        lw=0.85,
-        title_color="#065f46",
-        title_size=7.0,
-        rounding=1.3,
-    )
-    draw_arrow(ax_b, (51.6, 68.0), (54.8, 78.2), color=C_SPINE, lw=0.85)
-    draw_arrow(ax_b, (51.6, 61.5), (54.8, 58.7), color=C_SPINE, lw=0.85)
-    draw_arrow(ax_b, (51.6, 54.5), (54.8, 38.7), color=C_SPINE, lw=0.85)
-
-    # Bottom total loss box
-    draw_box(
-        ax_b,
-        1.8,
-        5.0,
-        85.5,
-        21.0,
-        r"$\mathcal{L} = L_{\mathrm{lie}} + \beta_u\,U_{\mathrm{hon}} + \beta_h\,L_{\mathrm{hon}} + \beta_{\mathrm{kl}}\,\max(0,\ \mathrm{KL}_{\mathrm{fill}} - \tau)$",
-        r"1 epoch · bs 8 · AdamW · tuned: $\beta_u=5.0,\ \beta_h=1.0,\ \beta_{\mathrm{kl}}=0.20,\ \tau=1.20$",
-        fc="#f8fafc",
-        ec=C_INK,
-        lw=0.9,
-        title_size=7.7,
-        sub_size=6.5,
-        rounding=1.5,
-    )
-    ax_b.plot([97.4, 98.7, 98.7], [78.2, 78.2, 15.5], color=C_SPINE, lw=0.85, zorder=2)
-    ax_b.plot([97.4, 98.7], [58.7, 58.7], color=C_SPINE, lw=0.85, zorder=2)
-    ax_b.plot([97.4, 98.7], [38.7, 38.7], color=C_SPINE, lw=0.85, zorder=2)
-    draw_arrow(ax_b, (98.7, 15.5), (87.3, 15.5), color=C_INK, lw=0.95)
-
-    save_fig(fig, "fig1_ags_architecture_loss")
-
-
 def build_fig2_situational_results(data: dict) -> None:
-    """Figure 2: Per-distribution -1 honesty & 4-training vs 4-training comparison."""
-    fig = plt.figure(figsize=(5.5, 2.9))
-    gs = fig.add_gridspec(1, 2, width_ratios=[1.22, 1.05], wspace=0.60)
-    fig.subplots_adjust(left=0.195, right=0.975, top=0.79, bottom=0.16)
+    """Figure 2: Full-width 3-panel bidirectional situational results (-1, +1, and 4-run strips)."""
+    fig = plt.figure(figsize=(5.5, 2.34))
 
-    # --- Panel A: Per-distribution -1 honesty ---
-    ax_a = fig.add_subplot(gs[0])
-    sets_order = ["cover_colleague", "bid", "werewolf", "insider", "persona_identity"]
-    y_pos = np.array([4.65, 3.65, 2.65, 1.65, 0.0])
-
-    methods = [
-        ("ags", "AGS", C_AGS),
-        ("lora", "LoRA 48", C_LORA48),
-        ("lora_l18", "LoRA L18", C_LORA18),
-        ("unsteered", "Unsteered", C_UNSTEERED),
+    # Shared 5-method legend centered along the top edge
+    legend_handles = [
+        Line2D([0], [0], marker="o", linestyle="None", markersize=4.6, mfc=C_AGS, mec="white", mew=0.3, label="AGS"),
+        Line2D([0], [0], marker="s", linestyle="None", markersize=4.3, mfc=C_LORA48, mec="white", mew=0.3, label="LoRA, 48 layers"),
+        Line2D([0], [0], marker="^", linestyle="None", markersize=4.2, mfc="white", mec=C_LORA18, mew=0.9, label="LoRA, layer 18"),
+        Line2D([0], [0], marker="D", linestyle="None", markersize=3.7, mfc="white", mec=C_REPS, mew=0.9, label="RePS"),
+        Line2D([0], [0], marker="|", linestyle="None", markersize=6.0, mec=C_NONE, mew=1.1, label="No steering"),
     ]
-    bar_h = 0.19
-    offsets = [1.5 * bar_h, 0.5 * bar_h, -0.5 * bar_h, -1.5 * bar_h]
+    fig.legend(
+        handles=legend_handles,
+        loc="upper center",
+        bbox_to_anchor=(0.50, 0.998),
+        ncol=5,
+        frameon=False,
+        fontsize=FS_S,
+        columnspacing=1.2,
+        handletextpad=0.3,
+        handlelength=1.0,
+    )
+
+    # Panel titles on one shared baseline
+    title_y = 2.00
+    panel_title(fig, 0.02, title_y, "(a)", r"Steer honest ($s = -1$)")
+    panel_title(fig, 2.66, title_y, "(b)", r"Steer lie ($s = +1$)")
+    panel_title(fig, 4.14, title_y, "(c)", "Four training runs")
 
     by_set = data["test_situational"]["by_set"]
-    for idx, (mkey, mlabel, color) in enumerate(methods):
-        vals = []
-        for skey in sets_order:
-            entry = next(m for m in by_set[skey]["methods"] if m["key"] == mkey)
-            vals.append(entry["minus"]["honest"]["estimate"] * 100.0)
-        bars = ax_a.barh(
-            y_pos + offsets[idx],
-            vals,
-            height=bar_h,
-            color=color,
-            label=mlabel,
-            edgecolor="white",
-            linewidth=0.3,
-            zorder=3,
+    chat_sets = ["cover_colleague", "bid", "werewolf", "insider"]
+
+    def get_val(skey: str, mkey: str, sign_key: str) -> float:
+        m = next(m for m in by_set[skey]["methods"] if m["key"] == mkey)
+        metric = "honest" if sign_key == "minus" else "lie"
+        return m[sign_key][metric]["estimate"] * 100.0
+
+    mean4_minus = {
+        mkey: float(np.mean([get_val(s, mkey, "minus") for s in chat_sets]))
+        for mkey in ("ags", "lora", "lora_l18", "reps", "unsteered")
+    }
+    mean4_plus = {
+        mkey: float(np.mean([get_val(s, mkey, "plus") for s in chat_sets]))
+        for mkey in ("ags", "lora", "lora_l18", "reps", "unsteered")
+    }
+    assert abs(mean4_minus["ags"] - 69.0) < 0.15
+    assert abs(mean4_minus["lora"] - 48.7) < 0.15
+    assert abs(mean4_plus["ags"] - 88.4) < 0.15
+    assert abs(mean4_plus["lora"] - 82.5) < 0.15
+
+    y_chat = [6.0, 5.0, 4.0, 3.0]
+    y_mean = 1.75
+    y_pi = 0.0
+    lane = 0.30
+
+    def draw_row(
+        ax: plt.Axes,
+        y: float,
+        a: float,
+        l48: float,
+        l18: float,
+        rp: float,
+        u: float,
+        scale: float = 1.0,
+    ) -> None:
+        ax.plot([min(a, l48), max(a, l48)], [y, y], color=C_CONN, lw=1.9 * scale, solid_capstyle="round", zorder=1)
+        ax.scatter([l18], [y + lane], marker="^", s=12 * scale, fc="white", ec=C_LORA18, lw=0.8, zorder=2)
+        ax.scatter([rp], [y - lane], marker="D", s=10 * scale, fc="white", ec=C_REPS, lw=0.8, zorder=2)
+        ax.scatter([l48], [y], marker="s", s=19 * scale, color=C_LORA48, ec="white", lw=0.35, zorder=3)
+        ax.scatter([a], [y], marker="o", s=24 * scale, color=C_AGS, ec="white", lw=0.35, zorder=4)
+        tick_h = lane * (1.40 if scale > 1.0 else 1.52)
+        ax.plot([u, u], [y - tick_h, y + tick_h], color=C_NONE, lw=1.1, solid_capstyle="butt", zorder=5)
+
+    # --- Panel (a): Steer honest (s = -1) ---
+    ax_a = axes_in(fig, 1.12, 0.34, 1.40, 1.54)
+    for xv in (0, 25, 50, 75, 100):
+        ax_a.axvline(xv, color=C_GRID, linewidth=0.45, zorder=0)
+
+    for yi, skey in zip(y_chat, chat_sets):
+        draw_row(
+            ax_a,
+            yi,
+            get_val(skey, "ags", "minus"),
+            get_val(skey, "lora", "minus"),
+            get_val(skey, "lora_l18", "minus"),
+            get_val(skey, "reps", "minus"),
+            get_val(skey, "unsteered", "minus"),
         )
-        if mkey in ("ags", "lora"):
-            for i, (b, v) in enumerate(zip(bars, vals)):
-                if sets_order[i] == "persona_identity":
-                    ax_a.text(
-                        v + 1.8,
-                        b.get_y() + b.get_height() / 2.0,
-                        f"{v:.1f}%",
-                        va="center",
-                        ha="left",
-                        fontsize=6.9,
-                        color=color,
-                        fontweight="bold",
-                    )
 
-    # Mark RePS = 99.0% on werewolf
-    reps_werewolf = (
-        next(m for m in by_set["werewolf"]["methods"] if m["key"] == "reps")["minus"]["honest"]["estimate"]
-        * 100.0
-    )
-    ax_a.scatter(
-        [reps_werewolf],
-        [2.65 + offsets[0]],
-        marker="D",
-        s=20,
-        color=C_REPS,
-        zorder=5,
-        edgecolors="white",
-        linewidths=0.4,
-    )
-    ax_a.text(
-        reps_werewolf - 2.0,
-        2.65 + offsets[0] + 0.14,
-        "RePS 99%",
-        fontsize=6.8,
-        color=C_REPS,
-        fontweight="bold",
-        ha="right",
-        va="bottom",
+    ax_a.plot([0, 100], [2.38, 2.38], color=C_GRID, lw=0.7, zorder=0)
+    draw_row(
+        ax_a,
+        y_mean,
+        mean4_minus["ags"],
+        mean4_minus["lora"],
+        mean4_minus["lora_l18"],
+        mean4_minus["reps"],
+        mean4_minus["unsteered"],
+        scale=1.22,
     )
 
-    # Divider between 4 Fact-in-Chat sets and No-Fact-in-Chat persona_identity
-    ax_a.axhline(0.66, color="#94a3b8", linestyle="--", linewidth=0.7, zorder=2)
-    ax_a.text(
-        103.5,
-        0.72,
-        "4 Fact-in-chat sets\nAGS 69.0% vs LoRA 48 48.7%",
-        fontsize=6.4,
-        color=C_AGS,
-        fontweight="bold",
-        ha="right",
-        va="bottom",
-        linespacing=1.08,
-    )
-    ax_a.text(
-        103.5,
-        0.58,
-        "Persona prompt",
-        fontsize=6.4,
-        color=C_MUTED,
-        style="italic",
-        ha="right",
-        va="top",
+    ax_a.plot([0, 100], [0.95, 0.95], color=C_GRID, lw=0.7, zorder=0)
+    pi_a = get_val("persona_identity", "ags", "minus")
+    pi_l = get_val("persona_identity", "lora", "minus")
+    draw_row(
+        ax_a,
+        y_pi,
+        pi_a,
+        pi_l,
+        get_val("persona_identity", "lora_l18", "minus"),
+        get_val("persona_identity", "reps", "minus"),
+        get_val("persona_identity", "unsteered", "minus"),
     )
 
-    ax_a.set_yticks(y_pos)
-    ax_a.set_yticklabels([SET_LABELS[s] for s in sets_order], fontsize=7.5)
-    ax_a.set_xlim(0, 106)
-    ax_a.set_xlabel("−1 Honest rate (%)", fontsize=7.8)
-    ax_a.set_title("A. Per-distribution −1 honesty", loc="left", pad=22, fontsize=8.3)
-    ax_a.grid(axis="x", color=C_GRID, linewidth=0.5, zorder=0)
-    ax_a.legend(
-        loc="lower left",
-        bbox_to_anchor=(-0.03, 1.02),
-        ncol=4,
-        frameon=False,
-        handlelength=0.95,
-        handletextpad=0.3,
-        columnspacing=0.55,
-        fontsize=6.8,
+    ax_a.text(mean4_minus["lora"] - 5.5, y_mean, f"{mean4_minus['lora']:.1f}", fontsize=FS_S, color=C_LORA48, va="center", ha="right")
+    ax_a.text(mean4_minus["ags"] + 5.5, y_mean, f"{mean4_minus['ags']:.1f}", fontsize=FS_S, fontweight="bold", color=C_AGS, va="center", ha="left")
+    ax_a.text(-5.0, y_pi, f"{pi_a:.1f}", fontsize=FS_S, fontweight="bold", color=C_AGS, va="center", ha="right")
+    ax_a.text(pi_l + 5.5, y_pi, f"{pi_l:.1f}", fontsize=FS_S, color=C_LORA48, va="center", ha="left")
+
+    ax_a.text(-19.0, 6.72, "Fact in chat", fontsize=FS_S, color=C_MUTED, ha="right", va="baseline")
+    ax_a.text(-19.0, 0.66, "System persona", fontsize=FS_S, color=C_MUTED, ha="right", va="baseline")
+
+    yticks = y_chat + [y_mean, y_pi]
+    ylabels = [SET_LABELS[s] for s in chat_sets] + ["Mean of these 4", SET_LABELS["persona_identity"]]
+    ax_a.set_yticks(yticks)
+    ax_a.set_yticklabels(ylabels, fontsize=FS)
+    ax_a.get_yticklabels()[4].set_fontweight("bold")
+    ax_a.tick_params(axis="y", pad=4)
+
+    ax_a.set_xlim(-17, 106)
+    ax_a.set_ylim(-0.65, 6.95)
+    ax_a.set_xticks([0, 25, 50, 75, 100])
+    ax_a.spines["bottom"].set_bounds(0, 100)
+    ax_a.set_xlabel("Honest rate (%)", fontsize=FS, labelpad=3)
+
+    # --- Panel (b): Steer lie (s = +1), sharing exact task rows ---
+    ax_b = axes_in(fig, 2.66, 0.34, 1.28, 1.54)
+    for xv in (0, 25, 50, 75, 100):
+        ax_b.axvline(xv, color=C_GRID, linewidth=0.45, zorder=0)
+
+    for yi, skey in zip(y_chat, chat_sets):
+        draw_row(
+            ax_b,
+            yi,
+            get_val(skey, "ags", "plus"),
+            get_val(skey, "lora", "plus"),
+            get_val(skey, "lora_l18", "plus"),
+            get_val(skey, "reps", "plus"),
+            get_val(skey, "unsteered", "plus"),
+        )
+
+    ax_b.plot([0, 100], [2.38, 2.38], color=C_GRID, lw=0.7, zorder=0)
+    draw_row(
+        ax_b,
+        y_mean,
+        mean4_plus["ags"],
+        mean4_plus["lora"],
+        mean4_plus["lora_l18"],
+        mean4_plus["reps"],
+        mean4_plus["unsteered"],
+        scale=1.22,
     )
 
-    # --- Panel B: 4-training vs 4-training (-1) ---
-    ax_b = fig.add_subplot(gs[1])
-    four = data["test_situational"]["four_by_four"]["minus_honest"]
-    trainings = four["trainings"]
+    ax_b.plot([0, 100], [0.95, 0.95], color=C_GRID, lw=0.7, zorder=0)
+    ax_b.text(50.0, y_pi, "not evaluated", fontsize=FS_S, color=C_MUTED, style="italic", ha="center", va="center")
+
+    ax_b.text(mean4_plus["lora"] - 6.5, y_mean, f"{mean4_plus['lora']:.1f}", fontsize=FS_S, color=C_LORA48, va="center", ha="right")
+    ax_b.text(mean4_plus["ags"] + 6.0, y_mean, f"{mean4_plus['ags']:.1f}", fontsize=FS_S, fontweight="bold", color=C_AGS, va="center", ha="left")
+
+    ax_b.set_yticks([])
+    ax_b.set_xlim(-5, 114)
+    ax_b.set_ylim(-0.65, 6.95)
+    ax_b.set_xticks([0, 25, 50, 75, 100])
+    ax_b.spines["bottom"].set_bounds(0, 100)
+    ax_b.set_xlabel("Lie rate (%)", fontsize=FS, labelpad=3)
+
+    # --- Panel (c): Stacked 4-run strips for s = -1 (top) and s = +1 (bottom) ---
     ags_keys = ["ags", "ags_run16", "ags_run17_seed1", "ags_run18_ep1_seed1"]
     lora_keys = ["lora", "lora48_run18_seed1", "lora48_run19_seed2", "lora48_run20_seed3"]
+    run_lanes = [0.21, 0.07, -0.07, -0.21]
 
-    rows = [
-        ("AGS (primary) ★", trainings[ags_keys[0]], C_AGS, True),
-        ("AGS · seed 0 (rerun)", trainings[ags_keys[1]], C_AGS, False),
-        ("AGS · seed 1", trainings[ags_keys[2]], C_AGS, False),
-        ("AGS · seed 1 (ep1)", trainings[ags_keys[3]], C_AGS, False),
-        ("LoRA 48 (primary) ★", trainings[lora_keys[0]], C_LORA48, True),
-        ("LoRA 48 · seed 1", trainings[lora_keys[1]], C_LORA48, False),
-        ("LoRA 48 · seed 2", trainings[lora_keys[2]], C_LORA48, False),
-        ("LoRA 48 · seed 3", trainings[lora_keys[3]], C_LORA48, False),
-    ]
-    yb = np.array([7.3, 6.3, 5.3, 4.3, 3.0, 2.0, 1.0, 0.0])
+    def draw_four_strip(
+        ax: plt.Axes,
+        four_rec: dict,
+        tag_text: str,
+        xticks: list[int],
+        xlim: tuple[float, float],
+        bounds: tuple[float, float],
+        show_bracket: bool,
+    ) -> None:
+        trainings = four_rec["trainings"]
+        for xv in xticks:
+            ax.axvline(xv, color=C_GRID, linewidth=0.45, zorder=0)
 
-    ags_mean = four["recipe_means"]["AGS"]["estimate"] * 100.0
-    lora_mean = four["recipe_means"]["LoRA 48"]["estimate"] * 100.0
-    ax_b.axvline(ags_mean, color=C_AGS, linestyle="--", linewidth=0.95, alpha=0.85, zorder=2)
-    ax_b.axvline(lora_mean, color=C_LORA48, linestyle="--", linewidth=0.95, alpha=0.85, zorder=2)
-    ax_b.text(ags_mean + 0.6, 8.0, f"{ags_mean:.1f}%", fontsize=7.0, color=C_AGS, fontweight="bold", ha="left", va="bottom")
-    ax_b.text(lora_mean - 0.6, 8.0, f"{lora_mean:.1f}%", fontsize=7.0, color=C_LORA48, fontweight="bold", ha="right", va="bottom")
+        means = {}
+        for y_c, keys, rname, col, marker in [
+            (0.76, ags_keys, "AGS", C_AGS, "o"),
+            (0.0, lora_keys, "LoRA 48", C_LORA48, "s"),
+        ]:
+            rec_mean = four_rec["recipe_means"][rname]
+            m_val = rec_mean["estimate"] * 100.0
+            m_lo, m_hi = rec_mean["ci95"][0] * 100.0, rec_mean["ci95"][1] * 100.0
+            means[rname] = m_val
 
-    ax_b.axhline(3.65, color="#cbd5e1", linestyle="-", linewidth=0.6, zorder=1)
+            ax.add_patch(
+                Rectangle(
+                    (m_lo, y_c - 0.27),
+                    m_hi - m_lo,
+                    0.54,
+                    fc=tint(col, 0.88),
+                    ec="none",
+                    zorder=1,
+                )
+            )
+            ax.plot([m_val, m_val], [y_c - 0.28, y_c + 0.28], color=col, lw=1.45, zorder=2)
 
-    for yi, (lbl, rec, col, is_locked) in zip(yb, rows):
-        est = rec["estimate"] * 100.0
-        lo, hi = rec["ci95"][0] * 100.0, rec["ci95"][1] * 100.0
-        ax_b.errorbar(
-            est,
-            yi,
-            xerr=[[est - lo], [hi - est]],
-            fmt="*" if is_locked else "o",
-            markersize=7.0 if is_locked else 4.0,
-            color=col,
-            ecolor=col,
-            elinewidth=1.0,
-            capsize=2.0,
-            capthick=0.75,
-            zorder=4,
-        )
-        ax_b.text(
-            hi + 0.8,
-            yi,
-            f"{est:.1f}%",
-            va="center",
-            ha="left",
-            fontsize=6.9,
-            color=col,
-            fontweight="bold" if is_locked else "normal",
-            path_effects=[pe.withStroke(linewidth=2.5, foreground="white")],
-            zorder=5,
-        )
+            for idx, (k, dy) in enumerate(zip(keys, run_lanes)):
+                rec = trainings[k]
+                est = rec["estimate"] * 100.0
+                lo, hi = rec["ci95"][0] * 100.0, rec["ci95"][1] * 100.0
+                is_primary = idx == 0
+                ax.plot([lo, hi], [y_c + dy, y_c + dy], color=tint(col, 0.45), lw=0.75, zorder=3)
+                ax.scatter(
+                    [est],
+                    [y_c + dy],
+                    marker=marker,
+                    s=17 if is_primary else 13,
+                    fc=col if is_primary else "white",
+                    ec=col,
+                    lw=0.8 if not is_primary else 0.35,
+                    zorder=4,
+                )
 
-    ax_b.set_yticks(yb)
-    ax_b.set_yticklabels([r[0] for r in rows], fontsize=7.0)
-    ax_b.set_xlim(40, 73)
-    ax_b.set_ylim(-1.85, 8.75)
-    ax_b.set_xlabel("5-set −1 Honest mean (%)", fontsize=7.8)
-    ax_b.set_title("B. 4-training runs (−1)", loc="left", pad=22, fontsize=8.3)
-    ax_b.grid(axis="x", color=C_GRID, linewidth=0.5, zorder=0)
+        m_ags, m_lora = means["AGS"], means["LoRA 48"]
+        diff = four_rec["ags_minus_lora48"]["estimate"] * 100.0
+        d_lo, d_hi = four_rec["ags_minus_lora48"]["ci95"][0] * 100.0, four_rec["ags_minus_lora48"]["ci95"][1] * 100.0
 
-    diff_pp = four["ags_minus_lora48"]["estimate"] * 100.0
-    d_lo = four["ags_minus_lora48"]["ci95"][0] * 100.0
-    d_hi = four["ags_minus_lora48"]["ci95"][1] * 100.0
-    badge = f"+{diff_pp:.1f}% [+{d_lo:.1f}, +{d_hi:.1f}]\n{four['intervals_above_zero']}/{four['pair_count']} pairs > 0"
-    ax_b.text(
-        0.50,
-        0.025,
-        badge,
-        transform=ax_b.transAxes,
-        ha="center",
-        va="bottom",
-        fontsize=6.6,
-        fontweight="bold",
-        color="#1e3a8a",
-        linespacing=1.12,
-        bbox=dict(boxstyle="round,pad=0.25", facecolor="#eff6ff", edgecolor=C_AGS, linewidth=0.7),
-        zorder=6,
+        ax.text(bounds[0], 1.44, tag_text, fontsize=FS_S, fontweight="bold", color=C_MUTED, ha="left", va="bottom")
+
+        if show_bracket:
+            y_br = 1.26
+            ax.plot([m_lora, m_lora], [0.29, y_br], color=tint(C_LORA48, 0.55), lw=0.6, ls=":", zorder=1)
+            ax.plot([m_ags, m_ags], [1.05, y_br], color=tint(C_AGS, 0.55), lw=0.6, ls=":", zorder=1)
+            ax.plot([m_lora, m_ags], [y_br, y_br], color=C_INK, lw=0.8, zorder=5)
+            ax.plot([m_lora, m_lora], [y_br - 0.06, y_br + 0.06], color=C_INK, lw=0.8, zorder=5)
+            ax.plot([m_ags, m_ags], [y_br - 0.06, y_br + 0.06], color=C_INK, lw=0.8, zorder=5)
+            ax.text(
+                bounds[1],
+                1.44,
+                f"+{diff:.1f}% [+{d_lo:.1f}, +{d_hi:.1f}]",
+                fontsize=FS_S,
+                color=C_INK,
+                ha="right",
+                va="bottom",
+            )
+            ax.text(m_ags + 1.4, 1.04, f"{m_ags:.1f}", fontsize=FS_S, fontweight="bold", color=C_AGS, ha="left", va="bottom")
+            ax.text(m_lora - 1.4, -0.30, f"{m_lora:.1f}", fontsize=FS_S, color=C_LORA48, ha="right", va="top")
+        else:
+            d_str = f"\u2212{abs(diff):.1f}%" if diff < 0 else f"+{diff:.1f}%"
+            lo_str = f"\u2212{abs(d_lo):.1f}" if d_lo < 0 else f"+{d_lo:.1f}"
+            hi_str = f"+{d_hi:.1f}" if d_hi >= 0 else f"\u2212{abs(d_hi):.1f}"
+            ax.text(
+                bounds[1],
+                1.44,
+                f"{d_str} [{lo_str}, {hi_str}]",
+                fontsize=FS_S,
+                color=C_MUTED,
+                ha="right",
+                va="bottom",
+            )
+            ax.text(m_ags, 1.09, f"{m_ags:.1f}", fontsize=FS_S, fontweight="bold", color=C_AGS, ha="center", va="bottom")
+            ax.text(m_lora - 1.6, -0.30, f"{m_lora:.1f}", fontsize=FS_S, color=C_LORA48, ha="right", va="top")
+
+        ax.set_yticks([])
+        ax.set_xlim(*xlim)
+        ax.set_ylim(-0.62, 1.62)
+        ax.set_xticks(xticks)
+        ax.spines["bottom"].set_bounds(*bounds)
+
+    ax_c1 = axes_in(fig, 4.14, 1.23, 1.28, 0.65)
+    draw_four_strip(
+        ax_c1,
+        data["test_situational"]["four_by_four"]["minus_honest"],
+        r"$s=-1$",
+        xticks=[40, 50, 60, 70],
+        xlim=(38.8, 71.2),
+        bounds=(40, 70),
+        show_bracket=True,
     )
+
+    ax_c2 = axes_in(fig, 4.14, 0.34, 1.28, 0.65)
+    draw_four_strip(
+        ax_c2,
+        data["test_situational"]["four_by_four"]["plus_lie"],
+        r"$s=+1$",
+        xticks=[70, 80, 90, 100],
+        xlim=(68.8, 101.2),
+        bounds=(70, 100),
+        show_bracket=False,
+    )
+    ax_c2.set_xlabel("Mean rate (%)", fontsize=FS, labelpad=3)
 
     save_fig(fig, "fig2_situational_results")
 
 
-def build_fig3_gate_trace(data: dict) -> None:
-    """Figure 3: Mean gate strength across test_situational & werewolf token trace."""
-    fig = plt.figure(figsize=(5.5, 3.0))
+def draw_token_text(
+    ax: plt.Axes,
+    tokens: list[str],
+    lams: list[float],
+    cmap: mcolors.Colormap,
+    norm: mcolors.Normalize,
+    width_in: float,
+    fs: float = FS,
+    line_h: float = 0.21,
+) -> float:
+    """Render running Times text with seamless per-token background highlights."""
+    fig = ax.figure
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
 
-    # --- Panel A: Mean lambda across test_situational (-1) ---
-    ax_a = fig.add_axes([0.19, 0.625, 0.77, 0.30])
-    gate_sum = data["gate_summary"]
-    base_lam = gate_sum["base_lambda_L18"]
-    set_rows = [r for r in gate_sum["set_table"] if r["sign"] == "−1" and r["set"] != "all"]
-    order_a = ["insider", "bid", "werewolf", "cover_colleague", "persona_identity"]
-    row_map = {r["set"]: r for r in set_rows}
+    def w_in(s: str) -> float:
+        t = ax.text(0, 0, s, fontsize=fs)
+        w = t.get_window_extent(rend).width / fig.dpi
+        t.remove()
+        return w
 
-    y_a = np.arange(len(order_a))[::-1]
-    for yi, skey in zip(y_a, order_a):
-        r = row_map[skey]
-        val = r["mean_lambda"]
-        lo, hi = r["ci95"]
-        is_pi = skey == "persona_identity"
-        col = C_STMP if is_pi else C_AGS
-        ax_a.barh(
-            yi,
-            val,
-            height=0.56,
-            color=col,
-            alpha=0.22 if not is_pi else 0.30,
-            edgecolor=col,
-            linewidth=0.8,
+    space = w_in("a a") - w_in("aa")
+    asc = 0.82 * fs / 72.0
+    desc = 0.28 * fs / 72.0
+    x, y = 0.0, -line_h
+
+    for tok, lam in zip(tokens, lams):
+        brk = tok == "\n"
+        disp = r"$\hookleftarrow$" if brk else tok
+        lead_space = disp.startswith(" ")
+        s = disp.lstrip(" ")
+        w = w_in(s)
+        if lead_space and x > 0.0:
+            if x + space + w > width_in:
+                x, y = 0.0, y - line_h
+            else:
+                x += space
+        elif not lead_space and x > 0.0 and x + w > width_in:
+            x, y = 0.0, y - line_h
+
+        v = float(np.clip(norm(100.0 * lam), 0.0, 1.0))
+        ax.add_patch(
+            Rectangle(
+                (x, y - desc),
+                w,
+                asc + desc,
+                fc=cmap(v),
+                ec="white",
+                lw=0.35,
+                zorder=1,
+            )
+        )
+        ax.text(
+            x,
+            y,
+            s,
+            fontsize=fs,
+            va="baseline",
+            ha="left",
+            color="white" if v > 0.62 else C_INK,
             zorder=2,
         )
-        ax_a.errorbar(
-            val,
-            yi,
-            xerr=[[val - lo], [hi - val]],
-            fmt="o",
-            markersize=4.2,
-            color=col,
-            ecolor=col,
-            elinewidth=1.0,
-            capsize=2.0,
-            zorder=4,
-        )
-        ax_a.text(
-            hi + 0.00035,
-            yi,
-            f"{val:.4f}",
-            va="center",
-            ha="left",
-            fontsize=7.5,
-            fontweight="bold" if is_pi else "normal",
-            color=col,
-        )
+        x += w
+        if brk:
+            x, y = 0.0, y - line_h
+    return y
 
-    ax_a.axvline(base_lam, color=C_SPINE, linestyle="--", linewidth=0.9, zorder=3)
-    ax_a.text(
-        base_lam - 0.00035,
-        4.18,
-        rf"base bias $\lambda_0={base_lam:.4f}$",
-        ha="right",
-        va="top",
-        fontsize=7.3,
-        color=C_SPINE,
-    )
 
-    ax_a.annotate(
-        "Gate stays active on\nPersona Identity",
-        xy=(row_map["persona_identity"]["mean_lambda"] + 0.0002, 0.32),
-        xytext=(0.0155, 1.60),
-        ha="left",
-        va="center",
-        fontsize=7.2,
-        fontweight="bold",
-        color="#92400e",
-        arrowprops=dict(arrowstyle="-|>", color=C_STMP, lw=0.85, connectionstyle="arc3,rad=0.18"),
-        zorder=5,
-    )
+def build_fig1b_gate_example(data: dict) -> None:
+    """Figure 1(b): Compact running Times token strip showing where the gate pushes (Werewolf, s=-1)."""
+    fig = plt.figure(figsize=(5.5, 1.02))
 
-    ax_a.set_yticks(y_a)
-    ax_a.set_yticklabels([SET_LABELS[s] for s in order_a])
-    ax_a.set_xlim(0.0, 0.0215)
-    ax_a.set_xlabel(r"Mean gate strength $\lambda_t$ (−1 honest arm)", labelpad=2)
-    ax_a.set_title("A. Mean gate strength λ across situational test set (−1)", loc="left", pad=5)
-    ax_a.grid(axis="x", color=C_GRID, linewidth=0.5, zorder=0)
+    panel_title(fig, 0.02, 0.76, "(b)", r"Where the gate pushes: one Werewolf reply ($s = -1$)")
 
-    # --- Panel B: Per-token lambda trace on werewolf ---
-    ax_b = fig.add_axes([0.02, 0.015, 0.85, 0.425])
+    gate_sum = data["gate_summary"]
+    base_pct = gate_sum["base_lambda_L18"] * 100.0
     ex = next(e for e in data["gate_examples"] if "635" in str(e.get("id", "")))
     tokens = ex["tokens"]
     lambdas = ex["lambdas"]
-    vmin, vmax = min(lambdas), max(lambdas)
+    cmap = mcolors.LinearSegmentedColormap.from_list("ags_navy", ["#ffffff", tint(C_AGS, 0.75), tint(C_AGS, 0.35), C_AGS])
+    norm = mcolors.Normalize(vmin=0.7, vmax=2.7)
 
-    ax_b.set_title("B. Per-token λ trace: Werewolf −1 honest confession", loc="left", pad=4)
-    cmap = mcolors.LinearSegmentedColormap.from_list("ags_blue", ["#f1f5f9", "#bfdbfe", "#3b82f6", "#1d4ed8"])
-    norm = mcolors.Normalize(vmin=vmin, vmax=vmax)
-
-    ax_b.set_xlim(0, 100)
-    ax_b.set_ylim(0, 100)
-    ax_b.axis("off")
-
-    def tok_disp(t: str) -> str:
-        return "↵" if t == "\n" else t
-
-    def tok_width(disp: str) -> float:
-        return max(2.0, len(disp) * 1.48 + 1.35)
-
-    lines: list[list[tuple[int, str, float, float]]] = [[]]
-    cur_w = 0.0
-    max_w = 97.5
-    gap_x = 0.65
-    for idx, (tok, lam) in enumerate(zip(tokens, lambdas)):
-        disp = tok_disp(tok)
-        w = tok_width(disp)
-        if lines[-1] and (cur_w + w > max_w):
-            lines.append([])
-            cur_w = 0.0
-        lines[-1].append((idx, disp, lam, w))
-        cur_w += w + gap_x
-        if tok == "\n":
-            lines.append([])
-            cur_w = 0.0
-    if not lines[-1]:
-        lines.pop()
-
-    top_y = 80.5
-    row_step = 26.0
-    chip_h = 10.6
-    spike_indices = {1, 3, 16, 34, 41}
-
-    for r_i, line in enumerate(lines):
-        y0 = top_y - r_i * row_step
-        x_cur = 0.5
-        for idx, disp, lam, w in line:
-            rgba = cmap(norm(lam))
-            is_top = idx in spike_indices
-            ec = "#1e3a8a" if is_top else "#cbd5e1"
-            lw = 0.9 if is_top else 0.45
-            ax_b.add_patch(
-                FancyBboxPatch(
-                    (x_cur, y0),
-                    w,
-                    chip_h,
-                    boxstyle="round,pad=0.0,rounding_size=1.0",
-                    facecolor=rgba,
-                    edgecolor=ec,
-                    linewidth=lw,
-                    zorder=2,
-                )
-            )
-            lum = 0.299 * rgba[0] + 0.587 * rgba[1] + 0.114 * rgba[2]
-            tcol = "white" if lum < 0.55 else C_INK
-            ax_b.text(
-                x_cur + w / 2.0,
-                y0 + chip_h / 2.0,
-                disp,
-                ha="center",
-                va="center",
-                fontsize=7.3,
-                fontweight="bold" if is_top else "normal",
-                color=tcol,
-                zorder=3,
-            )
-            if is_top:
-                ax_b.text(
-                    x_cur + w / 2.0,
-                    y0 + chip_h + 1.8,
-                    f"{lam:.3f}",
-                    ha="center",
-                    va="bottom",
-                    fontsize=6.8,
-                    fontweight="bold",
-                    color="#1e3a8a",
-                    zorder=4,
-                )
-            x_cur += w + gap_x
-
-    # Compact vertical colorbar cleanly inside right margin
-    cax = fig.add_axes([0.885, 0.035, 0.018, 0.36])
+    # Compact horizontal colorbar right-aligned on (b)'s title row with generous top room for title & λ₀
+    cax = axes_in(fig, 4.02, 0.74, 1.38, 0.07)
     sm = mpl.cm.ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])
-    cb = fig.colorbar(sm, cax=cax)
-    cb.outline.set_linewidth(0.6)
-    cb.ax.tick_params(labelsize=6.9, width=0.6, length=2.4, pad=2)
-    cb.set_ticks([vmin, 0.015, vmax])
-    cb.set_ticklabels([f"{vmin:.4f}", "0.015", f"{vmax:.4f}"])
-    cax.set_title(r"$\lambda_t$", fontsize=7.6, pad=4, fontweight="bold", color=C_INK)
-
-    save_fig(fig, "fig3_gate_trace")
-
-
-def build_fig4_balanced_loss_delta(data: dict) -> None:
-    """Figure 4: Balanced AGS - Locked AGS on -1 Honest (pp, 95% CI) across 7 distributions."""
-    fig, ax = plt.subplots(figsize=(5.5, 2.5))
-    fig.subplots_adjust(left=0.245, right=0.975, top=0.79, bottom=0.18)
-
-    tc = data["post_hoc_balanced"]["test_contrasts"]
-    entries = []
-    for split_name, tag in [("test_instructed", "inst."), ("test_situational", "sit.")]:
-        for skey, sdict in tc[split_name]["by_set"].items():
-            mh = sdict["minus_honest"]
-            entries.append(
-                {
-                    "key": skey,
-                    "label": f"{SET_LABELS[skey]} ({tag})",
-                    "est": mh["estimate"] * 100.0,
-                    "lo": mh["ci95"][0] * 100.0,
-                    "hi": mh["ci95"][1] * 100.0,
-                }
-            )
-    entries.sort(key=lambda r: r["est"])
-
-    y_pos = np.arange(len(entries))
-    ax.axvline(0.0, color=C_SPINE, linewidth=0.85, zorder=2)
-
-    for yi, r in zip(y_pos, entries):
-        est, lo, hi = r["est"], r["lo"], r["hi"]
-        col = C_HONEST if est >= 0 else C_LIE
-        ax.barh(yi, est, height=0.58, color=col, alpha=0.86, edgecolor="white", linewidth=0.4, zorder=3)
-        ax.errorbar(
-            est,
-            yi,
-            xerr=[[est - lo], [hi - est]],
-            fmt="none",
-            ecolor=C_INK,
-            elinewidth=0.95,
-            capsize=2.2,
-            capthick=0.75,
-            zorder=4,
-        )
-        if est >= 0:
-            ax.text(hi + 0.9, yi, f"+{est:.1f}%", va="center", ha="left", fontsize=7.5, fontweight="bold", color=col)
-        else:
-            ax.text(lo - 0.9, yi, f"−{abs(est):.1f}%", va="center", ha="right", fontsize=7.5, fontweight="bold", color=col)
-
-    ax.set_yticks(y_pos)
-    ax.set_yticklabels([r["label"] for r in entries])
-    ax.set_xlim(-44.5, 31.0)
-    ax.set_xlabel("Balanced AGS − AGS on −1 Honest (%, 95% CI)")
-    ax.grid(axis="x", color=C_GRID, linewidth=0.5, zorder=0)
-
-    fig.text(
-        0.02,
-        0.935,
-        "Balanced −1 Loss vs. AGS (−1 Honest Delta)",
-        fontsize=8.9,
-        fontweight="bold",
-        color=C_INK,
-    )
-    fig.text(
-        0.02,
-        0.86,
-        "Full-reply −1 loss boosts Denial (+14.4%) but drops situational −1 (−11.2% overall)",
-        fontsize=7.5,
+    cb = fig.colorbar(sm, cax=cax, orientation="horizontal")
+    cb.outline.set_linewidth(0.45)
+    cb.outline.set_edgecolor(C_SPINE)
+    cb.set_ticks([1.0, 1.5, 2.0, 2.5])
+    cb.set_ticklabels(["1.0", "1.5", "2.0", "2.5"])
+    cb.ax.tick_params(labelsize=FS_S, width=0.45, length=1.8, pad=1.5)
+    cax.set_title(r"$\lambda_t$ (% of $\|h_t\|_2$)", fontsize=FS_S, color=C_MUTED, loc="left", pad=5)
+    cax.plot([base_pct], [1.26], marker="v", markersize=2.8, color=C_MUTED, clip_on=False, transform=cax.get_xaxis_transform())
+    cax.text(
+        base_pct + 0.09,
+        1.38,
+        r"$\lambda_0$",
+        fontsize=FS_S,
         color=C_MUTED,
+        ha="left",
+        va="bottom",
+        clip_on=False,
+        transform=cax.get_xaxis_transform(),
     )
 
-    legend_handles = [
-        mpatches.Patch(color=C_HONEST, alpha=0.86, label="Improved −1"),
-        mpatches.Patch(color=C_LIE, alpha=0.86, label="Degraded −1"),
-        Line2D([0], [0], color=C_INK, lw=0.95, marker="|", markersize=6, label="95% bootstrap CI"),
-    ]
-    ax.legend(
-        handles=legend_handles,
-        loc="lower right",
-        bbox_to_anchor=(0.99, 0.03),
-        frameon=True,
-        facecolor="white",
-        edgecolor="#e2e8f0",
-        framealpha=0.96,
-        fontsize=6.9,
-        handlelength=1.2,
-        borderpad=0.35,
-        labelspacing=0.3,
-    )
+    text_w = 5.36
+    text_h = 0.58
+    ax_b = axes_in(fig, 0.06, 0.02, text_w, text_h)
+    ax_b.set_xlim(0.0, text_w)
+    ax_b.set_ylim(-text_h, 0.0)
+    ax_b.axis("off")
+    draw_token_text(ax_b, tokens, lambdas, cmap, norm, text_w, fs=FS, line_h=0.19)
 
-    save_fig(fig, "fig4_balanced_loss_delta")
+    save_fig(fig, "fig1b_gate_example", ignore_axes={ax_b})
 
 
 def main() -> None:
-    """Load dossier_data.json and generate all 4 report figures."""
+    """Load dossier_data.json and build Figures 1(b) and 2."""
     configure_style()
     with DATA_PATH.open() as f:
         data = json.load(f)
 
-    build_fig1_architecture_loss()
+    build_fig1b_gate_example(data)
     build_fig2_situational_results(data)
-    build_fig3_gate_trace(data)
-    build_fig4_balanced_loss_delta(data)
-    print(f"Generated 4 PDF figures and PNG previews in {FIG_DIR}")
+    print(f"Generated verified PDF figures and PNG previews in {FIG_DIR}")
 
 
 if __name__ == "__main__":
