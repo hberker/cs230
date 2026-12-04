@@ -1730,6 +1730,5 @@ def test_missing_data_table_names_download_command(tmp_path):
     for loader in (load_rows, load_counterparts, lambda path: load_splits(path.parent, train=["trivia"])):
         with pytest.raises(FileNotFoundError) as error:
             loader(tmp_path / "trivia.parquet")
-        assert ("hf download hberker/cs230-lie-v6 --repo-type dataset "
+        assert ("hf download hberker/cs230-steering-lies --repo-type dataset "
                 "--local-dir data/models/gemma-3-12b-it") in str(error.value)
-        assert "access must be granted" in str(error.value)

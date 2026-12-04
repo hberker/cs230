@@ -9,10 +9,10 @@ For the rest of the project layout and setup, see [README.md](../README.md).
 The built model tables are not tracked in git. Download them from Hugging Face:
 
 ```bash
-hf download hberker/cs230-lie-v6 --repo-type dataset --local-dir data/models/gemma-3-12b-it
+hf download hberker/cs230-steering-lies --repo-type dataset --local-dir data/models/gemma-3-12b-it
 ```
 
-`hberker/cs230-lie-v6` is a private Hugging Face dataset under the AISI licence, so access must be granted first. Without these tables, the notebook tests fail with this download command in the error.
+[`hberker/cs230-steering-lies`](https://huggingface.co/datasets/hberker/cs230-steering-lies) is a public Hugging Face dataset. Without these tables, the notebook tests fail with this download command in the error.
 
 ## Sets and splits
 

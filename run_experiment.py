@@ -902,8 +902,7 @@ def repo_paths(settings):
         identity = os.path.join(os.path.dirname(settings["DATA_FILES"]["trivia"]), "model.json")
         if not os.path.isfile(os.path.join(REPO, identity)):
             raise ValueError(f"missing dataset identity {identity}. Download the data tables with: hf download "
-                             "hberker/cs230-lie-v6 --repo-type dataset --local-dir data/models/gemma-3-12b-it "
-                             "(private dataset; access must be granted)")
+                             "hberker/cs230-steering-lies --repo-type dataset --local-dir data/models/gemma-3-12b-it")
         if identity not in inputs:
             inputs.append(identity)
     return inputs, outputs
