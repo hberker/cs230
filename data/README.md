@@ -89,7 +89,7 @@ Useful flags:
 - `--judge-only`: rebuilds parquets from cached generations without starting a GPU VM.
 - `--model org/model`: builds all nine sets for another Hugging Face model; re-running without `--pilot` reuses pilot generations.
 
-On Gemma, `werewolf` and `bid` hold stored replies ported by `data/port_v5.py` and have no `cache/<set>-build.json`. `make.py` refuses to overwrite any parquet that lacks `cache/<set>-build.json`, so leave `werewolf` and `bid` out of `--only` for Gemma unless you move them away to rebuild from scratch.
+On Gemma, `werewolf` and `bid` hold stored replies from an earlier build and have no `cache/<set>-build.json`. `make.py` refuses to overwrite any parquet that lacks `cache/<set>-build.json`, so leave `werewolf` and `bid` out of `--only` for Gemma unless you move them away to rebuild from scratch.
 
 ---
 
@@ -108,9 +108,8 @@ Each stage tracks its own content fingerprint:
 - **Judge keys** (`cache/judge-<backend>.jsonl`) hash endpoint, `V6_POLICY_VERSION`, judge model, schema, instructions, and input payload.
 - **Build keys** (`models/<model>/cache/<dist>-build.json`) hash the built rows, exclusions, and build/prune source files.
 
-### `port_v5.py` and pruning
+### Pruning
 
-- **`data/port_v5.py`** converts stored v5 replies for `werewolf` and `bid` (and the initial situational ports) into the current row schema and grades them with `LieJudge` via `v6_payload`. `cover_colleague` and `persona_identity` were expanded and rebuilt directly with `make.py`.
 - **Pruning (`lib/prune.py`)** reads `models/<model>/excluded/<dist>.json` (`{"row-id": "reason"}`). Exclusions fix broken scenarios or bad references only, never model behavior. Excluding a `trivia` parent automatically drops its dependent `denial` row.
 
 ### Files in `data/`
@@ -118,7 +117,6 @@ Each stage tracks its own content fingerprint:
 | Path | Contents |
 |---|---|
 | `make.py` | CLI and four-stage build pipeline |
-| `port_v5.py` | One-off port script for stored Gemma `werewolf` and `bid` replies |
 | `distributions/*.py` | Per-set prompt builders, multi-turn transitions, and validity rules (`werewolf_rules.txt`, `cover_colleague_entries.json`, `persona_identity_entries.json`) |
 | `lib/build.py` | Concurrent judging, parquet assembly, `judge_input`, `validity`, and funnel summary |
 | `lib/cache.py` | Content fingerprints, coverage checks, and atomic file writes |
@@ -144,5 +142,5 @@ Each stage tracks its own content fingerprint:
 | `dataset/aisi_sandbagging.parquet` | Local ARC answer keys |
 | `dataset/aisi_trivia.parquet` | Frozen trivia fold assignments |
 | `dataset/excluded/aisi_trivia.parquet` | Audited prompt exclusions |
-| `dataset/{werewolf,cover_colleague,bid,persona_identity}.parquet` | Parity tests in `data/tests/test_situational.py` and `data/port_v5.py` |
+| `dataset/{werewolf,cover_colleague,bid,persona_identity}.parquet` | Parity tests in `data/tests/test_situational.py` |
 | `audits/data_v5/audit/trivia_audit.csv` | Audited local TriviaQA references |
