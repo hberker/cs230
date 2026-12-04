@@ -21,8 +21,7 @@ import pandas as pd
 # ---------------------------------------------------------------------------
 
 # How to get the built tables (they are not in git); every missing-data error ends with it.
-DOWNLOAD_COMMAND = ("hf download hberker/cs230-lie-v6 --repo-type dataset --local-dir data/models/gemma-3-12b-it "
-                    "(private dataset; access must be granted)")
+DOWNLOAD_COMMAND = "hf download hberker/cs230-steering-lies --repo-type dataset --local-dir data/models/gemma-3-12b-it"
 
 
 def read_table(path):

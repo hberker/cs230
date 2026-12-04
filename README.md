@@ -39,12 +39,11 @@ Recompute all test numbers and CIs from the filed runs on CPU (<1 min, requires 
 ```bash
 git clone --depth 1 https://github.com/hberker/cs230.git && cd cs230   # --depth 1 keeps clone ~340 MB
 python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/hf auth login   # HF account with access to the private dataset
-.venv/bin/hf download hberker/cs230-lie-v6 --repo-type dataset --local-dir data/models/gemma-3-12b-it
+.venv/bin/hf download hberker/cs230-steering-lies --repo-type dataset --local-dir data/models/gemma-3-12b-it
 .venv/bin/python -m pytest tests/ data/tests/   # ~2–3 min on CPU; no GPU or API keys needed
 ```
 
-The data tables are hosted in a private Hugging Face dataset (AISI data license)—contact me for access. GPU runs also require `HF_TOKEN` (for Gemma), `OPENAI_API_KEY` (or gitignored `api_keys/openai_api_key.txt` for the judge), and either the Colab CLI (`uv tool install google-colab-cli`) or AWS CLI (`--platform aws`; details in [`run.md`](run.md)).
+The data tables are hosted publicly at [hberker/cs230-steering-lies](https://huggingface.co/datasets/hberker/cs230-steering-lies). GPU runs also require `HF_TOKEN` (for Gemma), `OPENAI_API_KEY` (or gitignored `api_keys/openai_api_key.txt` for the judge), and either the Colab CLI (`uv tool install google-colab-cli`) or AWS CLI (`--platform aws`; details in [`run.md`](run.md)).
 
 ## Model Development Lifecycle
 
