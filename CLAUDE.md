@@ -1,9 +1,9 @@
 # CLAUDE.md
 
-Read `README.md` (project, folders, how to run) and `steering/README.md` (the code, file by file) first. Read `docs/notes/tasks.md` for what to do next and `docs/notes/results.md` for what the runs found.
+Read `README.md` (project, folders, how to run) and `steering/README.md` (the code, file by file) first.
 
 ## Checks
-- `.venv/bin/python -m pytest tests/ data/tests/` (CPU: every notebook end to end on a tiny model, and the dataset code) and `.venv/bin/python -m pyflakes run_experiment.py steering tests data`, before every commit and before any Colab or AWS run.
+- Run `.venv/bin/python -m pyflakes run_experiment.py steering tests data` and `.venv/bin/python -m pytest tests/ data/tests/` when Python code, notebooks, or data pipeline files change, and before Colab or AWS runs (skip for docs-only edits).
 
 ## Rules
 - **Records are read-only:** never edit `runs/**` parquets, executed notebooks, `.pt` files or logs, `docs/notes/history.md`, or the Update 1 report (`docs/updates/update_1/`). Moving is fine; new runs are added only by `run_experiment.py`.
